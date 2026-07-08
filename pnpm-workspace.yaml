@@ -1,2 +1,18 @@
 packages:
   - "apps/*"
+
+# pnpm 11 errors on unbuilt dependency install scripts unless allowed here.
+# esbuild backs the Astro/vite build; sharp is Astro's (currently unused) image
+# service. Both are trusted, so allow their native-binary setup.
+allowBuilds:
+  esbuild: true
+  sharp: true
+
+# Supply-chain hardening (pnpm 11): refuse dependency versions published within
+# this cooldown window (minutes), so a freshly-compromised release can't be
+# auto-pulled. 1 day is a light, practical delay for a small project.
+minimumReleaseAge: 1440
+# Packages exempt from the cooldown. lru-cache 11.5.2 was published within the
+# window at adoption time but is a trusted, ubiquitous transitive dep.
+minimumReleaseAgeExclude:
+  - lru-cache
