@@ -15,9 +15,10 @@ const [characters, spells, glossary, enemies, factions, items, locations] = awai
 const pcs = characters.filter((c) => c.data.subtype === 'pc').sort((a, b) => a.data.name.localeCompare(b.data.name));
 const npcs = characters.filter((c) => c.data.subtype === 'npc').sort((a, b) => a.data.name.localeCompare(b.data.name));
 
-// Distinct character themes + the two Ondergang tracks + the table anthem.
+// Distinct character themes + Night-Kin, the episode-I chronicle track,
+// the two Ondergang tracks, and the table anthem.
 const themeTracks = new Set(characters.map((c) => c.data.egg).filter(Boolean)).size;
-const musicCount = themeTracks + 3;
+const musicCount = themeTracks + 5;
 
 // Reference (SRD, always populated) vs Codex (campaign entities, filled from notes)
 const srd = [

@@ -23,10 +23,16 @@ interface Track {
 // Party themes — each is the hidden track on the matching character's page.
 // Doom & Gloomy McGloomface share one theme, the way they share a name.
 const party: Track[] = [
-  { title: 'Into the Dark', src: '/audio/into-the-dark.mp3', credits: [credit('doom'), credit('gloomy')], gloss: 'the McGloomface brothers', page: '/characters/doom' },
+  { title: 'Doom and Gloom', src: '/audio/doom-and-gloom.mp3', credits: [credit('doom'), credit('gloomy')], gloss: 'the McGloomface brothers', page: '/characters/doom' },
+  { title: 'Night-Kin', src: '/audio/night-kin.mp3', credits: [credit('doom'), credit('gloomy')], gloss: 'the kin, by night' },
   { title: 'Mighty Grozz', src: '/audio/mighty-grozz.mp3', credits: [credit('grozz')], page: '/characters/grozz' },
   { title: 'Keep It Mellow', src: '/audio/keep-it-mellow.mp3', credits: [credit('hiram')], page: '/characters/hiram' },
   { title: 'Brother Radek', src: '/audio/brother-radek.mp3', credits: [credit('radek')], page: '/characters/radek' },
+];
+
+// The chronicle — one track per episode, as the tale is told.
+const chronicle: Track[] = [
+  { title: 'Into the Dark', src: '/audio/into-the-dark.mp3', credits: [], gloss: 'Episode I' },
 ];
 
 // Campaign themes — the sound of the Ondergang itself.
@@ -71,6 +77,24 @@ const table: Track[] = [
                 </span>
               </div>
               {t.page && <a class="track__link" href={t.page}>page &rarr;</a>}
+            </div>
+            <audio class="track__audio" controls preload="none" src={t.src}></audio>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="section">
+      <h2 class="section__title">The Chronicle</h2>
+      <p class="lede">One track per episode, as the tale is told.</p>
+      <ul class="tracks">
+        {chronicle.map((t) => (
+          <li class="track">
+            <div class="track__head">
+              <div class="track__meta">
+                <span class="track__title">{t.title}</span>
+                {t.gloss && <span class="track__credit"><span class="track__gloss">{t.gloss}</span></span>}
+              </div>
             </div>
             <audio class="track__audio" controls preload="none" src={t.src}></audio>
           </li>

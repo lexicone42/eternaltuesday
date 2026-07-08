@@ -117,9 +117,11 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let spell_count = count_md(&content.join("spells"));
     let glossary_count = count_md(&content.join("glossary"));
+    // Distinct character themes + Night-Kin, the episode-I chronicle track,
+    // the two Ondergang tracks, and the table anthem.
     let theme_tracks: std::collections::HashSet<&str> =
         characters.iter().filter_map(|e| e.meta.egg.as_deref()).collect();
-    let music_count = theme_tracks.len() + 3;
+    let music_count = theme_tracks.len() + 5;
 
     write_page(
         &out,

@@ -5,7 +5,7 @@ subtype: pc
 status: active
 player: mzseal
 description: A drow who watches from the dark so his brother doesn't have to look back.
-egg: /audio/into-the-dark.mp3
+egg: /audio/doom-and-gloom.mp3
 race: Drow
 class: Ranger
 level: 2

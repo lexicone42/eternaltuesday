@@ -419,10 +419,15 @@ pub fn music_page(characters: &[Entry<Character>]) -> Markup {
         page: Option<String>,
     }
     let party = [
-        Track { title: "Into the Dark", src: "/audio/into-the-dark.mp3", credits: vec![credit("doom"), credit("gloomy")], gloss: Some("the McGloomface brothers"), page: Some("/characters/doom".into()) },
+        Track { title: "Doom and Gloom", src: "/audio/doom-and-gloom.mp3", credits: vec![credit("doom"), credit("gloomy")], gloss: Some("the McGloomface brothers"), page: Some("/characters/doom".into()) },
+        Track { title: "Night-Kin", src: "/audio/night-kin.mp3", credits: vec![credit("doom"), credit("gloomy")], gloss: Some("the kin, by night"), page: None },
         Track { title: "Mighty Grozz", src: "/audio/mighty-grozz.mp3", credits: vec![credit("grozz")], gloss: None, page: Some("/characters/grozz".into()) },
         Track { title: "Keep It Mellow", src: "/audio/keep-it-mellow.mp3", credits: vec![credit("hiram")], gloss: None, page: Some("/characters/hiram".into()) },
         Track { title: "Brother Radek", src: "/audio/brother-radek.mp3", credits: vec![credit("radek")], gloss: None, page: Some("/characters/radek".into()) },
+    ];
+    // One track per episode, as the tale is told.
+    let chronicle = [
+        Track { title: "Into the Dark", src: "/audio/into-the-dark.mp3", credits: vec![], gloss: Some("Episode I"), page: None },
     ];
     let afterdark = [
         Track { title: "Ondergang", src: "/audio/ondergang.mp3", credits: vec![], gloss: Some("the downfall"), page: None },
@@ -466,6 +471,11 @@ pub fn music_page(characters: &[Entry<Character>]) -> Markup {
             section class="section" {
                 h2 class="section__title" { "The Party" }
                 ul class="tracks" { @for t in &party { (track_li(t)) } }
+            }
+            section class="section" {
+                h2 class="section__title" { "The Chronicle" }
+                p class="lede" { "One track per episode, as the tale is told." }
+                ul class="tracks" { @for t in &chronicle { (track_li(t)) } }
             }
             section class="section" {
                 h2 class="section__title" { "The Afterdark" }

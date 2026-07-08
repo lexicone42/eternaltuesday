@@ -319,6 +319,7 @@ a { color: var(--color-accent); }
 .prose p { margin: 0 0 var(--space-md); }
 .prose em { color: var(--color-text-muted); }
 .prose h2 { font-family: var(--font-display); font-weight: 400; color: var(--color-accent); font-size: var(--text-lg); margin: var(--space-lg) 0 var(--space-sm); }
+.prose img { max-width: 100%; height: auto; border-radius: var(--radius-lg); border: 1px solid var(--color-border); display: block; margin: var(--space-lg) auto; }
 
 .rels { background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-lg); margin-bottom: var(--space-2xl); }
 .rels__title { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); color: var(--ember); margin: 0 0 var(--space-md); }
