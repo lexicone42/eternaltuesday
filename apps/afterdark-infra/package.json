@@ -17,13 +17,13 @@
     "clean": "rm -rf cdk.out dist"
   },
   "dependencies": {
-    "aws-cdk-lib": "^2.238.0",
-    "constructs": "^10.5.1"
+    "aws-cdk-lib": "^2.261.0",
+    "constructs": "^10.6.0"
   },
   "devDependencies": {
-    "@types/node": "^25.3.0",
-    "aws-cdk": "^2.1106.1",
-    "tsx": "^4.19.0",
-    "typescript": "^5.7.0"
+    "@types/node": "^26.1.0",
+    "aws-cdk": "^2.1129.0",
+    "tsx": "^4.23.0",
+    "typescript": "^5.9.3"
   }
 }
