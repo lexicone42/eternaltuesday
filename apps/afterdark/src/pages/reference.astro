@@ -13,6 +13,7 @@ const [characters, spells, glossary, enemies, factions, items, locations] = awai
 ]);
 
 const pcs = characters.filter((c) => c.data.subtype === 'pc').sort((a, b) => a.data.name.localeCompare(b.data.name));
+const npcs = characters.filter((c) => c.data.subtype === 'npc').sort((a, b) => a.data.name.localeCompare(b.data.name));
 
 // Distinct character themes + the two Ondergang tracks + the table anthem.
 const themeTracks = new Set(characters.map((c) => c.data.egg).filter(Boolean)).size;
@@ -77,6 +78,22 @@ const codex = [
       <p class="note"><a class="ref-link" href="/party">Party synergy &amp; subclass paths &rarr;</a></p>
     </section>
 
+    {npcs.length > 0 && (
+      <section class="section">
+        <h2 class="section__title">The Cast</h2>
+        <ul class="party">
+          {npcs.map((c) => (
+            <li>
+              <a class="party__link" href={`/characters/${c.id}`}>
+                <span class="party__name">{c.data.name}</span>
+                <span class="party__meta">{c.data.race}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
     <section class="section">
       <h2 class="section__title">The Codex</h2>
       <div class="codex">
@@ -99,7 +116,10 @@ const codex = [
       <p class="note">The codex fills in as the chronicle is written.</p>
     </section>
 
-    <footer class="foot"><a class="back" href="/">&larr; back to the party</a></footer>
+    <footer class="foot">
+      <a class="back" href="/">&larr; back to the party</a>
+      <a class="surface" href="/flumph" aria-label="Look beyond the surface">the ugly thing may save you</a>
+    </footer>
   </div>
 </BaseLayout>
 
@@ -149,7 +169,22 @@ const codex = [
   .ref-link { color: var(--color-accent); text-decoration: none; }
   .ref-link:hover { text-decoration: underline; }
 
-  .foot { padding-top: var(--space-xl); border-top: 1px solid var(--color-border); }
+  .foot { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding-top: var(--space-xl); border-top: 1px solid var(--color-border); }
   .back { color: var(--color-accent); text-decoration: none; }
   .back:hover { text-decoration: underline; }
+
+  /* Hidden flumph door — "look beyond the surface." Near-invisible until found. */
+  .surface {
+    font-size: var(--text-xs);
+    font-style: italic;
+    letter-spacing: 0.04em;
+    color: #0d0d13; /* a hair above the page background */
+    text-decoration: none;
+    transition: color 0.5s ease, text-shadow 0.5s ease;
+  }
+  .surface:hover, .surface:focus-visible {
+    color: #7fe0a3;
+    text-shadow: 0 0 14px rgba(127, 224, 163, 0.7);
+    outline: none;
+  }
 </style>
