@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/site-gen"]
+members = ["crates/site-gen", "crates/ddb-import"]
 
 [workspace.package]
 edition = "2024"

@@ -38,6 +38,11 @@ pub fn base(title: &str, description: &str, body: Markup) -> Markup {
                 meta name="description" content=(description);
                 meta name="theme-color" content="#07070c";
                 link rel="icon" href="/favicon.svg" type="image/svg+xml";
+                meta property="og:type" content="website";
+                meta property="og:title" content=(title);
+                meta property="og:description" content=(description);
+                meta property="og:site_name" content="Eternal Tuesday";
+                meta name="twitter:card" content="summary";
                 link rel="stylesheet" href="/css/theme.css";
                 link rel="stylesheet" href="/css/site.css";
             }

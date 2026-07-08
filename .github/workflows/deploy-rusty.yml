@@ -4,18 +4,11 @@ name: Deploy Rusty Afterdark
 # rusty.eternaltuesday.com. Reads the SAME content as the Astro site — content
 # changes trigger both deploys, and the two generators build in parallel.
 
-# Spike-phase triggers: generator changes only, or manual dispatch. Content
-# edits deliberately do NOT redeploy rusty (GitHub Actions minutes are finite
-# on a private repo) — run this workflow by hand when rusty should catch up:
+# STAGING twin — manual dispatch only, since the cutover (2026-07-08):
+# ondergang (prod) is now built by the same Rust generator via
+# deploy-afterdark.yml. Refresh staging on demand with:
 #   gh workflow run deploy-rusty.yml
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'crates/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - '.github/workflows/deploy-rusty.yml'
   workflow_dispatch:
 
 concurrency:

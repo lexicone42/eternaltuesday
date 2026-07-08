@@ -1,11 +1,18 @@
 name: Deploy Afterdark Teaser
 
+# PROD (ondergang.eternaltuesday.com) — built by the Rust generator
+# (crates/site-gen) since 2026-07-08. The Astro app remains in-repo as the
+# content home + fallback until fully retired; rusty.eternaltuesday.com is
+# the on-demand staging twin (deploy-rusty.yml, manual dispatch).
 on:
   push:
     branches: [main]
     paths:
       - 'apps/afterdark/**'
       - 'apps/afterdark-infra/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'turbo.json'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -38,7 +45,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Build site (Rust)
+        run: |
+          cargo build --release --bin site-gen
+          ./target/release/site-gen --out dist-rusty
+
+      # Node remains ONLY for CDK (no Rust binding exists); the deploy crate
+      # replaces this next (see memory: rust-migration-plan).
+      - name: Setup (Node, for CDK only)
         uses: ./.github/actions/setup
 
       - name: Configure AWS credentials
@@ -47,11 +64,6 @@ jobs:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
           role-session-name: github-actions-deploy
-
-      - name: Build teaser
-        run: pnpm turbo run build
-        env:
-          SITE_URL: https://${{ env.DOMAIN_NAME }}
 
       - name: CDK deploy (OIDC role + site stack)
         working-directory: apps/afterdark-infra
@@ -92,7 +104,7 @@ jobs:
         run: |
           # Only content-hashed files may be immutable (currently none — Astro
           # inlines CSS/JS for this site — but this future-proofs _astro/*).
-          aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" \
+          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
             --cache-control "public, max-age=31536000, immutable" \
             --exclude "*" \
             --include "_astro/*"
@@ -101,7 +113,7 @@ jobs:
           # immutable: a replaced track under the same name would be stale in
           # browsers for a year. One-day browser cache; the CloudFront edge is
           # invalidated on every deploy anyway.
-          aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" \
+          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
             --cache-control "public, max-age=86400" \
             --exclude "*" \
             --include "audio/*" \
@@ -119,7 +131,7 @@ jobs:
           done
 
           # Everything else (HTML, favicon): always revalidate.
-          aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" \
+          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
             --cache-control "public, max-age=0, must-revalidate" \
             --exclude "_astro/*" \
             --exclude "audio/*" \
@@ -129,7 +141,7 @@ jobs:
           # no filters so deleted/renamed pages actually leave the bucket
           # (--delete respects --exclude, so filtered passes can't do this).
           # Copies nothing: all objects were just synced above.
-          aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" --delete
+          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" --delete
 
       - name: Invalidate CloudFront cache
         env:
