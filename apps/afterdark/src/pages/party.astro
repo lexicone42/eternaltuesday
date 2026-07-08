@@ -12,6 +12,28 @@ const pcs = characters
   .filter((c) => c.data.subtype === 'pc')
   .sort((a, b) => a.data.name.localeCompare(b.data.name));
 
+// Skill coverage, computed from the imported sheets — fills in per character
+// as their D&D Beyond sheet is unsealed.
+const firstName = (n: string) => n.split(' ')[0];
+const skillMap = new Map<string, { who: string; slug: string; bonus: number | undefined; expertise: boolean }[]>();
+for (const c of pcs) {
+  for (const s of c.data.skills ?? []) {
+    const row = skillMap.get(s.name) ?? [];
+    row.push({ who: firstName(c.data.name), slug: c.id, bonus: s.bonus, expertise: s.expertise });
+    skillMap.set(s.name, row);
+  }
+}
+const skillRows = [...skillMap.entries()]
+  .map(([skill, who]) => [skill, who.sort((a, b) => (b.bonus ?? 0) - (a.bonus ?? 0))] as const)
+  .sort((a, b) => a[0].localeCompare(b[0]));
+const sheeted = pcs.filter((c) => (c.data.skills ?? []).length > 0).length;
+const ALL_SKILLS = [
+  'Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History',
+  'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception',
+  'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival',
+];
+const uncovered = ALL_SKILLS.filter((s) => !skillMap.has(s));
+
 interface ClassPlan {
   role: string;
   fn: string;
@@ -28,16 +50,16 @@ const plans: Record<string, ClassPlan> = {
     why: 'The fey light-knight — resistance to spell damage, the green of the Feywild, and it literally "carries the light in the family."',
   },
   ranger: {
-    role: 'Skirmisher · Ranged',
-    fn: 'Holds the edges. Marks a target and whittles it down from the treeline.',
+    role: 'Skirmisher · Scout · (Secretly the Tank)',
+    fn: 'Holds the edges. Marks a target and whittles it down from the treeline — and, at 20 HP, quietly the hardest of the five to drop.',
     subclass: 'Gloomstalker',
     why: 'Watches from the dark, then erupts — a bonus attack and a burst of speed on turn one, near-invisibility in shadow, and the Drow line’s own darkvision. "Watches from the dark so his brother doesn’t have to look back."',
   },
   fighter: {
-    role: 'Anvil · Sustained',
-    fn: 'Stands where the enemy wants to go, and does not move. As subtle as a closing door.',
-    subclass: 'Battle Master',
-    why: 'Trip and Push maneuvers control the field and combo directly with Hiram’s terrain spells.',
+    role: 'Anvil · Sustained · Archer',
+    fn: 'Stands where the enemy wants to go, and does not move. As subtle as a closing door — with a longbow and seventy arrows for the doors that keep themselves.',
+    subclass: 'Battle Master (or Eldritch Knight)',
+    why: 'Trip and Push maneuvers control the field and combo directly with Hiram’s terrain spells. But the sheet revealed INT 15 with Arcana proficiency — Eldritch Knight is suddenly a very live alternative for a scholar-fighter in a magic-soaked plane.',
   },
   druid: {
     role: 'Control · Flex',
@@ -128,6 +150,57 @@ const combos: Combo[] = [
     </section>
 
     <section class="section">
+      <h2 class="section__title">What the Sheets Revealed</h2>
+      <p class="prose subtle">Corrections from the unsealed sheets ({sheeted} of {pcs.length} imported) — the fiction and the math don't always agree.</p>
+      <ul class="bullets">
+        <li><strong>The sturdiest of the five is Gloomy</strong> — 20 HP to Grozz's 18 and Radek's 17. The fighter is the anvil by position, not by hit points; don't spend the ranger like he's fragile.</li>
+        <li><strong>Grozz is secretly a scholar</strong> — INT 15 with Arcana and Nature proficiency, plus a longbow and seventy arrows. He's the second lore-checker and a real archer when the door holds itself.</li>
+        <li><strong>The party face is the hermit</strong> — Radek's CHA 17 and Deception +5 beat everyone. Let the warlock do the talking; the pact apparently taught him how.</li>
+        <li><strong>Gloomy is the whole scouting department</strong> — Perception +6 with expertise (passive 16), Stealth +5, Sleight of Hand +5, and thieves' tools. Locks, traps, watches, ambushes: his.</li>
+        <li><strong>Hex and Hunter's Mark are both confirmed</strong> — the concentration-splitting plan below is now fact, not theory.</li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <h2 class="section__title">The Dark Itself</h2>
+      <p class="prose">
+        The campaign is named for darkness, and the sheets make it a real tactical problem: <strong>Grozz and Radek are human and Hiram is a halfling — none of them can see in the dark.</strong> Only the McGloomface brothers can. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, and Gloomy was born with <em>Dancing Lights</em> — but every flame does two things at once:
+      </p>
+      <ul class="bullets">
+        <li><strong>Marching order is a light decision.</strong> The drow scout beyond the lamplight; the humans hold the middle where the light is; nobody with a torch stands next to Gloomy when he's sneaking.</li>
+        <li><strong>Dancing Lights is a weapon.</strong> Cast it <em>on the enemy's position</em>, not the party's — the drow see everything either way, and the humans get targets without holding a torch that says "shoot me."</li>
+        <li><strong>Light is a resource.</strong> Ten torches and ten oil-flasks is a countdown. The deeper the descent, the more every hour of light matters — track it.</li>
+      </ul>
+    </section>
+
+    {skillRows.length > 0 && (
+      <section class="section">
+        <h2 class="section__title">Skill Coverage</h2>
+        <p class="prose subtle">Computed from the imported sheets — fills in as the rest of the party unseals.</p>
+        <ul class="skills-grid">
+          {skillRows.map(([skill, who]) => (
+            <li class="skillrow">
+              <span class="skillrow__name">{skill}</span>
+              <span class="skillrow__who">
+                {who.map((w, i) => (
+                  <>
+                    {i > 0 && <span class="skillrow__sep"> · </span>}
+                    <a class="skillrow__link" href={`/characters/${w.slug}`}>
+                      {w.who}{typeof w.bonus === 'number' ? ` +${w.bonus}` : ''}{w.expertise ? '★' : ''}
+                    </a>
+                  </>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {uncovered.length > 0 && (
+          <p class="prose subtle">★ expertise. Nobody yet proficient: {uncovered.join(', ')} — the gaps are where the dice get scary. (Doom and Hiram may yet cover some.)</p>
+        )}
+      </section>
+    )}
+
+    <section class="section">
       <h2 class="section__title">The Concentration Problem</h2>
       <p class="prose">
         Four of the five want to concentrate — Hex, Hunter’s Mark, Faerie Fire, Spike Growth. Only one spell per caster, so the fix is coordination:
@@ -204,6 +277,14 @@ const combos: Combo[] = [
   .bullets { margin: 0; padding-left: 1.1rem; color: var(--color-text-secondary); line-height: 1.7; }
   .bullets li { margin-bottom: var(--space-xs); }
   .bullets strong { color: var(--color-text); }
+
+  .skills-grid { list-style: none; margin: 0 0 var(--space-md); padding: 0; display: grid; gap: 2px; }
+  .skillrow { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: 0.45rem 0.9rem; border-bottom: 1px solid var(--color-border); }
+  .skillrow__name { font-size: var(--text-sm); color: var(--color-text); }
+  .skillrow__who { font-size: var(--text-sm); text-align: right; }
+  .skillrow__link { color: var(--color-text-secondary); text-decoration: none; }
+  .skillrow__link:hover { color: var(--color-accent); text-decoration: underline; }
+  .skillrow__sep { color: var(--color-border); }
 
   .paths { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
   .path { padding: var(--space-md); border-bottom: 1px solid var(--color-border); }

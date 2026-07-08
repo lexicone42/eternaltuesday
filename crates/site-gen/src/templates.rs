@@ -6,7 +6,7 @@
 //! assets/site.css (the union of the .astro scoped styles, deduped).
 
 use crate::content::Entry;
-use crate::models::{Character, CharacterSubtype, Faction, Location, Status};
+use crate::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, Spell, Status};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 use std::collections::HashMap;
 
@@ -14,6 +14,9 @@ pub const SITE_CSS: &str = include_str!("../assets/site.css");
 const EGG_JS: &str = include_str!("../assets/egg.js");
 const FLUMPH_CSS: &str = include_str!("../assets/flumph.css");
 const FLUMPH_JS: &str = include_str!("../assets/flumph.js");
+const LISTFILTER_JS: &str = include_str!("../assets/listfilter.js");
+const TUESDAY_CSS: &str = include_str!("../assets/tuesday.css");
+const TUESDAY_JS: &str = include_str!("../assets/tuesday.js");
 
 /// slug -> (display name, path) for cross-entity links.
 pub type Lookup = HashMap<String, (String, String)>;
@@ -116,9 +119,24 @@ pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
     )
 }
 
-/// A character page — port of characters/[slug].astro (sheet summary, not the
-/// full mechanical suite; that ports after player sheets stabilize).
-pub fn character_page(entry: &Entry<Character>, lookup: &Lookup) -> Markup {
+/// Render a list of spell names, linked into the spellbook where known.
+fn spell_list(names: &[String], spell_slugs: &HashMap<String, String>) -> Markup {
+    html! {
+        ul class="spell-list" {
+            @for n in names {
+                li {
+                    @if let Some(slug) = spell_slugs.get(n) {
+                        a class="spell-link" href={ "/spells/" (slug) } { (n) }
+                    } @else { span { (n) } }
+                }
+            }
+        }
+    }
+}
+
+/// A character page — port of characters/[slug].astro with the full typed
+/// sheet: abilities, vitals, saves, skills, spellcasting, features, equipment.
+pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &HashMap<String, String>) -> Markup {
     let c = &entry.meta;
     let meta_bits: Vec<String> = [
         (c.subtype != CharacterSubtype::Pc).then(|| format!("{:?}", c.subtype).to_lowercase()),
@@ -176,9 +194,96 @@ pub fn character_page(entry: &Entry<Character>, lookup: &Lookup) -> Markup {
                             }
                             @if let Some(s) = combat.speed { div class="vital" { span class="vital__k" { "Speed" } span class="vital__v" { (s) " ft" } } }
                             @if let Some(pb) = combat.proficiency_bonus { div class="vital" { span class="vital__k" { "Prof" } span class="vital__v" { "+" (pb) } } }
+                            @if let Some(pp) = c.senses.as_ref().and_then(|s| s.passive_perception) {
+                                div class="vital" { span class="vital__k" { "Passive" } span class="vital__v" { (pp) } }
+                            }
                         }
                     }
-                    p class="sheet-note" { "Full sheet on the main site — the Rust port renders the summary for now." }
+
+                    @if let Some(saves) = &c.saving_throws {
+                        @let profs: Vec<&str> = [("STR", saves.str), ("DEX", saves.dex), ("CON", saves.con), ("INT", saves.int), ("WIS", saves.wis), ("CHA", saves.cha)].iter().filter(|(_, on)| *on).map(|(k, _)| *k).collect();
+                        @if !profs.is_empty() {
+                            p class="sheet-line" { span class="sheet-line__k" { "Saving throws" } (profs.join(" · ")) }
+                        }
+                    }
+
+                    @if !c.skills.is_empty() {
+                        div class="sheet-block" {
+                            h2 class="sheet-block__title" { "Skills" }
+                            ul class="skills-grid" {
+                                @for s in &c.skills {
+                                    li class="skillrow" {
+                                        span class="skillrow__name" { (s.name) @if s.expertise { "\u{2605}" } }
+                                        span class="skillrow__who" {
+                                            @if let Some(b) = s.bonus { "+" (b) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    @if let Some(sc) = &c.spellcasting {
+                        div class="sheet-block" {
+                            h2 class="sheet-block__title" { "Spellcasting" }
+                            div class="vitals" {
+                                @if let Some(a) = &sc.ability { div class="vital" { span class="vital__k" { "Ability" } span class="vital__v" { (a.to_uppercase()) } } }
+                                @if let Some(dc) = sc.spell_save_dc { div class="vital" { span class="vital__k" { "Save DC" } span class="vital__v" { (dc) } } }
+                                @if let Some(ab) = sc.spell_attack_bonus { div class="vital" { span class="vital__k" { "Attack" } span class="vital__v" { "+" (ab) } } }
+                                @if let Some(p) = &sc.pact_slots { div class="vital" { span class="vital__k" { "Pact slots" } span class="vital__v" { (p.total - p.expended) "\u{2009}L" (p.level) } } }
+                                @for s in &sc.spell_slots { div class="vital" { span class="vital__k" { "Slots L" (s.level) } span class="vital__v" { (s.total - s.expended) } } }
+                            }
+                            @if !sc.cantrips.is_empty() {
+                                p class="sheet-line" { span class="sheet-line__k" { "Cantrips" } }
+                                (spell_list(&sc.cantrips, spell_slugs))
+                            }
+                            @if !sc.prepared_spells.is_empty() {
+                                p class="sheet-line" { span class="sheet-line__k" { "Prepared" } }
+                                (spell_list(&sc.prepared_spells, spell_slugs))
+                            }
+                            @if !sc.known_spells.is_empty() {
+                                p class="sheet-line" { span class="sheet-line__k" { "Known" } }
+                                (spell_list(&sc.known_spells, spell_slugs))
+                            }
+                        }
+                    }
+
+                    @if !c.features.is_empty() {
+                        div class="sheet-block" {
+                            h2 class="sheet-block__title" { "Features" }
+                            ul class="features" {
+                                @for f in &c.features {
+                                    li class="feature" {
+                                        span class="feature__name" { (f.name) }
+                                        span class="feature__src" { (f.source) @if let Some(l) = f.level { " · lvl " (l) } }
+                                        @if let Some(d) = &f.description { p class="feature__desc" { (d) } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    @if let Some(eq) = &c.equipment {
+                        @if !eq.mundane.is_empty() || eq.currency.is_some() {
+                            div class="sheet-block" {
+                                h2 class="sheet-block__title" { "Equipment" }
+                                @if let Some(cur) = &eq.currency {
+                                    @let coins: Vec<String> = [("pp", cur.pp), ("gp", cur.gp), ("ep", cur.ep), ("sp", cur.sp), ("cp", cur.cp)].iter().filter(|(_, v)| *v > 0).map(|(k, v)| format!("{v} {k}")).collect();
+                                    @if !coins.is_empty() { p class="sheet-line" { span class="sheet-line__k" { "Coin" } (coins.join(" · ")) } }
+                                }
+                                ul class="gear" {
+                                    @for it in &eq.mundane {
+                                        li class="gear__item" { (it.name) @if it.quantity > 1 { span class="gear__qty" { " ×" (it.quantity) } } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    @let langs_profs: Vec<(&str, &Vec<String>)> = [("Languages", &c.languages), ("Armor", &c.armor_proficiencies), ("Weapons", &c.weapon_proficiencies), ("Tools", &c.tool_proficiencies)].into_iter().filter(|(_, v)| !v.is_empty()).collect();
+                    @for (k, v) in &langs_profs {
+                        p class="sheet-line" { span class="sheet-line__k" { (k) } (v.join(", ")) }
+                    }
                 }
             } @else {
                 p class="pending" { "The sheet is not yet unsealed. Check back as the campaign unfolds." }
@@ -323,15 +428,15 @@ pub fn reference_page(
             section class="section" {
                 h2 class="section__title" { "The Library" }
                 div class="cards" {
-                    div class="card-flat" {
+                    a class="card-link" href="/spells" {
                         span class="card__count" { (spell_count) }
                         span class="card__title" { "Spellbook" }
-                        span class="card__blurb" { "Every SRD spell — porting to Rust next." }
+                        span class="card__blurb" { "Every SRD spell, searchable by level and school." }
                     }
-                    div class="card-flat" {
+                    a class="card-link" href="/glossary" {
                         span class="card__count" { (glossary_count) }
                         span class="card__title" { "Rules Glossary" }
-                        span class="card__blurb" { "Conditions, actions, and rules terms — porting next." }
+                        span class="card__blurb" { "Conditions, actions, and rules terms." }
                     }
                     a class="card-link" href="/music" {
                         span class="card__count" { (music_count) }
@@ -389,6 +494,7 @@ pub fn reference_page(
             }
             footer class="pfoot" {
                 a class="back" href="/" { "\u{2190} back to the party" }
+                a class="back" href="/party" { "party tactics \u{2192}" }
                 a class="surface" href="/flumph" aria-label="Look beyond the surface" { "the ugly thing may save you" }
             }
         }
@@ -495,6 +601,403 @@ pub fn music_page(characters: &[Entry<Character>]) -> Markup {
     base(
         "Music · The Afterdark",
         "The soundtrack of The Afterdark — character themes, the Ondergang, and the anthem.",
+        body,
+    )
+}
+
+/// The Spellbook index — port of spells/index.astro (client-side filter).
+pub fn spells_index(spells: &[Entry<Spell>]) -> Markup {
+    let mut schools: Vec<&str> = spells.iter().map(|e| e.meta.school.as_str()).collect();
+    schools.sort();
+    schools.dedup();
+    let body = html! {
+        div class="page" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("Spellbook", None)]))
+            header class="phead phead--tight" {
+                h1 class="ptitle" { "The Spellbook" }
+                p class="psub" { (spells.len()) " spells · D&D 5e SRD 5.2" }
+            }
+            div class="controls" {
+                input id="q" class="search" type="search" placeholder="Search spells…" autocomplete="off" aria-label="Search spells";
+                select id="level" class="filter" data-filter="level" aria-label="Filter by level" {
+                    option value="" { "All levels" }
+                    option value="0" { "Cantrip" }
+                    @for l in 1..=9 { option value=(l) { "Level " (l) } }
+                }
+                select id="school" class="filter" data-filter="school" aria-label="Filter by school" {
+                    option value="" { "All schools" }
+                    @for s in &schools { option value=(s) { (s) } }
+                }
+            }
+            p id="count" class="count" data-noun="spells" { (spells.len()) " spells" }
+            ul class="list" id="list" {
+                @for e in spells {
+                    @let s = &e.meta;
+                    li class="row" data-name=(s.name.to_lowercase()) data-level=(s.level) data-school=(s.school) {
+                        a class="row__link" href={ "/spells/" (e.slug) } {
+                            span class="row__name" { (s.name) }
+                            span class="row__meta" {
+                                span class="rtag rtag--lvl" { (s.level_label()) }
+                                span class="rtag" { (s.school) }
+                                @if s.concentration { span class="rtag rtag--c" { "C" } }
+                                @if s.ritual { span class="rtag rtag--r" { "R" } }
+                            }
+                        }
+                    }
+                }
+            }
+            p id="empty" class="empty" hidden { "No spells match." }
+        }
+        script { (PreEscaped(LISTFILTER_JS)) }
+    };
+    base("Spellbook · The Afterdark", &format!("Browse {} D&D 5e SRD spells.", spells.len()), body)
+}
+
+/// A spell page — port of spells/[slug].astro.
+pub fn spell_page(entry: &Entry<Spell>) -> Markup {
+    let s = &entry.meta;
+    let school_cap = {
+        let mut c = s.school.chars();
+        c.next().map(|f| f.to_uppercase().to_string() + c.as_str()).unwrap_or_default()
+    };
+    let subtitle = if s.level == 0 {
+        format!("{school_cap} cantrip")
+    } else {
+        format!("Level {} {}", s.level, s.school)
+    };
+    let components = s.components.join(", ")
+        + &s.material.as_ref().map(|m| format!(" ({m})")).unwrap_or_default();
+    let duration = if s.concentration { format!("Concentration, {}", s.duration) } else { s.duration.clone() };
+    let stats: [(&str, &str); 4] = [
+        ("Casting Time", s.casting_time.as_str()),
+        ("Range", s.range.as_str()),
+        ("Components", components.as_str()),
+        ("Duration", duration.as_str()),
+    ];
+    let body = html! {
+        article class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), (&s.name, None)]))
+            header class="shead" {
+                h1 class="ptitle" { (s.name) }
+                p class="ssub" { (subtitle) @if s.ritual { " · ritual" } }
+                @if !s.classes.is_empty() { p class="sclasses" { (s.classes.join(" · ")) } }
+            }
+            dl class="details" {
+                @for (k, v) in &stats {
+                    div class="detail" { dt { (k) } dd class="detail__plain" { (v) } }
+                }
+            }
+            div class="prose" { (PreEscaped(&entry.body_html)) }
+            footer class="pfoot" {
+                a class="back" href="/reference" { "\u{2190} back to reference" }
+                span class="src" { (s.source) }
+            }
+        }
+    };
+    base(&format!("{} · The Afterdark", s.name), &s.description, body)
+}
+
+/// The Rules Glossary index — port of glossary/index.astro.
+pub fn glossary_index(terms: &[Entry<GlossaryTerm>]) -> Markup {
+    let mut cats: Vec<&str> = terms.iter().filter_map(|e| e.meta.category.as_deref()).collect();
+    cats.sort();
+    cats.dedup();
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("Glossary", None)]))
+            header class="phead phead--tight" {
+                h1 class="ptitle" { "Rules Glossary" }
+                p class="psub" { (terms.len()) " terms · D&D 5e SRD 5.2" }
+            }
+            div class="controls" {
+                input id="q" class="search" type="search" placeholder="Search terms…" autocomplete="off" aria-label="Search terms";
+                select id="cat" class="filter" data-filter="cat" aria-label="Filter by category" {
+                    option value="" { "All categories" }
+                    @for c in &cats { option value=(c) { (c.replace('-', " ")) } }
+                }
+            }
+            p id="count" class="count" data-noun="terms" { (terms.len()) " terms" }
+            ul class="list" id="list" {
+                @for e in terms {
+                    @let t = &e.meta;
+                    li class="row" data-name=(t.name.to_lowercase()) data-cat=(t.category.as_deref().unwrap_or("")) {
+                        a class="row__link" href={ "/glossary/" (e.slug) } {
+                            span class="row__name" { (t.name) }
+                            @if let Some(c) = &t.category { span class="rtag" { (c.replace('-', " ")) } }
+                        }
+                    }
+                }
+            }
+            p id="empty" class="empty" hidden { "No terms match." }
+        }
+        script { (PreEscaped(LISTFILTER_JS)) }
+    };
+    base("Rules Glossary · The Afterdark", &format!("Browse {} D&D 5e rules terms.", terms.len()), body)
+}
+
+/// A glossary term page — port of glossary/[slug].astro.
+pub fn glossary_page(entry: &Entry<GlossaryTerm>, by_slug: &HashMap<String, String>) -> Markup {
+    let g = &entry.meta;
+    let body = html! {
+        article class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("Glossary", Some("/glossary")), (&g.name, None)]))
+            header class="shead" {
+                h1 class="ptitle" { (g.name) }
+                @if let Some(c) = &g.category { p class="ssub" { (c.replace('-', " ")) } }
+            }
+            div class="prose" { (PreEscaped(&entry.body_html)) }
+            @if !g.see_also.is_empty() {
+                aside class="see" {
+                    h2 class="see__title" { "See also" }
+                    ul class="see__list" {
+                        @for r in &g.see_also {
+                            li {
+                                @if let Some(id) = by_slug.get(r) {
+                                    a href={ "/glossary/" (id) } { (r) }
+                                } @else { span { (r) } }
+                            }
+                        }
+                    }
+                }
+            }
+            footer class="pfoot" {
+                a class="back" href="/glossary" { "\u{2190} back to glossary" }
+                span class="src" { (g.source) }
+            }
+        }
+    };
+    base(&format!("{} · Rules Glossary", g.name), &g.description, body)
+}
+
+/// The eternal-tuesday anthem meme page — self-contained port.
+pub fn tuesday_page() -> Markup {
+    html! {
+        (DOCTYPE)
+        html lang="en" {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                title { "It Is Tuesday · Eternal Tuesday" }
+                meta name="description" content="It is Tuesday. It is always Tuesday. The anthem of the Eternal Tuesday table.";
+                meta name="theme-color" content="#0a0016";
+                link rel="icon" href="/favicon.svg" type="image/svg+xml";
+                meta property="og:type" content="music.song";
+                meta property="og:title" content="It Is Tuesday — the Eternal Tuesday anthem";
+                meta property="og:description" content="Press play. Do not resist.";
+                style { (PreEscaped(TUESDAY_CSS)) }
+            }
+            body data-state="idle" {
+                div class="disco" aria-hidden="true" {}
+                main class="meme" {
+                    p class="kicker" { "it is" }
+                    h1 class="tuesday" { "TUESDAY" }
+                    p class="sub" { "it is always Tuesday · it will forever be Tuesday" }
+                    button id="play" class="anthem" type="button" aria-pressed="false" {
+                        span class="anthem__icon" aria-hidden="true" { "\u{25B6}" }
+                        span class="anthem__label" { "Play the anthem" }
+                    }
+                    p class="warn" { "volume warning: this is going to get stuck in your head" }
+                    ul class="crawl" aria-hidden="true" {
+                        li { "Doom rolls initiative. It is Tuesday." }
+                        li { "Gloomy misses. It is Tuesday." }
+                        li { "Grozz rages. It is Tuesday." }
+                        li { "Hiram wildshapes into something regrettable. It is Tuesday." }
+                        li { "Radek makes a pact he'll regret. It is Tuesday." }
+                        li { "The DM smiles. It is, unmistakably, Tuesday." }
+                    }
+                    a class="back" href="/" { "\u{2190} back to the dark" }
+                }
+                audio id="anthem-audio" src="/audio/eternal-tuesday.mp3" loop preload="none" {}
+                script { (PreEscaped(TUESDAY_JS)) }
+            }
+        }
+    }
+}
+
+/// The party synergy page — port of party.astro, with the skill-coverage
+/// table computed from the imported sheets.
+pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
+    struct Plan {
+        class: &'static str,
+        role: &'static str,
+        func: &'static str,
+        subclass: &'static str,
+        why: &'static str,
+    }
+    const PLANS: &[Plan] = &[
+        Plan { class: "paladin", role: "Frontline · Burst", func: "Walks first into the dark. Divine Smite turns a hit into a crater.", subclass: "Oath of the Ancients", why: "The fey light-knight — resistance to spell damage, the green of the Feywild, and it literally \"carries the light in the family.\"" },
+        Plan { class: "ranger", role: "Skirmisher · Scout · (Secretly the Tank)", func: "Holds the edges. Marks a target and whittles it down from the treeline — and, at 20 HP, quietly the hardest of the five to drop.", subclass: "Gloomstalker", why: "Watches from the dark, then erupts — a bonus attack and a burst of speed on turn one, near-invisibility in shadow, and the Drow line's own darkvision." },
+        Plan { class: "fighter", role: "Anvil · Sustained · Archer", func: "Stands where the enemy wants to go, and does not move. As subtle as a closing door — with a longbow and seventy arrows for the doors that keep themselves.", subclass: "Battle Master (or Eldritch Knight)", why: "Trip and Push maneuvers control the field. But the sheet revealed INT 15 with Arcana proficiency — Eldritch Knight is suddenly a very live alternative." },
+        Plan { class: "druid", role: "Control · Flex", func: "Bends the battlefield, then becomes something with far too many teeth.", subclass: "Circle of the Moon", why: "\"Occasionally something with far too many teeth\" is basically a Moon druid mission statement — combat wildshape." },
+        Plan { class: "warlock", role: "Blaster · Utility", func: "Eldritch Blast on tap; Hex, a familiar, and a pact best left unexamined.", subclass: "Archfey Patron", why: "An Unseelie archfey fits \"something answered from the dark\" — and wires Radek straight into the Gloaming Court and the Ondergang." },
+    ];
+    let plan_for = |class: Option<&str>| -> Option<&Plan> {
+        class.and_then(|c| PLANS.iter().find(|p| p.class == c.to_lowercase()))
+    };
+
+    // Skill coverage from the imported sheets.
+    let mut skill_map: HashMap<&str, Vec<(&str, &str, Option<i32>, bool)>> = HashMap::new();
+    for e in pcs {
+        let first = e.meta.name.split(' ').next().unwrap_or(&e.meta.name);
+        for s in &e.meta.skills {
+            skill_map.entry(s.name.as_str()).or_default().push((first, e.slug.as_str(), s.bonus, s.expertise));
+        }
+    }
+    let mut skill_rows: Vec<(&str, Vec<(&str, &str, Option<i32>, bool)>)> =
+        skill_map.into_iter().collect();
+    skill_rows.sort_by(|a, b| a.0.cmp(b.0));
+    for (_, who) in skill_rows.iter_mut() {
+        who.sort_by(|a, b| b.2.unwrap_or(0).cmp(&a.2.unwrap_or(0)));
+    }
+    const ALL_SKILLS: [&str; 18] = [
+        "Acrobatics", "Animal Handling", "Arcana", "Athletics", "Deception", "History",
+        "Insight", "Intimidation", "Investigation", "Medicine", "Nature", "Perception",
+        "Performance", "Persuasion", "Religion", "Sleight of Hand", "Stealth", "Survival",
+    ];
+    let covered: Vec<&str> = skill_rows.iter().map(|(s, _)| *s).collect();
+    let uncovered: Vec<&str> = ALL_SKILLS.iter().filter(|s| !covered.contains(s)).copied().collect();
+    let sheeted = pcs.iter().filter(|e| !e.meta.skills.is_empty()).count();
+
+    struct Combo { title: &'static str, who: &'static str, body: &'static str }
+    const COMBOS: &[Combo] = &[
+        Combo { title: "Faerie Fire → Smite crit-fishing", who: "Hiram + Doom", body: "Hiram outlines a target: everyone attacking it has advantage. Advantage is how Doom fishes for the crit that doubles his Divine Smite dice. The party's signature opener." },
+        Combo { title: "Repelling Blast + Spike Growth", who: "Radek + Hiram", body: "If Radek takes the Repelling Blast invocation, Eldritch Blast shoves an enemy 10 ft — back through Hiram's Spike Growth for 2d4 per 5 ft of forced movement. Pinball." },
+        Combo { title: "Hex + focus fire", who: "Radek + the martials", body: "Radek hexes the priority target; Grozz and Doom delete it while Hex's disadvantage-on-checks kneecaps any escape — brutal against something Grozz has already grabbed." },
+        Combo { title: "Aura of Protection (level 6)", who: "Doom + everyone", body: "Down the road, Doom's aura hands the whole cluster +CHA to every saving throw. It rewards fighting close together — which this melee-heavy party already wants to do." },
+    ];
+
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "The Party" }
+                p class="psub" { "Five souls, one descent. Here is how they fit together — and where each of them could go when the sheets are unsealed at level 3." }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "Roles" }
+                ul class="roles" {
+                    @for e in pcs {
+                        @let p = plan_for(e.meta.class.as_deref());
+                        li class="role" {
+                            a class="role__name" href={ "/characters/" (e.slug) } { (e.meta.name) }
+                            span class="role__class" {
+                                @let bits: Vec<String> = [e.meta.race.clone(), e.meta.class.clone()].into_iter().flatten().collect();
+                                (bits.join(" · "))
+                            }
+                            @if let Some(p) = p {
+                                span class="role__tag" { (p.role) }
+                                span class="role__fn" { (p.func) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "Signature Combos" }
+                div class="combos" {
+                    @for k in COMBOS {
+                        div class="combo" {
+                            div class="combo__head" {
+                                span class="combo__title" { (k.title) }
+                                span class="combo__who" { (k.who) }
+                            }
+                            p class="combo__body" { (k.body) }
+                        }
+                    }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "What the Sheets Revealed" }
+                p class="lede" { "Corrections from the unsealed sheets (" (sheeted) " of " (pcs.len()) " imported) — the fiction and the math don't always agree." }
+                ul class="bullets" {
+                    li { strong { "The sturdiest of the five is Gloomy" } " — 20 HP to Grozz's 18 and Radek's 17. The fighter is the anvil by position, not by hit points; don't spend the ranger like he's fragile." }
+                    li { strong { "Grozz is secretly a scholar" } " — INT 15 with Arcana and Nature proficiency, plus a longbow and seventy arrows. He's the second lore-checker and a real archer when the door holds itself." }
+                    li { strong { "The party face is the hermit" } " — Radek's CHA 17 and Deception +5 beat everyone. Let the warlock do the talking; the pact apparently taught him how." }
+                    li { strong { "Gloomy is the whole scouting department" } " — Perception +6 with expertise (passive 16), Stealth +5, Sleight of Hand +5, and thieves' tools. Locks, traps, watches, ambushes: his." }
+                    li { strong { "Hex and Hunter's Mark are both confirmed" } " — the concentration-splitting plan below is now fact, not theory." }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "The Dark Itself" }
+                p class="prose-p" {
+                    "The campaign is named for darkness, and the sheets make it a real tactical problem: "
+                    strong { "Grozz and Radek are human and Hiram is a halfling — none of them can see in the dark." }
+                    " Only the McGloomface brothers can. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, and Gloomy was born with " em { "Dancing Lights" } " — but every flame does two things at once:"
+                }
+                ul class="bullets" {
+                    li { strong { "Marching order is a light decision." } " The drow scout beyond the lamplight; the humans hold the middle where the light is; nobody with a torch stands next to Gloomy when he's sneaking." }
+                    li { strong { "Dancing Lights is a weapon." } " Cast it " em { "on the enemy's position" } ", not the party's — the drow see everything either way, and the humans get targets without holding a torch that says \"shoot me.\"" }
+                    li { strong { "Light is a resource." } " Ten torches and ten oil-flasks is a countdown. The deeper the descent, the more every hour of light matters — track it." }
+                }
+            }
+
+            @if !skill_rows.is_empty() {
+                section class="section" {
+                    h2 class="section__title" { "Skill Coverage" }
+                    p class="lede" { "Computed from the imported sheets — fills in as the rest of the party unseals." }
+                    ul class="skills-grid" {
+                        @for (skill, who) in &skill_rows {
+                            li class="skillrow" {
+                                span class="skillrow__name" { (skill) }
+                                span class="skillrow__who" {
+                                    @for (i, (name, slug, bonus, expertise)) in who.iter().enumerate() {
+                                        @if i > 0 { span class="skillrow__sep" { " · " } }
+                                        a class="skillrow__link" href={ "/characters/" (slug) } {
+                                            (name)
+                                            @if let Some(b) = bonus { " +" (b) }
+                                            @if *expertise { "\u{2605}" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    @if !uncovered.is_empty() {
+                        p class="lede" { "\u{2605} expertise. Nobody yet proficient: " (uncovered.join(", ")) " — the gaps are where the dice get scary. (Doom and Hiram may yet cover some.)" }
+                    }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "The Concentration Problem" }
+                p class="prose-p" { "Four of the five want to concentrate — Hex, Hunter's Mark, Faerie Fire, Spike Growth. Only one spell per caster, so the fix is coordination:" }
+                ul class="bullets" {
+                    li { strong { "Hiram carries the team buff / control" } " — Faerie Fire and Spike Growth touch everyone." }
+                    li { strong { "Radek and Gloomy split the single-target riders" } " — put Hex and Hunter's Mark on " em { "different" } " enemies so they never stack redundantly on one head." }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "Subclass Paths" }
+                p class="lede" { "Ideas, not instructions — thematic picks for a fey campaign. The choice is always the player's." }
+                ul class="paths" {
+                    @for e in pcs {
+                        @if let Some(p) = plan_for(e.meta.class.as_deref()) {
+                            li class="path" {
+                                div class="path__head" {
+                                    a class="path__name" href={ "/characters/" (e.slug) } { (e.meta.name) }
+                                    span class="path__pick" { (e.meta.class.as_deref().unwrap_or("")) " → " (p.subclass) }
+                                }
+                                p class="path__why" { (p.why) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            footer class="pfoot" {
+                a class="back" href="/reference" { "\u{2190} reference" }
+                a class="back" href="/music" { "music \u{2192}" }
+            }
+        }
+    };
+    base(
+        "The Party · The Afterdark",
+        "How the five fit together — roles, combos, and where each class could go at level 3.",
         body,
     )
 }

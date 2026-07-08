@@ -10,7 +10,8 @@ mod models;
 mod templates;
 
 use content::{Entry, load_collection};
-use models::{Character, CharacterSubtype, Faction, Location, Visibility};
+use models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, Spell, Visibility};
+use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,16 +50,6 @@ fn copy_tree(from: &Path, to: &Path) -> Result<usize, Box<dyn Error>> {
     Ok(n)
 }
 
-fn count_md(dir: &Path) -> usize {
-    fs::read_dir(dir)
-        .map(|rd| {
-            rd.filter_map(|e| e.ok())
-                .filter(|e| e.path().extension().is_some_and(|x| x == "md"))
-                .count()
-        })
-        .unwrap_or(0)
-}
-
 fn main() -> Result<(), Box<dyn Error>> {
     let started = Instant::now();
     let content = arg("--content", "apps/afterdark/src/content");
@@ -70,6 +61,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let characters: Vec<Entry<Character>> = load_collection(&content.join("characters"))?;
     let locations: Vec<Entry<Location>> = load_collection(&content.join("locations"))?;
     let factions: Vec<Entry<Faction>> = load_collection(&content.join("factions"))?;
+    let mut spells: Vec<Entry<Spell>> = load_collection(&content.join("spells"))?;
+    spells.sort_by(|a, b| a.meta.level.cmp(&b.meta.level).then(a.meta.name.cmp(&b.meta.name)));
+    let mut glossary: Vec<Entry<GlossaryTerm>> = load_collection(&content.join("glossary"))?;
+    glossary.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
 
     let mut pcs: Vec<&Entry<Character>> = characters
         .iter()
@@ -93,6 +88,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     for e in &locations {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/locations/{}", e.slug)));
     }
+    // Spell display-name -> slug, for linking sheet spells into the spellbook.
+    let spell_slugs: HashMap<String, String> =
+        spells.iter().map(|e| (e.meta.name.clone(), e.slug.clone())).collect();
+    // Glossary data-slug -> entry slug, for see-also links.
+    let gloss_by_slug: HashMap<String, String> =
+        glossary.iter().map(|e| (e.meta.slug.clone(), e.slug.clone())).collect();
 
     // ---- Render ----
     let _ = fs::remove_dir_all(&out);
@@ -103,7 +104,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     pages += 1;
 
     for e in &characters {
-        write_page(&out, &format!("characters/{}", e.slug), templates::character_page(e, &lookup))?;
+        write_page(&out, &format!("characters/{}", e.slug), templates::character_page(e, &lookup, &spell_slugs))?;
         pages += 1;
     }
     for e in &locations {
@@ -114,9 +115,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         write_page(&out, &format!("factions/{}", e.slug), templates::faction_page(e))?;
         pages += 1;
     }
+    for e in &spells {
+        write_page(&out, &format!("spells/{}", e.slug), templates::spell_page(e))?;
+        pages += 1;
+    }
+    for e in &glossary {
+        write_page(&out, &format!("glossary/{}", e.slug), templates::glossary_page(e, &gloss_by_slug))?;
+        pages += 1;
+    }
+    write_page(&out, "spells", templates::spells_index(&spells))?;
+    write_page(&out, "glossary", templates::glossary_index(&glossary))?;
+    write_page(&out, "party", templates::party_page(&pcs))?;
+    write_page(&out, "eternal-tuesday", templates::tuesday_page())?;
+    pages += 4;
 
-    let spell_count = count_md(&content.join("spells"));
-    let glossary_count = count_md(&content.join("glossary"));
+    let spell_count = spells.len();
+    let glossary_count = glossary.len();
     // Distinct character themes + Night-Kin, the episode-I chronicle track,
     // the two Ondergang tracks, and the table anthem.
     let theme_tracks: std::collections::HashSet<&str> =
@@ -146,7 +160,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let assets = copy_tree(&public, &out)?;
 
     println!(
-        "built {pages} pages + {assets} assets -> {} in {:.0?} ({} characters, {} locations, {} factions; {spell_count} spells + {glossary_count} glossary counted, porting next)",
+        "built {pages} pages + {assets} assets -> {} in {:.0?} ({} characters, {} locations, {} factions, {spell_count} spells, {glossary_count} glossary)",
         out.display(),
         started.elapsed(),
         characters.len(),

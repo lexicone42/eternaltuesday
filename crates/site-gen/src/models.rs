@@ -89,7 +89,7 @@ pub struct AbilityScores {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CombatStats {
     pub ac: Option<i32>,
     pub hp: Option<i32>,
@@ -129,14 +129,14 @@ pub struct Skill {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Senses {
     pub darkvision: Option<u32>,
     pub passive_perception: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Origin {
     pub species: Option<String>,
     pub background: Option<String>,
@@ -145,7 +145,7 @@ pub struct Origin {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PactSlots {
     pub level: u8,
     pub total: u8,
@@ -154,7 +154,7 @@ pub struct PactSlots {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpellSlot {
     pub level: u8,
     pub total: u8,
@@ -163,9 +163,11 @@ pub struct SpellSlot {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Spellcasting {
     pub ability: Option<String>,
+    /// NB: not derivable from camelCase (which yields `spellSaveDc`).
+    #[serde(rename = "spellSaveDC")]
     pub spell_save_dc: Option<i32>,
     pub spell_attack_bonus: Option<i32>,
     #[serde(default)]
@@ -244,7 +246,7 @@ pub struct Equipment {
 
 /// A character — PC or NPC. Mirrors the `characters` collection schema.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Character {
     pub name: String,
     pub subtype: CharacterSubtype,
@@ -317,9 +319,66 @@ pub struct Character {
     pub flaws: Vec<String>,
 }
 
+fn default_source() -> String {
+    "SRD 5.2".to_string()
+}
+
+/// A spell (D&D 5e SRD 5.2). Mirrors the `spells` collection schema.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Spell {
+    pub name: String,
+    pub level: u8, // 0 = cantrip
+    pub school: String,
+    pub casting_time: String,
+    pub range: String,
+    pub components: Vec<String>,
+    #[serde(default)]
+    pub material: Option<String>,
+    pub duration: String,
+    #[serde(default)]
+    pub concentration: bool,
+    #[serde(default)]
+    pub ritual: bool,
+    pub description: String,
+    #[serde(default)]
+    pub at_higher_levels: Option<String>,
+    #[serde(default)]
+    pub classes: Vec<String>,
+    #[serde(default = "default_source")]
+    pub source: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub homebrew: bool,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+impl Spell {
+    pub fn level_label(&self) -> String {
+        if self.level == 0 { "Cantrip".into() } else { format!("Lvl {}", self.level) }
+    }
+}
+
+/// A rules-glossary term. Mirrors the `glossary` collection schema.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GlossaryTerm {
+    pub name: String,
+    pub slug: String,
+    #[serde(default)]
+    pub category: Option<String>,
+    pub description: String,
+    #[serde(default)]
+    pub see_also: Vec<String>,
+    #[serde(default = "default_source")]
+    pub source: String,
+}
+
 /// A location. Mirrors the `locations` collection schema.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Location {
     pub name: String,
     pub subtype: String,
@@ -353,7 +412,7 @@ pub struct Location {
 
 /// A faction. Mirrors the `factions` collection schema.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Faction {
     pub name: String,
     pub subtype: String,
