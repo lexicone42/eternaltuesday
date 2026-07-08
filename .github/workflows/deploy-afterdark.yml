@@ -7,7 +7,11 @@ on:
       - 'apps/afterdark/**'
       - 'apps/afterdark-infra/**'
       - 'turbo.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.nvmrc'
       - '.github/workflows/deploy-afterdark.yml'
+      - '.github/actions/setup/**'
   workflow_dispatch:
 
 concurrency:
