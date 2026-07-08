@@ -1,0 +1,120 @@
+---
+name: Radek
+type: character
+subtype: pc
+status: active
+player: bryan_e42
+description: A hermit who came back down the mountain with a voice in his ear and a bargain already struck.
+portrait: /img/radek.jpeg
+egg: /audio/brother-radek.mp3
+
+race: Human
+class: Warlock
+level: 2
+background: Hermit
+alignment: True Neutral
+
+origin:
+  species: Human
+  background: Hermit
+  size: medium
+
+abilityScores:
+  str: 8
+  dex: 13
+  con: 15
+  int: 10
+  wis: 12
+  cha: 17
+
+combat:
+  ac: 12
+  hp: 13
+  maxHp: 13
+  speed: 30
+  initiative: 1
+  proficiencyBonus: 2
+  hitDice: "2d8"
+
+savingThrows:
+  wis: true
+  cha: true
+
+skills:
+  - name: Medicine
+    proficient: true
+    bonus: 3
+  - name: Religion
+    proficient: true
+    bonus: 2
+
+senses:
+  passivePerception: 11
+
+languages:
+  - Common
+
+armorProficiencies:
+  - Light Armor
+
+weaponProficiencies:
+  - Simple Weapons
+
+spellcasting:
+  ability: cha
+  spellSaveDC: 13
+  spellAttackBonus: 5
+  pactSlots:
+    level: 1
+    total: 2
+    expended: 0
+  cantrips:
+    - Eldritch Blast
+    - Chill Touch
+  knownSpells:
+    - Hex
+    - Hellish Rebuke
+    - Mage Armor
+    - Find Familiar
+
+features:
+  - name: Otherworldly Patron
+    source: class
+    level: 1
+    description: The terms of the pact are not yet spoken aloud. Something answered from the dark, and Radek answered back.
+  - name: Pact Magic
+    source: class
+    level: 1
+    description: Two 1st-level pact slots, recovered on a short or long rest.
+  - name: Eldritch Invocations
+    source: class
+    level: 2
+    description: Two invocations known.
+
+equipment:
+  equipped:
+    - slot: armor
+      item: leather-armor
+    - slot: main-hand
+      item: dagger
+    - slot: other
+      item: arcane-orb
+  mundane:
+    - name: Dagger
+      quantity: 2
+    - name: Sickle
+      quantity: 1
+    - name: Scholar's pack (book, ink, parchment, lamp, oil)
+      quantity: 1
+
+tags:
+  - party
+  - warlock
+  - the-afterdark
+---
+
+Radek went up the mountain to be alone with a question, and did not come down alone.
+
+He does not talk about the winter he spent up there, or what he agreed to in order to survive it. He is quiet, watchful, and unfailingly polite to things other people cannot see. When the pact wants something, his eyes go somewhere else for a moment — and then he is back, and the eldritch light is already gathering at his fingertips.
+
+*More of his story will be told as the campaign unfolds.*

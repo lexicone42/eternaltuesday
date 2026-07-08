@@ -1,0 +1,11 @@
+{
+  "EternaltuesdayOidcStack": {
+    "DeployRoleArnOutput": "arn:aws:iam::651804262336:role/github-actions-lexicone42-eternaltuesday-deploy"
+  },
+  "AfterdarkSiteStack": {
+    "SiteUrlOutput": "https://ondergang.eternaltuesday.com",
+    "DistributionIdOutput": "E3BGQ8YVG1XDOY",
+    "DistributionDomainOutput": "d1gxl61lgppnce.cloudfront.net",
+    "SiteBucketNameOutput": "afterdarksitestack-sitebucket0147b547-michzdo3gkls"
+  }
+}

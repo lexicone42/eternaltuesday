@@ -4,22 +4,21 @@
 
 interface Hero {
   name: string;
+  slug: string;
   level: number;
   race: string;
   klass: string;
   player: string;
   /** Optional kinship key — heroes sharing a value are quietly linked. */
   kin?: string;
-  /** Optional easter egg: clicking this hero's sigil plays a hidden track. */
-  egg?: string;
 }
 
 const party: Hero[] = [
-  { name: 'Doom McGloomface', level: 2, race: 'Elf', klass: 'Paladin', player: 'Otakuma', kin: 'mcgloomface' },
-  { name: 'Gloomy McGloomface', level: 2, race: 'Elf', klass: 'Ranger', player: 'mzseal', kin: 'mcgloomface' },
-  { name: 'Grozz Ulmhauer', level: 2, race: 'Human', klass: 'Fighter', player: 'ffeoG_The_Damned' },
-  { name: 'Hiram Hibernia Hellion', level: 2, race: 'Halfling', klass: 'Druid', player: 'kippenwolf' },
-  { name: 'Radek', level: 2, race: 'Human', klass: 'Warlock', player: 'bryan_e42', egg: '/audio/brother-radek.mp3' },
+  { name: 'Doom McGloomface', slug: 'doom', level: 2, race: 'Elf', klass: 'Paladin', player: 'Otakuma', kin: 'mcgloomface' },
+  { name: 'Gloomy McGloomface', slug: 'gloomy', level: 2, race: 'Elf', klass: 'Ranger', player: 'mzseal', kin: 'mcgloomface' },
+  { name: 'Grozz Ulmhauer', slug: 'grozz', level: 2, race: 'Human', klass: 'Fighter', player: 'ffeoG_The_Damned' },
+  { name: 'Hiram Hibernia Hellion', slug: 'hiram', level: 2, race: 'Halfling', klass: 'Druid', player: 'kippenwolf' },
+  { name: 'Radek', slug: 'radek', level: 2, race: 'Human', klass: 'Warlock', player: 'bryan_e42' },
 ];
 
 const sigil = (name: string) => name.replace(/^The\s+/i, '').charAt(0).toUpperCase();
@@ -72,11 +71,13 @@ const description =
 
         <ul class="roster">
           {party.map((h) => (
-            <li class={`card${h.kin ? ' card--kin' : ''}${h.egg ? ' card--egg' : ''}`} data-kin={h.kin} data-egg={h.egg}>
-              <span class="card__sigil" aria-hidden="true">{sigil(h.name)}</span>
-              <span class="card__name">{h.name}</span>
-              <span class="card__meta">Lvl {h.level} · {h.race} · {h.klass}</span>
-              <span class="card__player">{h.player}</span>
+            <li>
+              <a class={`card${h.kin ? ' card--kin' : ''}`} href={`/characters/${h.slug}`} data-kin={h.kin}>
+                <span class="card__sigil" aria-hidden="true">{sigil(h.name)}</span>
+                <span class="card__name">{h.name}</span>
+                <span class="card__meta">Lvl {h.level} · {h.race} · {h.klass}</span>
+                <span class="card__player">{h.player}</span>
+              </a>
             </li>
           ))}
         </ul>
@@ -95,41 +96,6 @@ const description =
         </p>
       </footer>
     </main>
-
-    <!-- Easter egg: clicking a marked hero's sigil plays their hidden track. -->
-    <audio id="egg-audio" preload="none"></audio>
-
-    <script is:inline>
-      (function () {
-        var audio = document.getElementById('egg-audio');
-        if (!audio) return;
-        document.querySelectorAll('.card--egg').forEach(function (card) {
-          var src = card.getAttribute('data-egg');
-          var sigil = card.querySelector('.card__sigil');
-          if (!src || !sigil) return;
-          sigil.addEventListener('click', function () {
-            var wasThis = audio.getAttribute('data-src') === src && !audio.paused;
-            audio.pause();
-            if (wasThis) {
-              card.removeAttribute('data-egg-on');
-              return;
-            }
-            document.querySelectorAll('[data-egg-on]').forEach(function (c) {
-              c.removeAttribute('data-egg-on');
-            });
-            audio.src = src;
-            audio.setAttribute('data-src', src);
-            audio.currentTime = 0;
-            audio.play().then(function () {
-              card.setAttribute('data-egg-on', '');
-            }).catch(function () {});
-          });
-          audio.addEventListener('ended', function () {
-            card.removeAttribute('data-egg-on');
-          });
-        });
-      })();
-    </script>
   </body>
 </html>
 
@@ -328,6 +294,8 @@ const description =
     background: linear-gradient(180deg, rgba(169, 196, 217, 0.035), rgba(255, 255, 255, 0.01));
     border: 1px solid rgba(169, 196, 217, 0.1);
     border-radius: 0.6rem;
+    text-decoration: none;
+    color: inherit;
     transition: border-color 0.4s ease, transform 0.4s ease, box-shadow 0.4s ease;
   }
 
@@ -405,23 +373,6 @@ const description =
     margin-right: 0.4rem;
   }
 
-  /* Easter egg: no signposting. When triggered, the sigil glows so the
-     finder knows they found something. */
-  .card[data-egg-on] .card__sigil {
-    border-color: var(--ember);
-    color: var(--ember);
-    animation: egg-pulse 1.1s ease-in-out infinite;
-  }
-
-  @keyframes egg-pulse {
-    0%, 100% {
-      box-shadow: 0 0 0 0 rgba(194, 105, 75, 0.5);
-    }
-    50% {
-      box-shadow: 0 0 18px 4px rgba(194, 105, 75, 0.35);
-    }
-  }
-
   /* ---- Footer ---- */
   .foot {
     margin-top: clamp(3.5rem, 10vh, 6rem);
@@ -453,10 +404,6 @@ const description =
 
   .foot__link:hover {
     color: var(--frost);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .card[data-egg-on] .card__sigil { animation: none; }
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,267 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CharacterSheet from '../../components/character-sheet/CharacterSheet.astro';
+import { getCollection, render } from 'astro:content';
+
+export async function getStaticPaths() {
+  const characters = await getCollection('characters');
+
+  const entityLookup: Record<string, { name: string; path: string }> = {};
+  characters.forEach((e) => {
+    entityLookup[e.id] = { name: e.data.name, path: `/characters/${e.id}` };
+  });
+
+  return characters.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry, entityLookup },
+  }));
+}
+
+const { entry, entityLookup } = Astro.props;
+const { Content } = await render(entry);
+const c = entry.data;
+
+const sigil = c.name.replace(/^The\s+/i, '').charAt(0).toUpperCase();
+const hasSheet = c.subtype === 'pc' && !!c.abilityScores;
+const metaBits = [c.subtype === 'pc' ? undefined : c.subtype, c.race, c.class, c.level ? `Level ${c.level}` : undefined]
+  .filter(Boolean);
+const lineBits = [c.alignment, c.background ? `${c.background} background` : undefined].filter(Boolean);
+---
+
+<BaseLayout title={`${c.name} · The Afterdark`} description={c.description}>
+  <article class="entity">
+    <nav class="crumb">
+      <a href="/">The Afterdark</a>
+      <span class="crumb__sep">/</span>
+      <span>{c.name}</span>
+    </nav>
+
+    <header class="head">
+      <div class="head__portrait" data-egg={c.egg}>
+        {c.portrait ? (
+          <img class="portrait" src={c.portrait} alt={`Portrait of ${c.name}`} width="120" height="120" />
+        ) : (
+          <span class="sigil" aria-hidden="true">{sigil}</span>
+        )}
+      </div>
+
+      <div class="head__body">
+        <h1 class="name">{c.name}</h1>
+        {metaBits.length > 0 && <p class="meta">{metaBits.join(' · ')}</p>}
+        {lineBits.length > 0 && <p class="line">{lineBits.join(' · ')}</p>}
+        {c.player && <p class="player">played by {c.player}</p>}
+        {c.description && <p class="desc">{c.description}</p>}
+      </div>
+    </header>
+
+    {hasSheet ? (
+      <CharacterSheet character={c} itemLookup={{}} spellLookup={{}} glossaryLookup={{}} />
+    ) : (
+      <p class="pending">The sheet is not yet unsealed. Check back as the campaign unfolds.</p>
+    )}
+
+    <div class="prose">
+      <Content />
+    </div>
+
+    {c.relationships && c.relationships.length > 0 && (
+      <aside class="rels">
+        <h2 class="rels__title">Kin &amp; Bonds</h2>
+        <ul class="rels__list">
+          {c.relationships.map((rel) => {
+            const linked = entityLookup[rel.entity];
+            return (
+              <li class="rel">
+                <span class="rel__type">{rel.type}</span>
+                {linked ? (
+                  <a class="rel__ent" href={linked.path}>{linked.name}</a>
+                ) : (
+                  <span class="rel__ent">{rel.entity}</span>
+                )}
+                {rel.note && <span class="rel__note">{rel.note}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      </aside>
+    )}
+
+    <footer class="foot">
+      <a class="back" href="/">&larr; back to the party</a>
+    </footer>
+  </article>
+
+  {c.egg && (
+    <audio id="egg-audio" src={c.egg} preload="none"></audio>
+    <script is:inline>
+      (function () {
+        var audio = document.getElementById('egg-audio');
+        var frame = document.querySelector('.head__portrait[data-egg]');
+        if (!audio || !frame) return;
+        frame.addEventListener('click', function () {
+          if (audio.paused) {
+            audio.currentTime = 0;
+            audio.play().then(function () { frame.setAttribute('data-egg-on', ''); }).catch(function () {});
+          } else {
+            audio.pause();
+            frame.removeAttribute('data-egg-on');
+          }
+        });
+        audio.addEventListener('ended', function () { frame.removeAttribute('data-egg-on'); });
+      })();
+    </script>
+  )}
+</BaseLayout>
+
+<style>
+  .entity {
+    position: relative;
+    z-index: 1;
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: var(--space-xl) var(--space-lg) var(--space-3xl);
+  }
+
+  .crumb {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    margin-bottom: var(--space-xl);
+  }
+  .crumb a { color: var(--color-text-secondary); text-decoration: none; }
+  .crumb a:hover { color: var(--color-accent); }
+  .crumb__sep { color: var(--color-border); }
+
+  .head {
+    display: flex;
+    gap: var(--space-lg);
+    align-items: center;
+    padding-bottom: var(--space-xl);
+    margin-bottom: var(--space-xl);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .head__portrait {
+    flex-shrink: 0;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--color-border);
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, rgba(169, 196, 217, 0.08), transparent 70%);
+  }
+  .head__portrait[data-egg] { cursor: pointer; }
+
+  .portrait { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .sigil {
+    font-family: var(--font-display);
+    font-size: 3rem;
+    color: var(--color-accent);
+  }
+
+  /* Easter egg feedback: ember glow when the hidden track plays */
+  .head__portrait[data-egg-on] {
+    border-color: var(--ember);
+    animation: egg-pulse 1.1s ease-in-out infinite;
+  }
+  @keyframes egg-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(194, 105, 75, 0.5); }
+    50% { box-shadow: 0 0 22px 5px rgba(194, 105, 75, 0.4); }
+  }
+
+  .name {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: var(--text-3xl);
+    color: var(--color-text);
+    margin: 0 0 var(--space-xs);
+    line-height: 1.1;
+  }
+  .meta {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--text-md);
+    letter-spacing: 0.04em;
+    color: var(--color-accent);
+  }
+  .line {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+  .player {
+    margin: 0 0 var(--space-sm);
+    font-size: var(--text-xs);
+    letter-spacing: 0.14em;
+    text-transform: lowercase;
+    color: var(--color-text-muted);
+  }
+  .desc {
+    margin: 0;
+    font-style: italic;
+    color: var(--color-text-secondary);
+    line-height: 1.6;
+  }
+
+  .pending {
+    margin: var(--space-xl) 0;
+    padding: var(--space-lg);
+    text-align: center;
+    font-style: italic;
+    color: var(--color-text-muted);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .prose {
+    margin: var(--space-2xl) 0;
+    line-height: 1.75;
+    color: var(--color-text-secondary);
+  }
+  .prose :global(p) { margin: 0 0 var(--space-md); }
+  .prose :global(em) { color: var(--color-text-muted); }
+
+  .rels {
+    background: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: var(--space-lg);
+    margin-bottom: var(--space-2xl);
+  }
+  .rels__title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: var(--text-lg);
+    color: var(--ember);
+    margin: 0 0 var(--space-md);
+  }
+  .rels__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm); }
+  .rel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+  .rel__type {
+    font-size: var(--text-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--color-bg);
+    background: var(--ember);
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+  }
+  .rel__ent { color: var(--color-text); text-decoration: none; font-weight: 600; }
+  a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
+  .rel__note { font-size: var(--text-sm); font-style: italic; color: var(--color-text-muted); }
+
+  .foot { padding-top: var(--space-xl); border-top: 1px solid var(--color-border); }
+  .back { color: var(--color-accent); text-decoration: none; letter-spacing: 0.06em; }
+  .back:hover { text-decoration: underline; }
+
+  @media (max-width: 34rem) {
+    .head { flex-direction: column; text-align: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .head__portrait[data-egg-on] { animation: none; }
+  }
+</style>
