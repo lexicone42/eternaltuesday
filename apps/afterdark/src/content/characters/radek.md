@@ -29,8 +29,8 @@ abilityScores:
 
 combat:
   ac: 12
-  hp: 13
-  maxHp: 13
+  hp: 17
+  maxHp: 17
   speed: 30
   initiative: 1
   proficiencyBonus: 2
@@ -41,6 +41,15 @@ savingThrows:
   cha: true
 
 skills:
+  - name: Deception
+    proficient: true
+    bonus: 5
+  - name: History
+    proficient: true
+    bonus: 2
+  - name: Investigation
+    proficient: true
+    bonus: 2
   - name: Medicine
     proficient: true
     bonus: 3
@@ -99,12 +108,14 @@ equipment:
       item: dagger
     - slot: other
       item: arcane-orb
+  currency:
+    gp: 65
   mundane:
     - name: Dagger
       quantity: 2
     - name: Sickle
       quantity: 1
-    - name: Scholar's pack (book, ink, parchment, lamp, oil)
+    - name: Scholar's pack (books, ink, parchment, lamp, oil, tinderbox)
       quantity: 1
 
 tags:
