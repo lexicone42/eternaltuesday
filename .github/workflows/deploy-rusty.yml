@@ -4,6 +4,10 @@ name: Deploy Rusty Afterdark
 # rusty.eternaltuesday.com. Reads the SAME content as the Astro site — content
 # changes trigger both deploys, and the two generators build in parallel.
 
+# Spike-phase triggers: generator changes only, or manual dispatch. Content
+# edits deliberately do NOT redeploy rusty (GitHub Actions minutes are finite
+# on a private repo) — run this workflow by hand when rusty should catch up:
+#   gh workflow run deploy-rusty.yml
 on:
   push:
     branches: [main]
@@ -11,10 +15,6 @@ on:
       - 'crates/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'apps/afterdark/src/content/**'
-      - 'apps/afterdark/src/styles/**'
-      - 'apps/afterdark/public/**'
-      - 'apps/afterdark-infra/**'
       - '.github/workflows/deploy-rusty.yml'
   workflow_dispatch:
 
@@ -62,13 +62,17 @@ jobs:
           aws-region: us-east-1
           role-session-name: github-actions-deploy-rusty
 
-      - name: CDK deploy (OIDC role + rusty site stack)
+      # Only the rusty stack: the OIDC role stack is owned by
+      # deploy-afterdark.yml (whose triggers cover all infra changes).
+      # Deploying it from both workflows races on shared pushes
+      # ("UPDATE_IN_PROGRESS state and can not be updated").
+      - name: CDK deploy (rusty site stack)
         working-directory: apps/afterdark-infra
         run: |
-          npx cdk deploy EternaltuesdayOidcStack RustySiteStack \
+          npx cdk deploy RustySiteStack \
+            --exclusively \
             --require-approval never \
             --outputs-file cdk-outputs.json \
-            --context githubRepo="${{ github.repository }}" \
             --context rustyDomainName="${RUSTY_DOMAIN_NAME}" \
             --context hostedZoneDomain="${HOSTED_ZONE_DOMAIN}"
 
