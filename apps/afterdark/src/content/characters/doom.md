@@ -5,6 +5,7 @@ subtype: pc
 status: active
 player: Otakuma
 description: An elf who took an oath so that his brother wouldn't have to.
+egg: /audio/into-the-dark.mp3
 race: Elf
 class: Paladin
 level: 2

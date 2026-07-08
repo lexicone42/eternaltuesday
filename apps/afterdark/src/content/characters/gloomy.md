@@ -5,6 +5,7 @@ subtype: pc
 status: active
 player: mzseal
 description: An elf who watches from the dark so his brother doesn't have to look back.
+egg: /audio/into-the-dark.mp3
 race: Elf
 class: Ranger
 level: 2

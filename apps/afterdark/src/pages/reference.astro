@@ -14,10 +14,15 @@ const [characters, spells, glossary, enemies, factions, items, locations] = awai
 
 const pcs = characters.filter((c) => c.data.subtype === 'pc').sort((a, b) => a.data.name.localeCompare(b.data.name));
 
+// Distinct character themes + the two Ondergang tracks + the table anthem.
+const themeTracks = new Set(characters.map((c) => c.data.egg).filter(Boolean)).size;
+const musicCount = themeTracks + 3;
+
 // Reference (SRD, always populated) vs Codex (campaign entities, filled from notes)
 const srd = [
   { href: '/spells', title: 'Spellbook', count: spells.length, blurb: 'Every SRD spell, searchable by level and school.' },
   { href: '/glossary', title: 'Rules Glossary', count: glossary.length, blurb: 'Conditions, actions, and rules terms.' },
+  { href: '/music', title: 'Music', count: musicCount, blurb: 'Character themes, the Ondergang, and the anthem.' },
 ];
 const codex = [
   { title: 'Characters', count: characters.length, base: '/characters' },

@@ -5,6 +5,7 @@ subtype: pc
 status: active
 player: kippenwolf
 description: A halfling druid with three names and at least as many shapes.
+egg: /audio/keep-it-mellow.mp3
 race: Halfling
 class: Druid
 level: 2
