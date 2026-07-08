@@ -54,7 +54,10 @@ const title = 'The Flumph · Feywild Crossing Capture Contract, LLC';
         <p class="fineprint">The ugly thing may save you. Results not guaranteed. LLC not liable for psychic residue.</p>
       </div>
 
-      <a class="back" href="/">&larr; back to the dark</a>
+      <nav class="exits">
+        <a class="back" href="/">&larr; back to the dark</a>
+        <a class="back" href="/characters/flumph">the flumph's dossier &rarr;</a>
+      </nav>
     </main>
 
     <script is:inline>
@@ -234,7 +237,8 @@ const title = 'The Flumph · Feywild Crossing Capture Contract, LLC';
   body[data-mood='evil'] .detect { background: linear-gradient(90deg, #ff8a94, var(--evil)); box-shadow: 0 6px 20px rgba(255,90,106,0.4); }
   .fineprint { margin: 0.9rem 0 0; font-size: 0.72rem; color: rgba(234,255,242,0.4); }
 
-  .back { margin-top: 2.6rem; color: rgba(234,255,242,0.75); text-decoration: none; letter-spacing: 0.08em; border-bottom: 1px solid rgba(234,255,242,0.25); padding-bottom: 0.15rem; }
+  .exits { margin-top: 2.6rem; display: flex; flex-wrap: wrap; gap: 1.4rem; justify-content: center; }
+  .back { color: rgba(234,255,242,0.75); text-decoration: none; letter-spacing: 0.08em; border-bottom: 1px solid rgba(234,255,242,0.25); padding-bottom: 0.15rem; }
   .back:hover { color: #eafff2; }
 
   @media (prefers-reduced-motion: reduce) {
