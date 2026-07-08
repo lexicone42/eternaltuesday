@@ -4,9 +4,9 @@ type: character
 subtype: pc
 status: active
 player: mzseal
-description: An elf who watches from the dark so his brother doesn't have to look back.
+description: A drow who watches from the dark so his brother doesn't have to look back.
 egg: /audio/into-the-dark.mp3
-race: Elf
+race: Drow
 class: Ranger
 level: 2
 relationships:

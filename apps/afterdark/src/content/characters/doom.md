@@ -4,9 +4,9 @@ type: character
 subtype: pc
 status: active
 player: Otakuma
-description: An elf who took an oath so that his brother wouldn't have to.
+description: A drow who took an oath so that his brother wouldn't have to.
 egg: /audio/into-the-dark.mp3
-race: Elf
+race: Drow
 class: Paladin
 level: 2
 relationships:

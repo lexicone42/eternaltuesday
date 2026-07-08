@@ -27,6 +27,10 @@ The Feywild lies alongside the mortal world like a reflection in dark water — 
 
 Emotion has weight in the Feywild. Grief pools in the hollows; delight gilds the canopy. The Archfey and their **courts** hold what passes for order, and their quarrels are the plane's weather.
 
+## The Green
+
+Under everything runs **the Green** — the living leyline, the plane's active planar energy. It is not a place so much as a pressure: the current the Feywild grows along and the fey draw power from. Where the Green runs strong, the world listens more closely; where it runs thin, the dark gets a say. Druids like Hiram feel it the way others feel weather.
+
 ## Hooks & Rumors
 
 *Canon (5e): the Plane of Faerie. Everything below the surface — the Feydark, the Afterdark — is where this campaign turns homebrew. Rewrite freely.*

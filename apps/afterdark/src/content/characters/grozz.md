@@ -16,4 +16,6 @@ tags:
 
 Grozz solves problems in the order they present themselves, and most problems, it turns out, are within arm's reach.
 
+He came up in a forge and left it disowned, carrying the hammer and the grudge in equal weight. Whatever he did — or refused to do — for the family, he answers for it now the only way he trusts: fighting for his own honor, one closing door at a time.
+
 *His sheet will be unsealed soon.*
