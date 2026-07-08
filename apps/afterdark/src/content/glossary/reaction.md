@@ -3,8 +3,7 @@ name: "Reaction"
 slug: "reaction"
 description: "A Reaction is a special action taken in response to a trigger defined in the Reaction’s description. You can take a Reaction on another creature’s turn, and if ..."
 seeAlso:
-  - "“Opportunity Attacks”"
-  - "“Playing the Game” “Actions”"
+  - opportunity-attacks
 source: "SRD 5.2"
 ---
 

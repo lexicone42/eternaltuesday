@@ -2,8 +2,6 @@
 name: "Expertise"
 slug: "expertise"
 description: "Expertise is a feature that enhances your use of a skill proficiency. When you make an ability check with a skill proficiency in which you have Expertise, your ..."
-seeAlso:
-  - "“Playing the Game” “Proficiency”"
 source: "SRD 5.2"
 ---
 

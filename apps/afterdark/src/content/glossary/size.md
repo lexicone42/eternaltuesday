@@ -3,8 +3,7 @@ name: "Size"
 slug: "size"
 description: "A creature or an object belongs to a size category: Tiny, Small, Medium, Large, Huge, or Gargantuan. A creature’s size determines how much space the creature oc..."
 seeAlso:
-  - "“Breaking Objects”"
-  - "“Playing the Game” “Combat”"
+  - breaking-objects
 source: "SRD 5.2"
 ---
 

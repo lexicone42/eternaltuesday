@@ -65,6 +65,12 @@ pub fn load_collection<T: DeserializeOwned>(dir: &Path) -> Result<Vec<Entry<T>>,
     Ok(entries)
 }
 
+/// Normalize a display name for matching: curly apostrophes (SRD style)
+/// and straight apostrophes (D&D Beyond imports) must compare equal.
+pub fn normalize_name(s: &str) -> String {
+    s.replace('\u{2019}', "'")
+}
+
 /// Render markdown to HTML. Raw inline HTML in the source (used for links in
 /// some entity bodies) passes through, matching Astro's markdown pipeline.
 pub fn markdown_to_html(md: &str) -> String {
@@ -73,4 +79,36 @@ pub fn markdown_to_html(md: &str) -> String {
     let mut out = String::new();
     html::push_html(&mut out, parser);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// The frontmatter splitter must never panic, whatever bytes arrive.
+        #[test]
+        fn split_never_panics(s in ".*") {
+            let _ = split_frontmatter(&s);
+        }
+
+        /// Any (frontmatter, body) pair without a delimiter collision splits
+        /// back into exactly its parts.
+        #[test]
+        fn split_roundtrip(fm in "[a-zA-Z0-9: ]{0,64}", body in "[^\u{0}]{0,128}") {
+            prop_assume!(!fm.contains("\n---"));
+            prop_assume!(!body.starts_with("---"));
+            let doc = format!("---{fm}\n---{body}");
+            let (got_fm, got_body) = split_frontmatter(&doc).unwrap();
+            prop_assert_eq!(got_fm, fm.as_str());
+            prop_assert_eq!(got_body, body.as_str());
+        }
+
+        /// Markdown rendering must never panic on arbitrary input.
+        #[test]
+        fn markdown_never_panics(s in ".{0,256}") {
+            let _ = markdown_to_html(&s);
+        }
+    }
 }

@@ -9,3 +9,6 @@ description = "D&D Beyond character -> Afterdark markdown stub"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+proptest = "1"

@@ -5,8 +5,8 @@ description: "A Wisdom skill used to determine the true intentions of a creature
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Insight

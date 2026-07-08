@@ -3,8 +3,7 @@ name: "Armor Training"
 slug: "armor-training"
 description: "Armor training allows you to use armor of a certain category without the following drawbacks. If you wear Light, Medium, or Heavy armor and lack training with i..."
 seeAlso:
-  - "“Disadvantage”"
-  - "“Equipment” “Armor”"
+  - disadvantage
 source: "SRD 5.2"
 ---
 

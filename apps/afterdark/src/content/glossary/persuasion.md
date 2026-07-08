@@ -5,8 +5,8 @@ description: "A Charisma skill used when you attempt to influence someone or a g
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Persuasion

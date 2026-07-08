@@ -2,8 +2,6 @@
 name: "Spellcasting Focus"
 slug: "spellcasting-focus"
 description: "A Spellcasting Focus is an object that certain creatures can use in place of a spell’s Material components if those materials aren’t consumed by the spell and d..."
-seeAlso:
-  - "“Spells” “Casting Spells”"
 source: "SRD 5.2"
 ---
 

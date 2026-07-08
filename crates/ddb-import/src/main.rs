@@ -419,8 +419,11 @@ fn slugify(s: &str) -> String {
     out.trim_end_matches('-').to_string()
 }
 
+/// Quote a string for YAML frontmatter. A JSON string literal is a valid
+/// YAML double-quoted scalar, and serde_json escapes control characters
+/// correctly — proptest found that hand-rolled escaping did not.
 fn yaml_str(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+    serde_json::to_string(s).expect("string serialization is infallible")
 }
 
 // ---------- markdown emit ----------
@@ -683,4 +686,57 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("\n(slug: {slug} — pass --write to save to apps/afterdark/src/content/characters/{slug}.md)");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn parse_id_variants() {
+        assert_eq!(parse_id("165387978").as_deref(), Some("165387978"));
+        assert_eq!(
+            parse_id("https://www.dndbeyond.com/characters/165387978").as_deref(),
+            Some("165387978")
+        );
+        assert_eq!(parse_id("abc").as_deref(), None);
+    }
+
+    #[test]
+    fn modifier_table() {
+        // The 5e table: 8-9 => -1, 10-11 => 0, 17 => +3, 1 => -5 (floor division).
+        for (score, expected) in [(1, -5), (8, -1), (9, -1), (10, 0), (11, 0), (15, 2), (17, 3), (20, 5), (30, 10)] {
+            assert_eq!(modifier(score), expected, "score {score}");
+        }
+    }
+
+    proptest! {
+        /// yaml_str emits JSON-style quoting, so parsing it back as a JSON
+        /// string must return the original — i.e. no frontmatter injection is
+        /// possible through a character/spell/item name.
+        #[test]
+        fn yaml_str_roundtrips(s in "[^\u{0}]{0,64}") {
+            prop_assume!(!s.contains('\n')); // scalar names never span lines
+            let quoted = yaml_str(&s);
+            let back: String = serde_json::from_str(&quoted).expect("parses as JSON string");
+            prop_assert_eq!(back, s);
+        }
+
+        /// Slugs are always url-safe: lowercase alnum + single dashes, never
+        /// leading/trailing dash, never empty separators.
+        #[test]
+        fn slugify_is_urlsafe(s in ".{0,64}") {
+            let slug = slugify(&s);
+            prop_assert!(slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+            prop_assert!(!slug.starts_with('-') && !slug.ends_with('-'));
+            prop_assert!(!slug.contains("--"));
+        }
+
+        /// modifier() agrees with the 5e formula for any plausible score.
+        #[test]
+        fn modifier_matches_formula(score in 1i32..=30) {
+            prop_assert_eq!(modifier(score), ((score - 10) as f64 / 2.0).floor() as i32);
+        }
+    }
 }

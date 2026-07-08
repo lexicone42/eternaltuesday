@@ -5,8 +5,8 @@ description: "A Charisma skill used to influence someone through overt threats, 
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Intimidation

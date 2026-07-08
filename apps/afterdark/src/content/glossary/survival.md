@@ -5,8 +5,8 @@ description: "A Wisdom skill used to follow tracks, hunt wild game, guide your g
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Survival

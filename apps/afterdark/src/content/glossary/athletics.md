@@ -5,8 +5,8 @@ description: "A Strength skill covering difficult situations you encounter while
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Athletics

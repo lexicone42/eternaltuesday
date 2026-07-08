@@ -3,9 +3,9 @@ name: "Hit Points"
 slug: "hit-points"
 description: "Hit Points (HP) are a measure of how difficult it is to kill or destroy a creature or an object. Damage reduces Hit Points, and healing restores them. You can’t..."
 seeAlso:
-  - "“Breaking Objects”"
-  - "“Playing the Game” “Damage"
-  - "Healing”"
+  - breaking-objects
+  - damage
+  - healing
 source: "SRD 5.2"
 ---
 

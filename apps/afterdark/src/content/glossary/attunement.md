@@ -2,8 +2,6 @@
 name: "Attunement"
 slug: "attunement"
 description: "Some magic items require a creature to form a bond—called Attunement—with them before the creature can use an item’s magical properties. A creature can have Att..."
-seeAlso:
-  - "“Equipment” “Magic Items”"
 source: "SRD 5.2"
 ---
 

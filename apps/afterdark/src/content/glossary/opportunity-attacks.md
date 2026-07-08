@@ -2,8 +2,6 @@
 name: "Opportunity Attacks"
 slug: "opportunity-attacks"
 description: "You can make an Opportunity Attack when a creature that you can see leaves your reach using its action, its Bonus Action, its Reaction, or one of its speeds. To..."
-seeAlso:
-  - "“Playing the Game” “Combat”"
 source: "SRD 5.2"
 ---
 

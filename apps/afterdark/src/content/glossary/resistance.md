@@ -3,8 +3,8 @@ name: "Resistance"
 slug: "resistance"
 description: "If you have Resistance to a damage type, damage of that type is halved against you (round down). Resistance is applied only once to an instance of damage. See a..."
 seeAlso:
-  - "“Playing the Game” “Damage"
-  - "Healing”"
+  - damage
+  - healing
 source: "SRD 5.2"
 ---
 

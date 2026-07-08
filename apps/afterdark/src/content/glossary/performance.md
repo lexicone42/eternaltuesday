@@ -5,8 +5,8 @@ description: "A Charisma skill that determines how well you can delight an audie
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Performance

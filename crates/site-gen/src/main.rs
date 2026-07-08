@@ -5,12 +5,9 @@
 //!
 //! Usage: site-gen [--content DIR] [--public DIR] [--out DIR]
 
-mod content;
-mod models;
-mod templates;
-
-use content::{Entry, load_collection};
-use models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, Spell, Visibility};
+use site_gen::templates;
+use site_gen::content::{Entry, load_collection};
+use site_gen::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, Spell, Visibility};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
@@ -89,8 +86,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/locations/{}", e.slug)));
     }
     // Spell display-name -> slug, for linking sheet spells into the spellbook.
-    let spell_slugs: HashMap<String, String> =
-        spells.iter().map(|e| (e.meta.name.clone(), e.slug.clone())).collect();
+    // Keyed by normalized name so DDB-imported straight apostrophes match the
+    // SRD's curly ones (e.g. Hunter's Mark vs Hunter’s Mark).
+    let spell_slugs: HashMap<String, String> = spells
+        .iter()
+        .map(|e| (site_gen::content::normalize_name(&e.meta.name), e.slug.clone()))
+        .collect();
     // Glossary data-slug -> entry slug, for see-also links.
     let gloss_by_slug: HashMap<String, String> =
         glossary.iter().map(|e| (e.meta.slug.clone(), e.slug.clone())).collect();

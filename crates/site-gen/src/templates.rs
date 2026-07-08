@@ -110,7 +110,9 @@ pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
             footer class="land-foot" {
                 p class="foot__line" { "The tale begins soon." }
                 p class="foot__mark" {
-                    a class="foot__link" href="/music" { "music" }
+                    a class="foot__link" href="/eternal-tuesday" { "eternaltuesday.com" }
+                    " · " a class="foot__link" href="/music" { "music" }
+                    " · " a class="foot__link" href="/party" { "party" }
                     " · " a class="foot__link" href="/reference" { "reference" }
                     " · " span { "MMXXVI · forged in Rust" }
                 }
@@ -125,12 +127,13 @@ pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
 }
 
 /// Render a list of spell names, linked into the spellbook where known.
+/// Lookup is by normalized name (curly vs straight apostrophes).
 fn spell_list(names: &[String], spell_slugs: &HashMap<String, String>) -> Markup {
     html! {
         ul class="spell-list" {
             @for n in names {
                 li {
-                    @if let Some(slug) = spell_slugs.get(n) {
+                    @if let Some(slug) = spell_slugs.get(&crate::content::normalize_name(n)) {
                         a class="spell-link" href={ "/spells/" (slug) } { (n) }
                     } @else { span { (n) } }
                 }

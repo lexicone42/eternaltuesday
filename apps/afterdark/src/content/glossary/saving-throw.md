@@ -2,8 +2,6 @@
 name: "Saving Throw"
 slug: "saving-throw"
 description: "A saving throw—also called a save—represents an attempt to avoid or resist a threat. You normally make a saving throw only when a rule requires you to do so, bu..."
-seeAlso:
-  - "“Playing the Game” “D20 Tests”"
 source: "SRD 5.2"
 ---
 

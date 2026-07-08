@@ -3,8 +3,8 @@ name: "Critical Hit"
 slug: "critical-hit"
 description: "If you roll a 20 on the d20 for an attack roll, you score a Critical Hit, and the attack hits regardless of any modifiers or the target’s AC. A Critical Hit let..."
 seeAlso:
-  - "“Playing the Game” “Damage"
-  - "Healing”"
+  - damage
+  - healing
 source: "SRD 5.2"
 ---
 

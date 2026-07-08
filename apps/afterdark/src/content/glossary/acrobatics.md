@@ -5,8 +5,8 @@ description: "A Dexterity skill used for staying on your feet in tricky situatio
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Acrobatics

@@ -5,9 +5,9 @@ description: "A Wisdom skill that lets you spot, hear, or otherwise detect the p
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
-  - "Passive Perception"
+  - skill
+  - ability-check
+  - passive-perception
 ---
 
 # Perception

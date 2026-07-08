@@ -5,8 +5,8 @@ description: "A Dexterity skill used when you attempt to conceal yourself from e
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Stealth

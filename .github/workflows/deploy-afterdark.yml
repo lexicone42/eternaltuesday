@@ -48,6 +48,11 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
+      # Deploy gate: property tests + content-integrity tests. A typo'd spell
+      # name, dead relationship link, or missing egg audio BLOCKS the deploy.
+      - name: Test (content integrity + properties)
+        run: cargo test
+
       - name: Build site (Rust)
         run: |
           cargo build --release --bin site-gen

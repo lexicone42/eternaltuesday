@@ -5,8 +5,8 @@ description: "A Dexterity skill used whenever you attempt an act of legerdemain 
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Sleight of Hand

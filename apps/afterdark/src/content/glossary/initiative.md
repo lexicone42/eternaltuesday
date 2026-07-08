@@ -2,8 +2,6 @@
 name: "Initiative"
 slug: "initiative"
 description: "Initiative determines the order of turns during combat. The combat rules in “Playing the Game” explain how to roll Initiative. Sometimes a GM might have combata..."
-seeAlso:
-  - "“Playing the Game” “Combat”"
 source: "SRD 5.2"
 ---
 

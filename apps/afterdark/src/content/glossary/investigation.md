@@ -5,8 +5,8 @@ description: "An Intelligence skill used when you look around for clues and make
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Investigation

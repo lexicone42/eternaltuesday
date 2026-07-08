@@ -5,8 +5,8 @@ description: "A Wisdom skill used to calm down a domesticated animal, keep a mou
 category: "skill"
 source: "SRD 5.2"
 seeAlso:
-  - "Skill"
-  - "Ability Check"
+  - skill
+  - ability-check
 ---
 
 # Animal Handling
