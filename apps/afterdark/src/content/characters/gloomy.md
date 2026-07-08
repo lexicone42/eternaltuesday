@@ -6,9 +6,99 @@ status: active
 player: mzseal
 description: A drow who watches from the dark so his brother doesn't have to look back.
 egg: /audio/doom-and-gloom.mp3
+
 race: Drow
 class: Ranger
 level: 2
+background: Criminal
+alignment: Neutral Good
+
+abilityScores:
+  str: 10
+  dex: 17
+  con: 14
+  int: 8
+  wis: 14
+  cha: 12
+
+combat:
+  ac: 15
+  hp: 20
+  maxHp: 20
+  speed: 30
+  initiative: 3
+  proficiencyBonus: 2
+
+savingThrows:
+  str: true
+  dex: true
+
+skills:
+  - name: Insight
+    proficient: true
+    bonus: 4
+  - name: Investigation
+    proficient: true
+    bonus: 1
+  - name: Perception
+    proficient: true
+    expertise: true
+    bonus: 6
+  - name: Sleight of Hand
+    proficient: true
+    bonus: 5
+  - name: Stealth
+    proficient: true
+    bonus: 5
+  - name: Survival
+    proficient: true
+    bonus: 4
+
+senses:
+  passivePerception: 16
+
+spellcasting:
+  ability: wis
+  spellSaveDC: 12
+  spellAttackBonus: 4
+  spellSlots:
+    - level: 1
+      total: 2
+      expended: 0
+  cantrips:
+    - Dancing Lights
+    - Guidance
+    - Produce Flame
+  preparedSpells:
+    - Hunter's Mark
+
+equipment:
+  currency:
+    gp: 1
+  mundane:
+    - name: Studded Leather
+      quantity: 1
+    - name: "Crossbow, Hand"
+      quantity: 1
+    - name: Dagger
+      quantity: 2
+    - name: Scimitar
+      quantity: 1
+    - name: Shortsword
+      quantity: 1
+    - name: Longbow
+      quantity: 1
+    - name: Arrows
+      quantity: 20
+    - name: Thieves' Tools
+      quantity: 1
+    - name: Crowbar
+      quantity: 1
+    - name: Sprig of Mistletoe
+      quantity: 1
+    - name: Adventuring kit (backpack, pouches, quiver, bolt case, bedroll, rope, tinderbox, rations, torches, oil, waterskin)
+      quantity: 1
+
 relationships:
   - entity: doom
     type: brother
@@ -19,4 +109,8 @@ tags:
 
 Gloomy keeps to the edges — the treeline, the rooftop, the moment before the ambush. He and Doom share a name, and something older than a name.
 
-*His sheet will be unsealed soon.*
+The sheet fills in what the treeline hid: a criminal's past, a thief's tools, a crowbar he has clearly used, and exactly one gold piece to his name. Whatever he did before the oath-taking brother came along, he watched his way through it — nothing gets past those eyes (or the darkvision behind them), and the dancing lights are the family birthright.
+
+He keeps a sprig of mistletoe in his pouch. He does not explain it.
+
+*Imported from D&D Beyond — second of the party's sheets to be unsealed.*
