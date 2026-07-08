@@ -227,6 +227,137 @@ const characterCollection = defineCollection({
   }),
 });
 
+/**
+ * Spell entity schema (D&D 5e SRD 5.2). Powers the character sheet's
+ * spellcasting section and the /spells/<slug> reference pages.
+ */
+const spellCollection = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/spells' }),
+  schema: z.object({
+    name: z.string(),
+    level: z.number().int().min(0).max(9), // 0 = cantrip
+    school: z.enum([
+      'abjuration',
+      'conjuration',
+      'divination',
+      'enchantment',
+      'evocation',
+      'illusion',
+      'necromancy',
+      'transmutation',
+    ]),
+    castingTime: z.string(),
+    range: z.string(),
+    components: z.array(z.enum(['V', 'S', 'M'])),
+    material: z.string().optional(),
+    duration: z.string(),
+    concentration: z.boolean().default(false),
+    ritual: z.boolean().default(false),
+    description: z.string(),
+    atHigherLevels: z.string().optional(),
+    classes: z.array(z.string()).default([]),
+    source: z.string().default('SRD 5.2'),
+    tags: z.array(z.string()).default([]),
+    homebrew: z.boolean().default(false),
+    notes: z.string().optional(),
+  }),
+});
+
+/** Enemy entity schema (monsters, villains, bosses). */
+const enemyCollection = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/enemies' }),
+  schema: z.object({
+    ...baseEntityFields,
+    type: z.literal('enemy').default('enemy'),
+    subtype: z.enum(['boss', 'lieutenant', 'minion', 'creature', 'swarm', 'trap']),
+    baseMonster: z.string().optional(),
+    cr: z.string().optional(),
+    creatureType: z.string().optional(),
+    customizations: z.array(z.string()).default([]),
+    legendaryActions: z.array(z.string()).default([]),
+    lairActions: z.array(z.string()).default([]),
+    faction: z.string().optional(),
+    master: z.string().optional(),
+    minions: z.array(z.string()).default([]),
+    encounters: z.array(z.string()).default([]),
+    lair: z.string().optional(),
+    territory: z.array(z.string()).default([]),
+  }),
+});
+
+/** Location entity schema (places, dungeons, regions). */
+const locationCollection = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/locations' }),
+  schema: z.object({
+    ...baseEntityFields,
+    type: z.literal('location').default('location'),
+    subtype: z.enum(['plane', 'continent', 'region', 'city', 'town', 'village', 'dungeon', 'wilderness', 'building', 'room', 'landmark']),
+    parentLocation: z.string().optional(),
+    childLocations: z.array(z.string()).default([]),
+    climate: z.string().optional(),
+    terrain: z.string().optional(),
+    population: z.string().optional(),
+    controlledBy: z.string().optional(),
+    pointsOfInterest: z.array(z.string()).default([]),
+    notableEvents: z.array(z.string()).default([]),
+  }),
+});
+
+/** Faction entity schema (organizations, cults, groups). */
+const factionCollection = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/factions' }),
+  schema: z.object({
+    ...baseEntityFields,
+    type: z.literal('faction').default('faction'),
+    subtype: z.enum(['cult', 'guild', 'government', 'military', 'religious', 'criminal', 'merchant', 'noble-house', 'adventuring-party', 'secret-society']),
+    leader: z.string().optional(),
+    notableMembers: z.array(z.string()).default([]),
+    headquarters: z.string().optional(),
+    territory: z.array(z.string()).default([]),
+    allies: z.array(z.string()).default([]),
+    enemies: z.array(z.string()).default([]),
+    goals: z.array(z.string()).default([]),
+    symbol: z.string().optional(),
+    motto: z.string().optional(),
+  }),
+});
+
+/** Item entity schema (weapons, artifacts, quest items). */
+const itemCollection = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/items' }),
+  schema: z.object({
+    ...baseEntityFields,
+    type: z.literal('item').default('item'),
+    subtype: z.enum(['weapon', 'armor', 'artifact', 'consumable', 'quest', 'treasure', 'tool', 'wondrous', 'vehicle', 'property']),
+    baseItem: z.string().optional(),
+    rarity: z.enum(['common', 'uncommon', 'rare', 'very-rare', 'legendary', 'artifact', 'unique']).optional(),
+    attunement: z.boolean().default(false),
+    currentOwner: z.string().optional(),
+    location: z.string().optional(),
+    properties: z.array(z.string()).default([]),
+    significance: z.string().optional(),
+  }),
+});
+
+/** Rules glossary (D&D 5e 2024 / SRD 5.2 rule terms). */
+const glossaryCollection = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/glossary' }),
+  schema: z.object({
+    name: z.string(),
+    slug: z.string(),
+    category: z.enum(['action', 'condition', 'area-of-effect', 'hazard', 'attitude', 'skill']).optional(),
+    description: z.string(),
+    seeAlso: z.array(z.string()).default([]),
+    source: z.string().default('SRD 5.2'),
+  }),
+});
+
 export const collections = {
   characters: characterCollection,
+  spells: spellCollection,
+  enemies: enemyCollection,
+  locations: locationCollection,
+  factions: factionCollection,
+  items: itemCollection,
+  glossary: glossaryCollection,
 };

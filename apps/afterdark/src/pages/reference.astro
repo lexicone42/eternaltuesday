@@ -1,0 +1,132 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getCollection } from 'astro:content';
+
+const [characters, spells, glossary, enemies, factions, items, locations] = await Promise.all([
+  getCollection('characters'),
+  getCollection('spells'),
+  getCollection('glossary'),
+  getCollection('enemies'),
+  getCollection('factions'),
+  getCollection('items'),
+  getCollection('locations'),
+]);
+
+const pcs = characters.filter((c) => c.data.subtype === 'pc').sort((a, b) => a.data.name.localeCompare(b.data.name));
+
+// Reference (SRD, always populated) vs Codex (campaign entities, filled from notes)
+const srd = [
+  { href: '/spells', title: 'Spellbook', count: spells.length, blurb: 'Every SRD spell, searchable by level and school.' },
+  { href: '/glossary', title: 'Rules Glossary', count: glossary.length, blurb: 'Conditions, actions, and rules terms.' },
+];
+const codex = [
+  { title: 'Characters', count: characters.length, base: '/characters' },
+  { title: 'Enemies', count: enemies.length },
+  { title: 'Factions', count: factions.length },
+  { title: 'Items', count: items.length },
+  { title: 'Locations', count: locations.length },
+];
+---
+
+<BaseLayout title="Reference · The Afterdark" description="The Afterdark's codex and the full D&D 5e SRD reference.">
+  <div class="ref">
+    <nav class="crumb">
+      <a href="/">The Afterdark</a><span class="crumb__sep">/</span><span>Reference</span>
+    </nav>
+
+    <header class="head">
+      <h1 class="title">Reference</h1>
+      <p class="sub">The codex of the Afterdark, and the whole of the SRD to draw from.</p>
+    </header>
+
+    <section class="section">
+      <h2 class="section__title">The Library</h2>
+      <div class="cards">
+        {srd.map((c) => (
+          <a class="card" href={c.href}>
+            <span class="card__count">{c.count}</span>
+            <span class="card__title">{c.title}</span>
+            <span class="card__blurb">{c.blurb}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section__title">The Party</h2>
+      {pcs.length > 0 ? (
+        <ul class="party">
+          {pcs.map((c) => (
+            <li>
+              <a class="party__link" href={`/characters/${c.id}`}>
+                <span class="party__name">{c.data.name}</span>
+                <span class="party__meta">{[c.data.race, c.data.class, c.data.level ? `Lvl ${c.data.level}` : null].filter(Boolean).join(' · ')}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="none">No characters yet.</p>
+      )}
+    </section>
+
+    <section class="section">
+      <h2 class="section__title">The Codex</h2>
+      <ul class="codex">
+        {codex.map((c) => (
+          <li class="codex__row">
+            <span class="codex__name">{c.title}</span>
+            <span class="codex__count">{c.count === 0 ? 'none yet' : c.count}</span>
+          </li>
+        ))}
+      </ul>
+      <p class="note">Enemies, factions, items, and locations fill in as the chronicle is written.</p>
+    </section>
+
+    <footer class="foot"><a class="back" href="/">&larr; back to the party</a></footer>
+  </div>
+</BaseLayout>
+
+<style>
+  .ref { position: relative; z-index: 1; max-width: 52rem; margin: 0 auto; padding: var(--space-xl) var(--space-lg) var(--space-3xl); }
+  .crumb { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--space-xl); }
+  .crumb a { color: var(--color-text-secondary); text-decoration: none; }
+  .crumb a:hover { color: var(--color-accent); }
+  .crumb__sep { color: var(--color-border); }
+
+  .head { margin-bottom: var(--space-2xl); }
+  .title { font-family: var(--font-display); font-weight: 400; font-size: var(--text-4xl); color: var(--color-text); margin: 0 0 var(--space-xs); }
+  .sub { margin: 0; color: var(--color-text-secondary); font-style: italic; }
+
+  .section { margin-bottom: var(--space-2xl); }
+  .section__title { font-family: var(--font-display); font-weight: 400; font-size: var(--text-xl); color: var(--ember); margin: 0 0 var(--space-md); }
+
+  .cards { display: grid; grid-template-columns: 1fr; gap: var(--space-md); }
+  @media (min-width: 34rem) { .cards { grid-template-columns: 1fr 1fr; } }
+  .card {
+    display: flex; flex-direction: column; gap: 0.25rem; padding: var(--space-lg);
+    background: var(--color-bg-secondary); border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg); text-decoration: none; color: var(--color-text);
+    transition: border-color 0.3s ease, transform 0.3s ease;
+  }
+  .card:hover { border-color: var(--color-accent); transform: translateY(-2px); }
+  .card__count { font-family: var(--font-display); font-size: var(--text-2xl); color: var(--color-accent); }
+  .card__title { font-family: var(--font-display); font-size: var(--text-lg); }
+  .card__blurb { font-size: var(--text-sm); color: var(--color-text-muted); }
+
+  .party { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .party__link { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); padding: 0.6rem 0.9rem; border-radius: var(--radius-sm); text-decoration: none; color: var(--color-text); border: 1px solid transparent; transition: background 0.2s ease, border-color 0.2s ease; }
+  .party__link:hover { background: var(--color-bg-secondary); border-color: var(--color-border); }
+  .party__name { font-family: var(--font-display); font-size: var(--text-md); }
+  .party__link:hover .party__name { color: var(--color-accent); }
+  .party__meta { font-size: var(--text-sm); color: var(--color-text-muted); }
+
+  .codex { list-style: none; margin: 0 0 var(--space-sm); padding: 0; display: grid; gap: 2px; }
+  .codex__row { display: flex; justify-content: space-between; padding: 0.5rem 0.9rem; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border); }
+  .codex__count { color: var(--color-text-muted); font-size: var(--text-sm); font-style: italic; }
+  .note, .none { color: var(--color-text-muted); font-size: var(--text-sm); font-style: italic; }
+
+  .foot { padding-top: var(--space-xl); border-top: 1px solid var(--color-border); }
+  .back { color: var(--color-accent); text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+</style>

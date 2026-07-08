@@ -1,0 +1,40 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import EntityDetail from '../../components/EntityDetail.astro';
+import { getCollection, render } from 'astro:content';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('locations');
+  return entries.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const d = entry.data;
+const details: Array<[string, unknown]> = [
+  ['Terrain', d.terrain], ['Climate', d.climate], ['Population', d.population], ['Controlled by', d.controlledBy],
+];
+---
+
+<BaseLayout title={`${d.name} · The Afterdark`} description={d.description}>
+  <article class="entity">
+    <nav class="crumb"><a href="/">The Afterdark</a><span>/</span><a href="/reference">Reference</a><span>/</span><span>{d.name}</span></nav>
+    <EntityDetail data={d} typeLabel="Location" details={details} />
+    <div class="prose"><Content /></div>
+    <footer class="foot"><a class="back" href="/reference">&larr; back to reference</a></footer>
+  </article>
+</BaseLayout>
+
+<style>
+  .entity { position: relative; z-index: 1; max-width: 48rem; margin: 0 auto; padding: var(--space-xl) var(--space-lg) var(--space-3xl); }
+  .crumb { display: flex; flex-wrap: wrap; gap: var(--space-xs); font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--space-xl); }
+  .crumb a { color: var(--color-text-secondary); text-decoration: none; }
+  .crumb a:hover { color: var(--color-accent); }
+  .prose { margin: var(--space-lg) 0; line-height: 1.75; color: var(--color-text-secondary); }
+  .prose :global(h1) { display: none; }
+  .prose :global(h2) { font-family: var(--font-display); font-weight: 400; color: var(--color-accent); font-size: var(--text-lg); margin: var(--space-lg) 0 var(--space-sm); }
+  .prose :global(p) { margin: 0 0 var(--space-md); }
+  .foot { padding-top: var(--space-xl); border-top: 1px solid var(--color-border); }
+  .back { color: var(--color-accent); text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+</style>

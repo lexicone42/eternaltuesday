@@ -1,0 +1,88 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getCollection, render } from 'astro:content';
+
+export async function getStaticPaths() {
+  const spells = await getCollection('spells');
+  return spells.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const s = entry.data;
+
+const levelLabel = s.level === 0 ? 'Cantrip' : `Level ${s.level}`;
+const schoolCap = s.school.charAt(0).toUpperCase() + s.school.slice(1);
+const subtitle = s.level === 0 ? `${schoolCap} cantrip` : `${levelLabel} ${s.school}`;
+const stat = [
+  ['Casting Time', s.castingTime],
+  ['Range', s.range],
+  ['Components', s.components.join(', ') + (s.material ? ` (${s.material})` : '')],
+  ['Duration', (s.concentration ? 'Concentration, ' : '') + s.duration],
+] as const;
+---
+
+<BaseLayout title={`${s.name} · The Afterdark`} description={s.description}>
+  <article class="spell">
+    <nav class="crumb">
+      <a href="/">The Afterdark</a>
+      <span class="crumb__sep">/</span>
+      <a href="/reference">Reference</a>
+      <span class="crumb__sep">/</span>
+      <span>{s.name}</span>
+    </nav>
+
+    <header class="head">
+      <h1 class="name">{s.name}</h1>
+      <p class="sub">{subtitle}{s.ritual ? ' · ritual' : ''}</p>
+      {s.classes.length > 0 && <p class="classes">{s.classes.join(' · ')}</p>}
+    </header>
+
+    <dl class="stats">
+      {stat.map(([k, v]) => (
+        <div class="stat">
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+
+    <div class="prose">
+      <Content />
+    </div>
+
+    <footer class="foot">
+      <a class="back" href="/reference">&larr; back to reference</a>
+      <span class="src">{s.source}</span>
+    </footer>
+  </article>
+</BaseLayout>
+
+<style>
+  .spell { position: relative; z-index: 1; max-width: 44rem; margin: 0 auto; padding: var(--space-xl) var(--space-lg) var(--space-3xl); }
+  .crumb { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--space-xl); }
+  .crumb a { color: var(--color-text-secondary); text-decoration: none; }
+  .crumb a:hover { color: var(--color-accent); }
+  .crumb__sep { color: var(--color-border); }
+
+  .head { padding-bottom: var(--space-lg); margin-bottom: var(--space-lg); border-bottom: 1px solid var(--color-border); }
+  .name { font-family: var(--font-display); font-weight: 400; font-size: var(--text-3xl); color: var(--color-text); margin: 0 0 var(--space-xs); }
+  .sub { margin: 0 0 var(--space-xs); font-style: italic; color: var(--color-accent); }
+  .classes { margin: 0; font-size: var(--text-sm); letter-spacing: 0.08em; color: var(--color-text-muted); text-transform: uppercase; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-md); margin: 0 0 var(--space-xl); }
+  .stat { background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-sm) var(--space-md); }
+  .stat dt { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-muted); margin-bottom: 2px; }
+  .stat dd { margin: 0; color: var(--color-text); font-size: var(--text-sm); }
+
+  .prose { line-height: 1.75; color: var(--color-text-secondary); }
+  .prose :global(h1) { display: none; }
+  .prose :global(h2) { font-family: var(--font-display); font-weight: 400; color: var(--color-accent); font-size: var(--text-lg); margin: var(--space-lg) 0 var(--space-sm); }
+  .prose :global(p) { margin: 0 0 var(--space-md); }
+  .prose :global(strong) { color: var(--ember); }
+
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding-top: var(--space-xl); margin-top: var(--space-xl); border-top: 1px solid var(--color-border); }
+  .back { color: var(--color-accent); text-decoration: none; letter-spacing: 0.06em; }
+  .back:hover { text-decoration: underline; }
+  .src { font-size: var(--text-xs); color: var(--color-text-muted); letter-spacing: 0.08em; }
+</style>

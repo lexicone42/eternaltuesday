@@ -1,0 +1,129 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getCollection } from 'astro:content';
+
+const spells = (await getCollection('spells')).sort((a, b) => {
+  if (a.data.level !== b.data.level) return a.data.level - b.data.level;
+  return a.data.name.localeCompare(b.data.name);
+});
+
+const schools = [...new Set(spells.map((s) => s.data.school))].sort();
+const levelLabel = (l: number) => (l === 0 ? 'Cantrip' : `Lvl ${l}`);
+---
+
+<BaseLayout title="Spellbook · The Afterdark" description={`Browse ${spells.length} D&D 5e SRD spells.`}>
+  <div class="ref">
+    <nav class="crumb">
+      <a href="/">The Afterdark</a><span class="crumb__sep">/</span>
+      <a href="/reference">Reference</a><span class="crumb__sep">/</span><span>Spellbook</span>
+    </nav>
+
+    <header class="head">
+      <h1 class="title">The Spellbook</h1>
+      <p class="sub">{spells.length} spells · D&amp;D 5e SRD 5.2</p>
+    </header>
+
+    <div class="controls">
+      <input id="q" class="search" type="search" placeholder="Search spells…" autocomplete="off" aria-label="Search spells" />
+      <select id="level" class="filter" aria-label="Filter by level">
+        <option value="">All levels</option>
+        <option value="0">Cantrip</option>
+        {[1,2,3,4,5,6,7,8,9].map((l) => <option value={String(l)}>Level {l}</option>)}
+      </select>
+      <select id="school" class="filter" aria-label="Filter by school">
+        <option value="">All schools</option>
+        {schools.map((s) => <option value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
+      </select>
+    </div>
+
+    <p id="count" class="count">{spells.length} spells</p>
+
+    <ul class="list" id="list">
+      {spells.map((s) => (
+        <li class="row" data-name={s.data.name.toLowerCase()} data-level={String(s.data.level)} data-school={s.data.school}>
+          <a class="row__link" href={`/spells/${s.id}`}>
+            <span class="row__name">{s.data.name}</span>
+            <span class="row__meta">
+              <span class="tag tag--lvl">{levelLabel(s.data.level)}</span>
+              <span class="tag">{s.data.school}</span>
+              {s.data.concentration && <span class="tag tag--c">C</span>}
+              {s.data.ritual && <span class="tag tag--r">R</span>}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <p id="empty" class="empty" hidden>No spells match.</p>
+  </div>
+
+  <script is:inline>
+    (function () {
+      var q = document.getElementById('q');
+      var lvl = document.getElementById('level');
+      var sch = document.getElementById('school');
+      var rows = Array.prototype.slice.call(document.querySelectorAll('.row'));
+      var count = document.getElementById('count');
+      var empty = document.getElementById('empty');
+      function apply() {
+        var term = q.value.trim().toLowerCase();
+        var fl = lvl.value, fs = sch.value, shown = 0;
+        rows.forEach(function (r) {
+          var ok = (!term || r.getAttribute('data-name').indexOf(term) !== -1)
+            && (!fl || r.getAttribute('data-level') === fl)
+            && (!fs || r.getAttribute('data-school') === fs);
+          r.hidden = !ok;
+          if (ok) shown++;
+        });
+        count.textContent = shown + (shown === 1 ? ' spell' : ' spells');
+        empty.hidden = shown !== 0;
+      }
+      [q, lvl, sch].forEach(function (el) { el.addEventListener('input', apply); });
+    })();
+  </script>
+</BaseLayout>
+
+<style>
+  .ref { position: relative; z-index: 1; max-width: 52rem; margin: 0 auto; padding: var(--space-xl) var(--space-lg) var(--space-3xl); }
+  .crumb { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); font-size: var(--text-sm); color: var(--color-text-muted); margin-bottom: var(--space-xl); }
+  .crumb a { color: var(--color-text-secondary); text-decoration: none; }
+  .crumb a:hover { color: var(--color-accent); }
+  .crumb__sep { color: var(--color-border); }
+
+  .head { margin-bottom: var(--space-lg); }
+  .title { font-family: var(--font-display); font-weight: 400; font-size: var(--text-3xl); color: var(--color-text); margin: 0 0 var(--space-xs); }
+  .sub { margin: 0; color: var(--color-text-muted); font-style: italic; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-sm); }
+  .search { flex: 1 1 14rem; }
+  .search, .filter {
+    background: var(--color-bg-secondary); color: var(--color-text);
+    border: 1px solid var(--color-border); border-radius: var(--radius-md);
+    padding: 0.55rem 0.8rem; font: inherit; font-size: var(--text-sm);
+  }
+  .search:focus, .filter:focus { outline: none; border-color: var(--color-accent); }
+  .filter { text-transform: capitalize; }
+
+  .count { color: var(--color-text-muted); font-size: var(--text-sm); margin: 0 0 var(--space-md); }
+
+  .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .row__link {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-md);
+    padding: 0.7rem 0.9rem; border-radius: var(--radius-sm);
+    text-decoration: none; color: var(--color-text);
+    border: 1px solid transparent; transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .row__link:hover { background: var(--color-bg-secondary); border-color: var(--color-border); }
+  .row__name { font-family: var(--font-display); font-size: var(--text-md); }
+  .row__link:hover .row__name { color: var(--color-accent); }
+  .row__meta { display: flex; flex-wrap: wrap; gap: 0.35rem; flex-shrink: 0; }
+  .tag {
+    font-size: var(--text-xs); letter-spacing: 0.04em; text-transform: capitalize;
+    color: var(--color-text-muted); background: var(--color-bg-tertiary);
+    border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 1px 7px;
+  }
+  .tag--lvl { color: var(--color-accent); }
+  .tag--c { color: var(--ember); }
+  .tag--r { color: var(--color-warning); }
+
+  .empty { text-align: center; color: var(--color-text-muted); font-style: italic; padding: var(--space-xl); }
+</style>

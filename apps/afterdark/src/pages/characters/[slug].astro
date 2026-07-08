@@ -4,20 +4,34 @@ import CharacterSheet from '../../components/character-sheet/CharacterSheet.astr
 import { getCollection, render } from 'astro:content';
 
 export async function getStaticPaths() {
-  const characters = await getCollection('characters');
+  const [characters, spells] = await Promise.all([
+    getCollection('characters'),
+    getCollection('spells'),
+  ]);
 
   const entityLookup: Record<string, { name: string; path: string }> = {};
   characters.forEach((e) => {
     entityLookup[e.id] = { name: e.data.name, path: `/characters/${e.id}` };
   });
 
+  // Keyed by spell display name — the sheet references spells by name.
+  const spellLookup: Record<string, { name: string; path: string; level: number; school: string }> = {};
+  spells.forEach((s) => {
+    spellLookup[s.data.name] = {
+      name: s.data.name,
+      path: `/spells/${s.id}`,
+      level: s.data.level,
+      school: s.data.school,
+    };
+  });
+
   return characters.map((entry) => ({
     params: { slug: entry.id },
-    props: { entry, entityLookup },
+    props: { entry, entityLookup, spellLookup },
   }));
 }
 
-const { entry, entityLookup } = Astro.props;
+const { entry, entityLookup, spellLookup } = Astro.props;
 const { Content } = await render(entry);
 const c = entry.data;
 
@@ -55,7 +69,7 @@ const lineBits = [c.alignment, c.background ? `${c.background} background` : und
     </header>
 
     {hasSheet ? (
-      <CharacterSheet character={c} itemLookup={{}} spellLookup={{}} glossaryLookup={{}} />
+      <CharacterSheet character={c} itemLookup={{}} spellLookup={spellLookup} glossaryLookup={{}} />
     ) : (
       <p class="pending">The sheet is not yet unsealed. Check back as the campaign unfolds.</p>
     )}
