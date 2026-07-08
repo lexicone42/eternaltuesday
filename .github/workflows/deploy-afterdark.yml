@@ -1,0 +1,121 @@
+name: Deploy Afterdark Teaser
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/afterdark/**'
+      - 'apps/afterdark-infra/**'
+      - 'turbo.json'
+      - '.github/workflows/deploy-afterdark.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-afterdark
+  cancel-in-progress: false
+
+# Required for OIDC authentication with AWS
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  DOMAIN_NAME: ${{ vars.DOMAIN_NAME || 'ondergang.eternaltuesday.com' }}
+  HOSTED_ZONE_DOMAIN: ${{ vars.HOSTED_ZONE_DOMAIN || 'eternaltuesday.com' }}
+
+jobs:
+  deploy:
+    name: Deploy Afterdark Teaser
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.repository == 'lexicone42/eternaltuesday'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: github-actions-deploy
+
+      - name: Build teaser
+        run: pnpm turbo run build
+        env:
+          SITE_URL: https://${{ env.DOMAIN_NAME }}
+
+      - name: CDK deploy (OIDC role + site stack)
+        working-directory: apps/afterdark-infra
+        run: |
+          npx cdk deploy EternaltuesdayOidcStack AfterdarkSiteStack \
+            --require-approval never \
+            --outputs-file cdk-outputs.json \
+            --context githubRepo="${{ github.repository }}" \
+            --context domainName="${DOMAIN_NAME}" \
+            --context hostedZoneDomain="${HOSTED_ZONE_DOMAIN}"
+
+      - name: Extract CDK outputs
+        id: outputs
+        working-directory: apps/afterdark-infra
+        run: |
+          BUCKET_NAME=$(jq -r '.AfterdarkSiteStack.SiteBucketNameOutput // empty' cdk-outputs.json)
+          DISTRIBUTION_ID=$(jq -r '.AfterdarkSiteStack.DistributionIdOutput // empty' cdk-outputs.json)
+
+          # Fall back to CloudFormation stack outputs if the outputs file is missing.
+          if [ -z "$BUCKET_NAME" ] || [ -z "$DISTRIBUTION_ID" ]; then
+            BUCKET_NAME=$(aws cloudformation describe-stacks --stack-name AfterdarkSiteStack \
+              --query "Stacks[0].Outputs[?OutputKey=='SiteBucketNameOutput'].OutputValue" --output text 2>/dev/null || echo "")
+            DISTRIBUTION_ID=$(aws cloudformation describe-stacks --stack-name AfterdarkSiteStack \
+              --query "Stacks[0].Outputs[?OutputKey=='DistributionIdOutput'].OutputValue" --output text 2>/dev/null || echo "")
+          fi
+
+          if [ -z "$BUCKET_NAME" ] || [ -z "$DISTRIBUTION_ID" ]; then
+            echo "Error: could not determine bucket name or distribution ID"
+            exit 1
+          fi
+
+          echo "bucket_name=$BUCKET_NAME" >> "$GITHUB_OUTPUT"
+          echo "distribution_id=$DISTRIBUTION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Sync to S3
+        env:
+          BUCKET_NAME: ${{ steps.outputs.outputs.bucket_name }}
+        run: |
+          # Content-hashed assets: long immutable cache.
+          aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" \
+            --delete \
+            --cache-control "public, max-age=31536000, immutable" \
+            --exclude "*.html" \
+            --exclude "*.svg"
+
+          # HTML + favicon (no content hash): always revalidate.
+          aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" \
+            --cache-control "public, max-age=0, must-revalidate" \
+            --exclude "*" \
+            --include "*.html" \
+            --include "*.svg"
+
+      - name: Invalidate CloudFront cache
+        env:
+          DISTRIBUTION_ID: ${{ steps.outputs.outputs.distribution_id }}
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${DISTRIBUTION_ID}" \
+            --paths "/*"
+
+      - name: Output deployment URL
+        env:
+          DISTRIBUTION_ID: ${{ steps.outputs.outputs.distribution_id }}
+        run: |
+          {
+            echo "## Deployment Complete"
+            echo ""
+            echo "**Site URL:** https://${DOMAIN_NAME}"
+            echo ""
+            echo "**CloudFront Distribution:** ${DISTRIBUTION_ID}"
+          } >> "$GITHUB_STEP_SUMMARY"

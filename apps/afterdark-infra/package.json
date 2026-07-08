@@ -1,0 +1,29 @@
+{
+  "name": "@eternaltuesday/afterdark-infra",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "AWS CDK infrastructure for the Afterdark teaser site",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc -w",
+    "cdk": "cdk",
+    "synth": "cdk synth",
+    "deploy": "cdk deploy",
+    "diff": "cdk diff",
+    "destroy": "cdk destroy",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf cdk.out dist"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.238.0",
+    "constructs": "^10.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.0",
+    "aws-cdk": "^2.1106.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

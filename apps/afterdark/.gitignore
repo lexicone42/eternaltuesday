@@ -1,0 +1,9 @@
+# Build outputs
+dist/
+.astro/
+
+# Turbo
+.turbo/
+
+# OS
+.DS_Store
