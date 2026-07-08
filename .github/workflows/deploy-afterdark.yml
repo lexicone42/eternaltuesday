@@ -90,19 +90,46 @@ jobs:
         env:
           BUCKET_NAME: ${{ steps.outputs.outputs.bucket_name }}
         run: |
-          # Content-hashed assets: long immutable cache.
+          # Only content-hashed files may be immutable (currently none — Astro
+          # inlines CSS/JS for this site — but this future-proofs _astro/*).
           aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" \
-            --delete \
             --cache-control "public, max-age=31536000, immutable" \
-            --exclude "*.html" \
-            --exclude "*.svg"
+            --exclude "*" \
+            --include "_astro/*"
 
-          # HTML + favicon (no content hash): always revalidate.
+          # Media (audio, images) is NOT content-hashed, so it must never be
+          # immutable: a replaced track under the same name would be stale in
+          # browsers for a year. One-day browser cache; the CloudFront edge is
+          # invalidated on every deploy anyway.
+          aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" \
+            --cache-control "public, max-age=86400" \
+            --exclude "*" \
+            --include "audio/*" \
+            --include "img/*"
+
+          # Enforce media cache-control on ALL objects, not just changed ones:
+          # sync skips unchanged files and leaves their old metadata in place
+          # (objects uploaded before this policy still carry `immutable`).
+          # In-place server-side copy rewrites metadata without re-uploading.
+          for prefix in audio img; do
+            aws s3 cp "s3://${BUCKET_NAME}/${prefix}/" "s3://${BUCKET_NAME}/${prefix}/" \
+              --recursive \
+              --metadata-directive REPLACE \
+              --cache-control "public, max-age=86400"
+          done
+
+          # Everything else (HTML, favicon): always revalidate.
           aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" \
             --cache-control "public, max-age=0, must-revalidate" \
-            --exclude "*" \
-            --include "*.html" \
-            --include "*.svg"
+            --exclude "_astro/*" \
+            --exclude "audio/*" \
+            --exclude "img/*"
+
+          # Cleanup pass: remove files no longer in the build. Runs last with
+          # no filters so deleted/renamed pages actually leave the bucket
+          # (--delete respects --exclude, so filtered passes can't do this).
+          # Copies nothing: all objects were just synced above.
+          aws s3 sync apps/afterdark/dist/ "s3://${BUCKET_NAME}" --delete
 
       - name: Invalidate CloudFront cache
         env:
