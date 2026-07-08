@@ -10,6 +10,7 @@
     "build": "astro check && astro build",
     "preview": "astro preview",
     "astro": "astro",
+    "import:ddb": "node scripts/import-ddb.mjs",
     "typecheck": "astro check",
     "clean": "rm -rf dist .astro"
   },

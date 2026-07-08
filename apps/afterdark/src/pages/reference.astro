@@ -24,12 +24,13 @@ const srd = [
   { href: '/glossary', title: 'Rules Glossary', count: glossary.length, blurb: 'Conditions, actions, and rules terms.' },
   { href: '/music', title: 'Music', count: musicCount, blurb: 'Character themes, the Ondergang, and the anthem.' },
 ];
+const byName = (a: { data: { name: string } }, b: { data: { name: string } }) =>
+  a.data.name.localeCompare(b.data.name);
 const codex = [
-  { title: 'Characters', count: characters.length, base: '/characters' },
-  { title: 'Enemies', count: enemies.length },
-  { title: 'Factions', count: factions.length },
-  { title: 'Items', count: items.length },
-  { title: 'Locations', count: locations.length },
+  { title: 'Locations', base: '/locations', entries: [...locations].sort(byName) },
+  { title: 'Factions', base: '/factions', entries: [...factions].sort(byName) },
+  { title: 'Items', base: '/items', entries: [...items].sort(byName) },
+  { title: 'Enemies', base: '/enemies', entries: [...enemies].sort(byName) },
 ];
 ---
 
@@ -73,19 +74,29 @@ const codex = [
       ) : (
         <p class="none">No characters yet.</p>
       )}
+      <p class="note"><a class="ref-link" href="/party">Party synergy &amp; subclass paths &rarr;</a></p>
     </section>
 
     <section class="section">
       <h2 class="section__title">The Codex</h2>
-      <ul class="codex">
+      <div class="codex">
         {codex.map((c) => (
-          <li class="codex__row">
-            <span class="codex__name">{c.title}</span>
-            <span class="codex__count">{c.count === 0 ? 'none yet' : c.count}</span>
-          </li>
+          <div class="codex__group">
+            <div class="codex__head">
+              <span class="codex__name">{c.title}</span>
+              <span class="codex__count">{c.entries.length === 0 ? 'none yet' : c.entries.length}</span>
+            </div>
+            {c.entries.length > 0 && (
+              <ul class="codex__list">
+                {c.entries.map((e) => (
+                  <li><a class="codex__link" href={`${c.base}/${e.id}`}>{e.data.name}</a></li>
+                ))}
+              </ul>
+            )}
+          </div>
         ))}
-      </ul>
-      <p class="note">Enemies, factions, items, and locations fill in as the chronicle is written.</p>
+      </div>
+      <p class="note">The codex fills in as the chronicle is written.</p>
     </section>
 
     <footer class="foot"><a class="back" href="/">&larr; back to the party</a></footer>
@@ -126,10 +137,17 @@ const codex = [
   .party__link:hover .party__name { color: var(--color-accent); }
   .party__meta { font-size: var(--text-sm); color: var(--color-text-muted); }
 
-  .codex { list-style: none; margin: 0 0 var(--space-sm); padding: 0; display: grid; gap: 2px; }
-  .codex__row { display: flex; justify-content: space-between; padding: 0.5rem 0.9rem; color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border); }
+  .codex { margin: 0 0 var(--space-sm); display: grid; gap: var(--space-md); }
+  .codex__group { border-bottom: 1px solid var(--color-border); padding-bottom: var(--space-sm); }
+  .codex__head { display: flex; justify-content: space-between; align-items: baseline; padding: 0.4rem 0.9rem; color: var(--color-text-secondary); }
+  .codex__name { font-family: var(--font-display); }
   .codex__count { color: var(--color-text-muted); font-size: var(--text-sm); font-style: italic; }
+  .codex__list { list-style: none; margin: 0; padding: 0 0.9rem 0; display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); }
+  .codex__link { color: var(--color-text-secondary); text-decoration: none; font-size: var(--text-sm); }
+  .codex__link:hover { color: var(--color-accent); text-decoration: underline; }
   .note, .none { color: var(--color-text-muted); font-size: var(--text-sm); font-style: italic; }
+  .ref-link { color: var(--color-accent); text-decoration: none; }
+  .ref-link:hover { text-decoration: underline; }
 
   .foot { padding-top: var(--space-xl); border-top: 1px solid var(--color-border); }
   .back { color: var(--color-accent); text-decoration: none; }
