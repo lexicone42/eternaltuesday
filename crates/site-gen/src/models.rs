@@ -1,0 +1,388 @@
+//! Content schemas, ported from apps/afterdark/src/content.config.ts.
+//!
+//! Where the Astro site validates frontmatter with zod at build time, here the
+//! schema IS the type: `yaml_serde::from_str::<Character>` fails the build on
+//! any malformed file, and every template field access is checked by rustc.
+//! Defaults mirror the zod `.default(...)` calls.
+//!
+//! Many fields are parsed but not yet rendered — they exist so the FULL schema
+//! validates today, ahead of the templates that will use them.
+#![allow(dead_code)]
+
+use serde::Deserialize;
+
+fn default_true_visibility() -> Visibility {
+    Visibility::Public
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Active,
+    Inactive,
+    Dead,
+    Destroyed,
+    Unknown,
+    Missing,
+    Transformed,
+    Dormant,
+    Retired,
+}
+
+impl Default for Status {
+    fn default() -> Self {
+        Status::Active
+    }
+}
+
+impl Status {
+    pub fn label(self) -> &'static str {
+        match self {
+            Status::Active => "active",
+            Status::Inactive => "inactive",
+            Status::Dead => "dead",
+            Status::Destroyed => "destroyed",
+            Status::Unknown => "unknown",
+            Status::Missing => "missing",
+            Status::Transformed => "transformed",
+            Status::Dormant => "dormant",
+            Status::Retired => "retired",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Visibility {
+    Public,
+    GmOnly,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Relationship {
+    pub entity: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub since: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CharacterSubtype {
+    Pc,
+    Npc,
+    Deity,
+    Historical,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct AbilityScores {
+    pub str: Option<u8>,
+    pub dex: Option<u8>,
+    pub con: Option<u8>,
+    pub int: Option<u8>,
+    pub wis: Option<u8>,
+    pub cha: Option<u8>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CombatStats {
+    pub ac: Option<i32>,
+    pub hp: Option<i32>,
+    pub max_hp: Option<i32>,
+    pub temp_hp: Option<i32>,
+    pub speed: Option<i32>,
+    pub initiative: Option<i32>,
+    pub proficiency_bonus: Option<i32>,
+    pub hit_dice: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SavingThrows {
+    #[serde(default)]
+    pub str: bool,
+    #[serde(default)]
+    pub dex: bool,
+    #[serde(default)]
+    pub con: bool,
+    #[serde(default)]
+    pub int: bool,
+    #[serde(default)]
+    pub wis: bool,
+    #[serde(default)]
+    pub cha: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Skill {
+    pub name: String,
+    #[serde(default)]
+    pub proficient: bool,
+    #[serde(default)]
+    pub expertise: bool,
+    #[serde(default)]
+    pub bonus: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Senses {
+    pub darkvision: Option<u32>,
+    pub passive_perception: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Origin {
+    pub species: Option<String>,
+    pub background: Option<String>,
+    pub size: Option<String>,
+    pub origin_feat: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PactSlots {
+    pub level: u8,
+    pub total: u8,
+    #[serde(default)]
+    pub expended: u8,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpellSlot {
+    pub level: u8,
+    pub total: u8,
+    #[serde(default)]
+    pub expended: u8,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Spellcasting {
+    pub ability: Option<String>,
+    pub spell_save_dc: Option<i32>,
+    pub spell_attack_bonus: Option<i32>,
+    #[serde(default)]
+    pub spell_slots: Vec<SpellSlot>,
+    pub pact_slots: Option<PactSlots>,
+    #[serde(default)]
+    pub cantrips: Vec<String>,
+    #[serde(default)]
+    pub prepared_spells: Vec<String>,
+    #[serde(default)]
+    pub known_spells: Vec<String>,
+    #[serde(default)]
+    pub spellbook: Vec<String>,
+    #[serde(default)]
+    pub ritual_caster: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Feature {
+    pub name: String,
+    pub source: String,
+    #[serde(default)]
+    pub level: Option<u8>,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct EquippedItem {
+    pub slot: String,
+    pub item: String,
+    #[serde(default)]
+    pub attuned: bool,
+    #[serde(default)]
+    pub mastery: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct MundaneItem {
+    pub name: String,
+    #[serde(default = "one")]
+    pub quantity: u32,
+    #[serde(default)]
+    pub weight: Option<f32>,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Currency {
+    #[serde(default)]
+    pub pp: u32,
+    #[serde(default)]
+    pub gp: u32,
+    #[serde(default)]
+    pub ep: u32,
+    #[serde(default)]
+    pub sp: u32,
+    #[serde(default)]
+    pub cp: u32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Equipment {
+    #[serde(default)]
+    pub equipped: Vec<EquippedItem>,
+    #[serde(default)]
+    pub mundane: Vec<MundaneItem>,
+    #[serde(default)]
+    pub currency: Option<Currency>,
+}
+
+/// A character — PC or NPC. Mirrors the `characters` collection schema.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Character {
+    pub name: String,
+    pub subtype: CharacterSubtype,
+    #[serde(default)]
+    pub status: Status,
+    #[serde(default = "default_true_visibility")]
+    pub visibility: Visibility,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub portrait: Option<String>,
+    /// The easter egg: an audio track behind this character's portrait.
+    #[serde(default)]
+    pub egg: Option<String>,
+    #[serde(default)]
+    pub player: Option<String>,
+    #[serde(default)]
+    pub race: Option<String>,
+    #[serde(default)]
+    pub class: Option<String>,
+    #[serde(default)]
+    pub subclass: Option<String>,
+    #[serde(default)]
+    pub level: Option<u8>,
+    #[serde(default)]
+    pub background: Option<String>,
+    #[serde(default)]
+    pub alignment: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub relationships: Vec<Relationship>,
+
+    // Mechanical sheet (optional; presence of ability_scores marks a "real" sheet)
+    #[serde(default)]
+    pub ability_scores: Option<AbilityScores>,
+    #[serde(default)]
+    pub combat: Option<CombatStats>,
+    #[serde(default)]
+    pub saving_throws: Option<SavingThrows>,
+    #[serde(default)]
+    pub skills: Vec<Skill>,
+    #[serde(default)]
+    pub senses: Option<Senses>,
+    #[serde(default)]
+    pub origin: Option<Origin>,
+    #[serde(default)]
+    pub languages: Vec<String>,
+    #[serde(default)]
+    pub tool_proficiencies: Vec<String>,
+    #[serde(default)]
+    pub weapon_proficiencies: Vec<String>,
+    #[serde(default)]
+    pub armor_proficiencies: Vec<String>,
+    #[serde(default)]
+    pub spellcasting: Option<Spellcasting>,
+    #[serde(default)]
+    pub features: Vec<Feature>,
+    #[serde(default)]
+    pub equipment: Option<Equipment>,
+
+    // Accepted-but-unrendered fields (kept so strict parsing still passes)
+    #[serde(default, rename = "type")]
+    pub entity_type: Option<String>,
+    #[serde(default)]
+    pub ideals: Vec<String>,
+    #[serde(default)]
+    pub bonds: Vec<String>,
+    #[serde(default)]
+    pub flaws: Vec<String>,
+}
+
+/// A location. Mirrors the `locations` collection schema.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Location {
+    pub name: String,
+    pub subtype: String,
+    #[serde(default)]
+    pub status: Status,
+    #[serde(default = "default_true_visibility")]
+    pub visibility: Visibility,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub parent_location: Option<String>,
+    #[serde(default)]
+    pub child_locations: Vec<String>,
+    #[serde(default)]
+    pub climate: Option<String>,
+    #[serde(default)]
+    pub terrain: Option<String>,
+    #[serde(default)]
+    pub population: Option<String>,
+    #[serde(default)]
+    pub controlled_by: Option<String>,
+    #[serde(default)]
+    pub points_of_interest: Vec<String>,
+    #[serde(default)]
+    pub notable_events: Vec<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub relationships: Vec<Relationship>,
+}
+
+/// A faction. Mirrors the `factions` collection schema.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Faction {
+    pub name: String,
+    pub subtype: String,
+    #[serde(default)]
+    pub status: Status,
+    #[serde(default = "default_true_visibility")]
+    pub visibility: Visibility,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub leader: Option<String>,
+    #[serde(default)]
+    pub notable_members: Vec<String>,
+    #[serde(default)]
+    pub headquarters: Option<String>,
+    #[serde(default)]
+    pub territory: Vec<String>,
+    #[serde(default)]
+    pub allies: Vec<String>,
+    #[serde(default)]
+    pub enemies: Vec<String>,
+    #[serde(default)]
+    pub goals: Vec<String>,
+    #[serde(default)]
+    pub symbol: Option<String>,
+    #[serde(default)]
+    pub motto: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub relationships: Vec<Relationship>,
+}

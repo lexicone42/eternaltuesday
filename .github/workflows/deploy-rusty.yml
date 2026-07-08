@@ -1,0 +1,142 @@
+name: Deploy Rusty Afterdark
+
+# The Rust-built twin of the Afterdark site (crates/site-gen), deployed to
+# rusty.eternaltuesday.com. Reads the SAME content as the Astro site — content
+# changes trigger both deploys, and the two generators build in parallel.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'apps/afterdark/src/content/**'
+      - 'apps/afterdark/src/styles/**'
+      - 'apps/afterdark/public/**'
+      - 'apps/afterdark-infra/**'
+      - '.github/workflows/deploy-rusty.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-rusty
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  RUSTY_DOMAIN_NAME: ${{ vars.RUSTY_DOMAIN_NAME || 'rusty.eternaltuesday.com' }}
+  HOSTED_ZONE_DOMAIN: ${{ vars.HOSTED_ZONE_DOMAIN || 'eternaltuesday.com' }}
+
+jobs:
+  deploy:
+    name: Deploy Rusty Afterdark
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.repository == 'lexicone42/eternaltuesday'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Build site generator
+        run: cargo build --release --bin site-gen
+
+      - name: Generate site
+        run: ./target/release/site-gen --out dist-rusty
+
+      # CDK is still TypeScript (no Rust binding exists); the infra port to
+      # plain CloudFormation is the last step of the migration plan.
+      - name: Setup (Node, for CDK only)
+        uses: ./.github/actions/setup
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: github-actions-deploy-rusty
+
+      - name: CDK deploy (OIDC role + rusty site stack)
+        working-directory: apps/afterdark-infra
+        run: |
+          npx cdk deploy EternaltuesdayOidcStack RustySiteStack \
+            --require-approval never \
+            --outputs-file cdk-outputs.json \
+            --context githubRepo="${{ github.repository }}" \
+            --context rustyDomainName="${RUSTY_DOMAIN_NAME}" \
+            --context hostedZoneDomain="${HOSTED_ZONE_DOMAIN}"
+
+      - name: Extract CDK outputs
+        id: outputs
+        working-directory: apps/afterdark-infra
+        run: |
+          BUCKET_NAME=$(jq -r '.RustySiteStack.SiteBucketNameOutput // empty' cdk-outputs.json)
+          DISTRIBUTION_ID=$(jq -r '.RustySiteStack.DistributionIdOutput // empty' cdk-outputs.json)
+
+          if [ -z "$BUCKET_NAME" ] || [ -z "$DISTRIBUTION_ID" ]; then
+            BUCKET_NAME=$(aws cloudformation describe-stacks --stack-name RustySiteStack \
+              --query "Stacks[0].Outputs[?OutputKey=='SiteBucketNameOutput'].OutputValue" --output text 2>/dev/null || echo "")
+            DISTRIBUTION_ID=$(aws cloudformation describe-stacks --stack-name RustySiteStack \
+              --query "Stacks[0].Outputs[?OutputKey=='DistributionIdOutput'].OutputValue" --output text 2>/dev/null || echo "")
+          fi
+
+          if [ -z "$BUCKET_NAME" ] || [ -z "$DISTRIBUTION_ID" ]; then
+            echo "Error: could not determine bucket name or distribution ID"
+            exit 1
+          fi
+
+          echo "bucket_name=$BUCKET_NAME" >> "$GITHUB_OUTPUT"
+          echo "distribution_id=$DISTRIBUTION_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Sync to S3
+        env:
+          BUCKET_NAME: ${{ steps.outputs.outputs.bucket_name }}
+        run: |
+          # Same 4-pass cache scheme as the Astro deploy (see that workflow
+          # for rationale; memory: s3-cache-policy).
+          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --exclude "*" \
+            --include "_astro/*"
+
+          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
+            --cache-control "public, max-age=86400" \
+            --exclude "*" \
+            --include "audio/*" \
+            --include "img/*"
+
+          for prefix in audio img; do
+            aws s3 cp "s3://${BUCKET_NAME}/${prefix}/" "s3://${BUCKET_NAME}/${prefix}/" \
+              --recursive \
+              --metadata-directive REPLACE \
+              --cache-control "public, max-age=86400"
+          done
+
+          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
+            --cache-control "public, max-age=0, must-revalidate" \
+            --exclude "audio/*" \
+            --exclude "img/*"
+
+          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" --delete
+
+      - name: Invalidate CloudFront cache
+        env:
+          DISTRIBUTION_ID: ${{ steps.outputs.outputs.distribution_id }}
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${DISTRIBUTION_ID}" \
+            --paths "/*"
+
+      - name: Output deployment URL
+        run: |
+          {
+            echo "## Rusty Afterdark deployed 🦀"
+            echo ""
+            echo "https://${RUSTY_DOMAIN_NAME}"
+          } >> "$GITHUB_STEP_SUMMARY"

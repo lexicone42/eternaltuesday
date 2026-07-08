@@ -1,0 +1,155 @@
+//! The Afterdark static site generator.
+//!
+//! Reads the SAME content directory as the Astro site (one source of truth,
+//! two generators) and emits a static site to `dist-rusty/`.
+//!
+//! Usage: site-gen [--content DIR] [--public DIR] [--out DIR]
+
+mod content;
+mod models;
+mod templates;
+
+use content::{Entry, load_collection};
+use models::{Character, CharacterSubtype, Faction, Location, Visibility};
+use std::error::Error;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+fn arg(name: &str, default: &str) -> PathBuf {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(default))
+}
+
+fn write_page(out: &Path, route: &str, markup: maud::Markup) -> Result<(), Box<dyn Error>> {
+    let dir = if route.is_empty() { out.to_path_buf() } else { out.join(route) };
+    fs::create_dir_all(&dir)?;
+    fs::write(dir.join("index.html"), markup.into_string())?;
+    Ok(())
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<usize, Box<dyn Error>> {
+    let mut n = 0;
+    for entry in walkdir::WalkDir::new(from) {
+        let entry = entry?;
+        if entry.file_type().is_file() {
+            let rel = entry.path().strip_prefix(from)?;
+            let dest = to.join(rel);
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(entry.path(), &dest)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+fn count_md(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .filter(|e| e.path().extension().is_some_and(|x| x == "md"))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let started = Instant::now();
+    let content = arg("--content", "apps/afterdark/src/content");
+    let public = arg("--public", "apps/afterdark/public");
+    let theme_css = arg("--theme", "apps/afterdark/src/styles/afterdark-theme.css");
+    let out = arg("--out", "dist-rusty");
+
+    // ---- Load + validate (any malformed frontmatter fails the build) ----
+    let characters: Vec<Entry<Character>> = load_collection(&content.join("characters"))?;
+    let locations: Vec<Entry<Location>> = load_collection(&content.join("locations"))?;
+    let factions: Vec<Entry<Faction>> = load_collection(&content.join("factions"))?;
+
+    let mut pcs: Vec<&Entry<Character>> = characters
+        .iter()
+        .filter(|e| e.meta.subtype == CharacterSubtype::Pc && e.meta.visibility == Visibility::Public)
+        .collect();
+    pcs.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
+    let mut npcs: Vec<&Entry<Character>> = characters
+        .iter()
+        .filter(|e| e.meta.subtype == CharacterSubtype::Npc && e.meta.visibility == Visibility::Public)
+        .collect();
+    npcs.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
+
+    // Cross-entity link lookup (characters + factions + locations).
+    let mut lookup = templates::Lookup::new();
+    for e in &characters {
+        lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/characters/{}", e.slug)));
+    }
+    for e in &factions {
+        lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/factions/{}", e.slug)));
+    }
+    for e in &locations {
+        lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/locations/{}", e.slug)));
+    }
+
+    // ---- Render ----
+    let _ = fs::remove_dir_all(&out);
+    fs::create_dir_all(&out)?;
+    let mut pages = 0;
+
+    write_page(&out, "", templates::index_page(&pcs))?;
+    pages += 1;
+
+    for e in &characters {
+        write_page(&out, &format!("characters/{}", e.slug), templates::character_page(e, &lookup))?;
+        pages += 1;
+    }
+    for e in &locations {
+        write_page(&out, &format!("locations/{}", e.slug), templates::location_page(e))?;
+        pages += 1;
+    }
+    for e in &factions {
+        write_page(&out, &format!("factions/{}", e.slug), templates::faction_page(e))?;
+        pages += 1;
+    }
+
+    let spell_count = count_md(&content.join("spells"));
+    let glossary_count = count_md(&content.join("glossary"));
+    let theme_tracks: std::collections::HashSet<&str> =
+        characters.iter().filter_map(|e| e.meta.egg.as_deref()).collect();
+    let music_count = theme_tracks.len() + 3;
+
+    write_page(
+        &out,
+        "reference",
+        templates::reference_page(&pcs, &npcs, &locations, &factions, spell_count, glossary_count, music_count),
+    )?;
+    pages += 1;
+    write_page(&out, "music", templates::music_page(&characters))?;
+    pages += 1;
+    write_page(&out, "flumph", templates::flumph_page())?;
+    pages += 1;
+    // Flat 404.html — CloudFront's custom error responsePagePath.
+    fs::write(out.join("404.html"), templates::not_found_page().into_string())?;
+    pages += 1;
+
+    // ---- Assets ----
+    let css_dir = out.join("css");
+    fs::create_dir_all(&css_dir)?;
+    // Theme tokens come straight from the Astro app's stylesheet.
+    fs::copy(&theme_css, css_dir.join("theme.css"))?;
+    fs::write(css_dir.join("site.css"), templates::SITE_CSS)?;
+    let assets = copy_tree(&public, &out)?;
+
+    println!(
+        "built {pages} pages + {assets} assets -> {} in {:.0?} ({} characters, {} locations, {} factions; {spell_count} spells + {glossary_count} glossary counted, porting next)",
+        out.display(),
+        started.elapsed(),
+        characters.len(),
+        locations.len(),
+        factions.len(),
+    );
+    Ok(())
+}

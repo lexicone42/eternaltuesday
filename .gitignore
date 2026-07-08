@@ -31,3 +31,7 @@ pnpm-debug.log*
 # Private campaign material (character sheets, backstories — never publish)
 private/
 *.private.json
+
+# Rust
+/target/
+/dist-rusty/

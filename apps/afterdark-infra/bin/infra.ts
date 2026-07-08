@@ -42,4 +42,17 @@ new AfterdarkSiteStack(app, 'AfterdarkSiteStack', {
   description: 'The Afterdark teaser: S3 + CloudFront + Route53 + ACM',
 });
 
+/**
+ * The Rust-built twin (site-gen spike). Same constructs, same content source,
+ * different generator:
+ *   cdk deploy RustySiteStack --context rustyDomainName=rusty.eternaltuesday.com
+ */
+const rustyDomainName = app.node.tryGetContext('rustyDomainName') ?? 'rusty.eternaltuesday.com';
+new AfterdarkSiteStack(app, 'RustySiteStack', {
+  env,
+  domainName: rustyDomainName,
+  hostedZoneDomain,
+  description: 'The Afterdark, forged in Rust: S3 + CloudFront + Route53 + ACM',
+});
+
 app.synth();

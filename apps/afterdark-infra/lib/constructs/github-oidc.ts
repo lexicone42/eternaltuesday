@@ -128,6 +128,7 @@ export class GithubOidc extends Construct {
         ],
         resources: [
           `arn:aws:cloudformation:${region}:${account}:stack/AfterdarkSiteStack/*`,
+          `arn:aws:cloudformation:${region}:${account}:stack/RustySiteStack/*`,
           `arn:aws:cloudformation:${region}:${account}:stack/EternaltuesdayOidcStack/*`,
           `arn:aws:cloudformation:${region}:${account}:stack/CDKToolkit/*`,
         ],
@@ -157,6 +158,8 @@ export class GithubOidc extends Construct {
         resources: [
           'arn:aws:s3:::afterdarksitestack-*',
           'arn:aws:s3:::afterdarksitestack-*/*',
+          'arn:aws:s3:::rustysitestack-*',
+          'arn:aws:s3:::rustysitestack-*/*',
         ],
       })
     );
@@ -176,7 +179,7 @@ export class GithubOidc extends Construct {
           's3:PutLifecycleConfiguration',
           's3:PutBucketOwnershipControls',
         ],
-        resources: ['arn:aws:s3:::afterdarksitestack-*'],
+        resources: ['arn:aws:s3:::afterdarksitestack-*', 'arn:aws:s3:::rustysitestack-*'],
       })
     );
 
