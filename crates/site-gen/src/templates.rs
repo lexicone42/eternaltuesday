@@ -19,6 +19,7 @@ const LISTFILTER_JS: &str = include_str!("../assets/listfilter.js");
 const TUESDAY_CSS: &str = include_str!("../assets/tuesday.css");
 const TUESDAY_JS: &str = include_str!("../assets/tuesday.js");
 const SEARCH_JS: &str = include_str!("../assets/search.js");
+const TABLE_JS: &str = include_str!("../assets/table.js");
 
 /// slug -> (display name, path) for cross-entity links.
 pub type Lookup = HashMap<String, (String, String)>;
@@ -117,6 +118,7 @@ pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
                     " · " a class="foot__link" href="/party" { "party" }
                     " · " a class="foot__link" href="/reference" { "reference" }
                     " · " a class="foot__link" href="/search" { "search" }
+                    " · " a class="foot__link" href="/table" { "table" }
                     " · " span { "MMXXVI · forged in Rust" }
                 }
             }
@@ -1344,6 +1346,54 @@ pub fn magic_item_page(entry: &Entry<MagicItem>) -> Markup {
         &format!("{} — {} {}.", it.name, it.rarity, it.category),
         body,
     )
+}
+
+/// The login page — v0.22 backend-owned OAuth: one link to /auth/login.
+pub fn login_page() -> Markup {
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Sign in", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "Enter the Afterdark" }
+                p class="psub" { "Players and the DM sign in here. Passkeys preferred; the dark dislikes passwords." }
+            }
+            section class="section" {
+                p { a class="btn-link btn-link--big" href="/auth/login" { "Sign in \u{2192}" } }
+                p class="note" { "First time? Your invitation email carries a temporary password — sign in once, set your own, then enroll a passkey. After that it's one touch." }
+            }
+            footer class="pfoot" { a class="back" href="/" { "\u{2190} back to the dark" } }
+        }
+    };
+    base("Sign in · The Afterdark", "Sign in to the Afterdark table.", body)
+}
+
+/// The Table — session-aware landing (who you are, your character, sign out).
+pub fn table_page() -> Markup {
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("The Table", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "The Table" }
+                p class="psub" { "Where the party gathers between descents." }
+            }
+            section class="section" {
+                div id="who" { p class="who__line" { "Checking the guest list\u{2026}" } }
+                p id="actions" {}
+            }
+            section class="section" {
+                h2 class="section__title" { "Tools" }
+                ul class="plist" {
+                    li { a class="plist__link" href="/sheet/" { span class="plist__name" { "Interactive Sheet" } span class="plist__meta" { "Radek, live" } } }
+                    li { a class="plist__link" href="/darkness/" { span class="plist__name" { "The Darkness Clock" } span class="plist__meta" { "light is a resource" } } }
+                    li { a class="plist__link" href="/party" { span class="plist__name" { "Party Tactics" } span class="plist__meta" { "combos & coverage" } } }
+                    li { a class="plist__link" href="/search" { span class="plist__name" { "Search" } span class="plist__meta" { "1,100 pages" } } }
+                }
+            }
+            footer class="pfoot" { a class="back" href="/" { "\u{2190} back to the dark" } }
+        }
+        script { (PreEscaped(TABLE_JS)) }
+    };
+    base("The Table · The Afterdark", "The Afterdark table — sign in, your character, the tools.", body)
 }
 
 /// One row of the site-wide search index, emitted as /search-index.json.

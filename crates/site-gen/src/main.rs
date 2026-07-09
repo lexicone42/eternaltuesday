@@ -129,6 +129,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("The Flumph", "/flumph", "page", "Lawful good. Psychic. Deeply ugly. Capture contract available."),
         ("Interactive Sheet", "/sheet/", "page", "Radek, live — HP, slots, conditions, death saves. WASM."),
         ("The Darkness Clock", "/darkness/", "page", "Light is a resource: torches, oil, Dancing Lights — the page darkens as they burn."),
+        ("The Table", "/table", "page", "Sign in — your character, your tools, the DM chair."),
     ] {
         search.push(templates::SearchEntry { title: t.into(), path: p.into(), kind: k, text: x.into() });
     }
@@ -177,7 +178,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "party", templates::party_page(&pcs))?;
     write_page(&out, "eternal-tuesday", templates::tuesday_page())?;
     write_page(&out, "search", templates::search_page(search.len()))?;
-    pages += 5;
+    write_page(&out, "login", templates::login_page())?;
+    write_page(&out, "table", templates::table_page())?;
+    pages += 7;
     fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;
 
     let spell_count = spells.len();

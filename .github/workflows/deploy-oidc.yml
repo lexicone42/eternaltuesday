@@ -1,0 +1,48 @@
+name: Deploy OIDC Role
+
+# The one deliberate CDK remnant: the GitHub OIDC deploy-role stack.
+# Manual dispatch only — run when github-oidc.ts changes, BEFORE any deploy
+# that needs the new permissions. (The role may update its own stack; CDK
+# executes resource changes through the bootstrap exec role.)
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy OIDC role stack (CDK)
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.repository == 'lexicone42/eternaltuesday'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node + pnpm
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          role-session-name: github-actions-deploy-oidc
+
+      - name: CDK deploy (OIDC role stack only)
+        working-directory: apps/afterdark-infra
+        run: |
+          npx cdk deploy EternaltuesdayOidcStack \
+            --exclusively \
+            --require-approval never \
+            --context githubRepo="${{ github.repository }}"

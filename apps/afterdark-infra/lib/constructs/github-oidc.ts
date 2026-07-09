@@ -262,6 +262,17 @@ export class GithubOidc extends Construct {
       })
     );
 
+    // --- Auth: steady-state ONLY. The auth stack (Cognito, IAM, DynamoDB,
+    // secret, the Lambda itself) is bootstrapped locally under a human's
+    // credentials; CI may only refresh the token handler's CODE.
+    this.deployRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'TokenHandlerCodeUpdate',
+        actions: ['lambda:UpdateFunctionCode', 'lambda:GetFunction', 'lambda:GetFunctionConfiguration'],
+        resources: [`arn:aws:lambda:${region}:${account}:function:AfterdarkAuthStack-token-handler`],
+      })
+    );
+
     // --- Read-only verification (diff, describe) ---
     this.deployRole.addToPolicy(
       new iam.PolicyStatement({

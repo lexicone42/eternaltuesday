@@ -50,6 +50,235 @@ function handler(event) {
 }
 "#;
 
+/// Parameters for the ONE-TIME, locally-bootstrapped auth stack.
+/// This stack holds every identity-bearing resource (Cognito, IAM, sessions,
+/// secret, the Lambda) so the CI role never needs create powers over any of
+/// them — its steady-state delta is lambda:UpdateFunctionCode on one ARN.
+pub struct AuthParams {
+    /// S3 bucket/key of the initial token-handler bootstrap zip.
+    pub lambda_s3_bucket: String,
+    pub lambda_s3_key: String,
+    /// Cognito domain prefix (globally unique in the region).
+    pub cognito_domain_prefix: String,
+    /// Cookie / passkey-RP apex domain (e.g. eternaltuesday.com).
+    pub apex_domain: String,
+    /// The site the OAuth callback returns to.
+    pub site_domain: String,
+    /// The GM's email — seeded as the first user, in both groups.
+    pub gm_email: String,
+}
+
+/// Synthesize the standalone auth stack (bootstrapped locally, once).
+pub fn auth_stack(a: &AuthParams) -> Value {
+    let domain = &a.site_domain;
+    json!({
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Description": format!("Afterdark auth: Cognito + l42 token handler for {domain} (synthesized by crates/deploy; bootstrapped locally)"),
+        "Resources": {
+            "UserPool": {
+                "Type": "AWS::Cognito::UserPool",
+                "DeletionPolicy": "Retain",
+                "UpdateReplacePolicy": "Retain",
+                "Properties": {
+                    "UserPoolName": { "Fn::Sub": "${AWS::StackName}-users" },
+                    "UsernameAttributes": ["email"],
+                    "AutoVerifiedAttributes": ["email"],
+                    "DeletionProtection": "ACTIVE",
+                    "Policies": {
+                        "PasswordPolicy": { "MinimumLength": 12 },
+                        "SignInPolicy": { "AllowedFirstAuthFactors": ["PASSWORD", "WEB_AUTHN"] }
+                    },
+                    "WebAuthnRelyingPartyID": a.apex_domain,
+                    "WebAuthnUserVerification": "preferred",
+                    "AdminCreateUserConfig": { "AllowAdminCreateUserOnly": true },
+                    "UserPoolTier": "ESSENTIALS",
+                    "Schema": [
+                        { "Name": "email", "Required": true, "Mutable": true },
+                        { "Name": "characterSlug", "AttributeDataType": "String", "Mutable": true,
+                          "StringAttributeConstraints": { "MinLength": "0", "MaxLength": "64" } }
+                    ]
+                }
+            },
+            "UserPoolClient": {
+                "Type": "AWS::Cognito::UserPoolClient",
+                "Properties": {
+                    "ClientName": { "Fn::Sub": "${AWS::StackName}-client" },
+                    "UserPoolId": { "Ref": "UserPool" },
+                    "GenerateSecret": false,
+                    "ExplicitAuthFlows": ["ALLOW_USER_AUTH", "ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"],
+                    "AllowedOAuthFlowsUserPoolClient": true,
+                    "AllowedOAuthFlows": ["code"],
+                    "AllowedOAuthScopes": ["email", "openid", "profile", "aws.cognito.signin.user.admin"],
+                    "CallbackURLs": [format!("https://{domain}/auth/callback")],
+                    "LogoutURLs": [format!("https://{domain}/")],
+                    "SupportedIdentityProviders": ["COGNITO"],
+                    "PreventUserExistenceErrors": "ENABLED"
+                }
+            },
+            "UserPoolDomain": {
+                "Type": "AWS::Cognito::UserPoolDomain",
+                "Properties": { "Domain": a.cognito_domain_prefix, "UserPoolId": { "Ref": "UserPool" } }
+            },
+            "GmGroup": {
+                "Type": "AWS::Cognito::UserPoolGroup",
+                "Properties": { "GroupName": "gm", "Precedence": 1, "Description": "Game master — full access; implicit player", "UserPoolId": { "Ref": "UserPool" } }
+            },
+            "PlayerGroup": {
+                "Type": "AWS::Cognito::UserPoolGroup",
+                "Properties": { "GroupName": "player", "Precedence": 10, "Description": "Player — reads all, writes own", "UserPoolId": { "Ref": "UserPool" } }
+            },
+            "GmUser": {
+                "Type": "AWS::Cognito::UserPoolUser",
+                "Properties": {
+                    "UserPoolId": { "Ref": "UserPool" },
+                    "Username": a.gm_email,
+                    "DesiredDeliveryMediums": ["EMAIL"],
+                    "UserAttributes": [
+                        { "Name": "email", "Value": a.gm_email },
+                        { "Name": "email_verified", "Value": "true" },
+                        { "Name": "custom:characterSlug", "Value": "radek" }
+                    ]
+                }
+            },
+            "GmUserInGm": {
+                "Type": "AWS::Cognito::UserPoolUserToGroupAttachment",
+                "DependsOn": ["GmUser", "GmGroup"],
+                "Properties": { "UserPoolId": { "Ref": "UserPool" }, "GroupName": "gm", "Username": a.gm_email }
+            },
+            "GmUserInPlayer": {
+                "Type": "AWS::Cognito::UserPoolUserToGroupAttachment",
+                "DependsOn": ["GmUser", "PlayerGroup"],
+                "Properties": { "UserPoolId": { "Ref": "UserPool" }, "GroupName": "player", "Username": a.gm_email }
+            },
+            "SessionsTable": {
+                "Type": "AWS::DynamoDB::Table",
+                "DeletionPolicy": "Retain",
+                "UpdateReplacePolicy": "Retain",
+                "Properties": {
+                    "TableName": { "Fn::Sub": "${AWS::StackName}-sessions" },
+                    "BillingMode": "PAY_PER_REQUEST",
+                    "AttributeDefinitions": [{ "AttributeName": "session_id", "AttributeType": "S" }],
+                    "KeySchema": [{ "AttributeName": "session_id", "KeyType": "HASH" }],
+                    "TimeToLiveSpecification": { "AttributeName": "ttl", "Enabled": true }
+                }
+            },
+            "SessionSecret": {
+                "Type": "AWS::SecretsManager::Secret",
+                "Properties": {
+                    "Name": { "Fn::Sub": "${AWS::StackName}/session-secret" },
+                    "GenerateSecretString": { "PasswordLength": 64, "ExcludePunctuation": true }
+                }
+            },
+            "TokenHandlerRole": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "RoleName": { "Fn::Sub": "${AWS::StackName}-token-handler" },
+                    "AssumeRolePolicyDocument": {
+                        "Version": "2012-10-17",
+                        "Statement": [{ "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }]
+                    },
+                    "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],
+                    "Policies": [{
+                        "PolicyName": "sessions",
+                        "PolicyDocument": {
+                            "Version": "2012-10-17",
+                            "Statement": [{
+                                "Effect": "Allow",
+                                "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"],
+                                "Resource": { "Fn::GetAtt": ["SessionsTable", "Arn"] }
+                            }]
+                        }
+                    }]
+                }
+            },
+            "TokenHandler": {
+                "Type": "AWS::Lambda::Function",
+                "Properties": {
+                    "FunctionName": { "Fn::Sub": "${AWS::StackName}-token-handler" },
+                    "Runtime": "provided.al2023",
+                    "Architectures": ["arm64"],
+                    "Handler": "bootstrap",
+                    "MemorySize": 256,
+                    "Timeout": 15,
+                    "Role": { "Fn::GetAtt": ["TokenHandlerRole", "Arn"] },
+                    "Code": { "S3Bucket": a.lambda_s3_bucket, "S3Key": a.lambda_s3_key },
+                    "Environment": { "Variables": {
+                        "COGNITO_CLIENT_ID": { "Ref": "UserPoolClient" },
+                        "COGNITO_USER_POOL_ID": { "Ref": "UserPool" },
+                        "COGNITO_DOMAIN": format!("{}.auth.us-east-1.amazoncognito.com", a.cognito_domain_prefix),
+                        "SESSION_SECRET": { "Fn::Sub": "{{resolve:secretsmanager:${SessionSecret}}}" },
+                        "SESSION_BACKEND": "dynamodb",
+                        "DYNAMODB_TABLE": { "Ref": "SessionsTable" },
+                        "SESSION_HTTPS_ONLY": "true",
+                        "FRONTEND_URL": format!("https://{domain}"),
+                        "COOKIE_DOMAIN": format!(".{}", a.apex_domain),
+                        "AUTH_PATH_PREFIX": "/auth"
+                    }}
+                }
+            },
+            "TokenHandlerUrl": {
+                "Type": "AWS::Lambda::Url",
+                "Properties": { "TargetFunctionArn": { "Fn::GetAtt": ["TokenHandler", "Arn"] }, "AuthType": "NONE" }
+            },
+            "TokenHandlerUrlPermission": {
+                "Type": "AWS::Lambda::Permission",
+                "Properties": {
+                    "FunctionName": { "Fn::GetAtt": ["TokenHandler", "Arn"] },
+                    "Action": "lambda:InvokeFunctionUrl",
+                    "Principal": "*",
+                    "FunctionUrlAuthType": "NONE"
+                }
+            }
+        },
+        "Outputs": {
+            "FunctionUrlDomainOutput": {
+                "Description": "Token handler Function URL host (for the CloudFront origin)",
+                "Value": { "Fn::Select": [2, { "Fn::Split": ["/", { "Fn::GetAtt": ["TokenHandlerUrl", "FunctionUrl"] }] }] },
+                "Export": { "Name": { "Fn::Sub": "${AWS::StackName}-FunctionUrlDomain" } }
+            },
+            "TokenHandlerNameOutput": {
+                "Description": "Lambda function name (CI updates its code, nothing else)",
+                "Value": { "Ref": "TokenHandler" },
+                "Export": { "Name": { "Fn::Sub": "${AWS::StackName}-TokenHandlerName" } }
+            },
+            "UserPoolIdOutput": {
+                "Description": "Cognito user pool id",
+                "Value": { "Ref": "UserPool" },
+                "Export": { "Name": { "Fn::Sub": "${AWS::StackName}-UserPoolId" } }
+            },
+            "UserPoolClientIdOutput": {
+                "Description": "Cognito app client id",
+                "Value": { "Ref": "UserPoolClient" },
+                "Export": { "Name": { "Fn::Sub": "${AWS::StackName}-UserPoolClientId" } }
+            }
+        }
+    })
+}
+
+/// Add the /auth/* origin + behavior to a site template. The Function URL
+/// host comes from the auth stack's outputs — the site stack owns no auth
+/// resources, so CI needs no auth-resource permissions.
+pub fn add_auth_routing(tpl: &mut Value, function_url_domain: &str) {
+    let dist = tpl["Resources"]["Distribution"]["Properties"]["DistributionConfig"]
+        .as_object_mut()
+        .expect("distribution config");
+    dist["Origins"].as_array_mut().expect("origins").push(json!({
+        "Id": "token-handler",
+        "DomainName": function_url_domain,
+        "CustomOriginConfig": { "OriginProtocolPolicy": "https-only", "OriginSSLProtocols": ["TLSv1.2"] }
+    }));
+    dist.insert("CacheBehaviors".into(), json!([{
+        "PathPattern": "/auth/*",
+        "TargetOriginId": "token-handler",
+        "ViewerProtocolPolicy": "https-only",
+        "AllowedMethods": ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"],
+        "CachedMethods": ["GET", "HEAD"],
+        "Compress": true,
+        "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+        "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac"
+    }]));
+}
+
 /// Synthesize the complete site-stack template.
 pub fn site_stack(domain: &str, hosted_zone_id: &str) -> Value {
     let alarm_5xx_desc = "CloudFront 5xx errors exceeded 1% - indicates origin/server problems";

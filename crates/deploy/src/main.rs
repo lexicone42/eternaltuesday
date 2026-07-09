@@ -44,9 +44,10 @@ async fn main() -> Result<()> {
             Ok(())
         }
         "deploy" => deploy(&args).await,
+        "auth" => auth_bootstrap(&args).await,
         "delete" => delete(&args).await,
         _ => {
-            eprintln!("usage: deploy <synth|deploy|delete> [args]  (see crate docs)");
+            eprintln!("usage: deploy <synth|deploy|auth|delete> [args]  (see crate docs)");
             std::process::exit(2);
         }
     }
@@ -145,9 +146,41 @@ async fn deploy(args: &[String]) -> Result<()> {
     let config = aws().await;
     let client = cfn::Client::new(&config);
 
+    // ---- 0. Auth (optional): steady-state only. The auth stack was
+    // bootstrapped LOCALLY (see the `auth` subcommand); CI merely updates the
+    // Lambda's code (one permission) and reads outputs to wire the edge.
+    let mut auth_url_domain: Option<String> = None;
+    if let Some(auth_stack) = arg(args, "--auth-stack") {
+        match stack_output(&client, &auth_stack, "FunctionUrlDomainOutput").await {
+            Ok(d) => auth_url_domain = Some(d),
+            Err(_) => {
+                eprintln!("auth stack {auth_stack} not found — deploying WITHOUT auth routing.");
+                eprintln!("(bootstrap it locally: deploy auth --gm-email … --lambda-zip …)");
+            }
+        }
+        if auth_url_domain.is_some() && arg(args, "--auth-lambda-zip").is_some() {
+            let zip = arg(args, "--auth-lambda-zip").unwrap();
+            let function = stack_output(&client, &auth_stack, "TokenHandlerNameOutput").await?;
+            let bytes = std::fs::read(&zip)?;
+            let lambda = aws_sdk_lambda::Client::new(&config);
+            lambda
+                .update_function_code()
+                .function_name(&function)
+                .zip_file(aws_sdk_lambda::primitives::Blob::new(bytes))
+                .send()
+                .await?;
+            eprintln!("token handler code updated: {function}");
+        }
+    }
+
+
     // ---- 1. Ensure the stack ----
     let zone_id = hosted_zone_id(&config, &zone_name).await?;
-    let body = serde_json::to_string(&template::site_stack(&domain, &zone_id))?;
+    let mut tpl = template::site_stack(&domain, &zone_id);
+    if let Some(url_domain) = &auth_url_domain {
+        template::add_auth_routing(&mut tpl, url_domain);
+    }
+    let body = serde_json::to_string(&tpl)?;
 
     let mut status = stack_status(&client, &stack).await;
 
@@ -350,5 +383,85 @@ async fn delete(args: &[String]) -> Result<()> {
     client.delete_stack().stack_name(&stack).send().await?;
     wait_settled(&client, &stack, true).await?;
     eprintln!("deleted {stack} (bucket retained by policy — clean up orphans manually)");
+    Ok(())
+}
+
+/// LOCAL one-time bootstrap of the auth stack, run under a human's elevated
+/// credentials (aws login). Creates Cognito + sessions + secret + the token
+/// handler; CI never holds create powers over any of it.
+///
+///   deploy auth --stack AfterdarkAuthStack --site-stack AfterdarkSiteStack \
+///     --domain ondergang.eternaltuesday.com --hosted-zone eternaltuesday.com \
+///     --gm-email you@example.com --lambda-zip target/lambda/l42-token-handler/bootstrap.zip
+async fn auth_bootstrap(args: &[String]) -> Result<()> {
+    let stack = arg(args, "--stack").unwrap_or_else(|| "AfterdarkAuthStack".into());
+    let site_stack = arg(args, "--site-stack").unwrap_or_else(|| "AfterdarkSiteStack".into());
+    let domain = required(args, "--domain")?;
+    let apex = required(args, "--hosted-zone")?;
+    let gm_email = required(args, "--gm-email")?;
+    let zip = required(args, "--lambda-zip")?;
+    let prefix = arg(args, "--cognito-prefix").unwrap_or_else(|| "afterdark-auth".into());
+
+    let config = aws().await;
+    let client = cfn::Client::new(&config);
+
+    // Stage the initial bootstrap zip in the site bucket, content-addressed.
+    let bucket = stack_output(&client, &site_stack, "SiteBucketNameOutput").await?;
+    let bytes = std::fs::read(&zip)?;
+    let key = format!("_lambda/token-handler-{:x}.zip", Md5::digest(&bytes));
+    let s3c = s3::Client::new(&config);
+    s3c.put_object().bucket(&bucket).key(&key).body(bytes.into()).send().await?;
+    eprintln!("staged bootstrap: s3://{bucket}/{key}");
+
+    let params = template::AuthParams {
+        lambda_s3_bucket: bucket,
+        lambda_s3_key: key,
+        cognito_domain_prefix: prefix,
+        apex_domain: apex,
+        site_domain: domain,
+        gm_email,
+    };
+    let body = serde_json::to_string(&template::auth_stack(&params))?;
+
+    match stack_status(&client, &stack).await.as_deref() {
+        None | Some("DELETE_COMPLETE") => {
+            eprintln!("creating auth stack {stack} (the GM invitation email sends on user creation)…");
+            client
+                .create_stack()
+                .stack_name(&stack)
+                .capabilities(cfn::types::Capability::CapabilityNamedIam)
+                .template_body(&body)
+                .send()
+                .await?;
+            wait_settled(&client, &stack, false).await?;
+        }
+        Some(s) if s.ends_with("_COMPLETE") => {
+            eprintln!("updating auth stack {stack}…");
+            match client
+                .update_stack()
+                .stack_name(&stack)
+                .capabilities(cfn::types::Capability::CapabilityNamedIam)
+                .template_body(&body)
+                .send()
+                .await
+            {
+                Ok(_) => wait_settled(&client, &stack, false).await?,
+                Err(e) => {
+                    let msg = format!("{e:?}");
+                    if msg.contains("No updates are to be performed") {
+                        eprintln!("  stack unchanged");
+                    } else {
+                        return Err(e.into());
+                    }
+                }
+            }
+        }
+        Some(s) => return Err(format!("auth stack {stack} is {s}; resolve manually").into()),
+    }
+
+    for key in ["FunctionUrlDomainOutput", "UserPoolIdOutput", "UserPoolClientIdOutput", "TokenHandlerNameOutput"] {
+        eprintln!("  {key} = {}", stack_output(&client, &stack, key).await?);
+    }
+    eprintln!("auth stack ready. Next: dispatch deploy-oidc (adds lambda:UpdateFunctionCode), then push the workflow's --auth-stack flag.");
     Ok(())
 }
