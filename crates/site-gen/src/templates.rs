@@ -18,6 +18,7 @@ const FLUMPH_JS: &str = include_str!("../assets/flumph.js");
 const LISTFILTER_JS: &str = include_str!("../assets/listfilter.js");
 const TUESDAY_CSS: &str = include_str!("../assets/tuesday.css");
 const TUESDAY_JS: &str = include_str!("../assets/tuesday.js");
+const SEARCH_JS: &str = include_str!("../assets/search.js");
 
 /// slug -> (display name, path) for cross-entity links.
 pub type Lookup = HashMap<String, (String, String)>;
@@ -115,6 +116,7 @@ pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
                     " · " a class="foot__link" href="/music" { "music" }
                     " · " a class="foot__link" href="/party" { "party" }
                     " · " a class="foot__link" href="/reference" { "reference" }
+                    " · " a class="foot__link" href="/search" { "search" }
                     " · " span { "MMXXVI · forged in Rust" }
                 }
             }
@@ -1342,6 +1344,38 @@ pub fn magic_item_page(entry: &Entry<MagicItem>) -> Markup {
         &format!("{} — {} {}.", it.name, it.rarity, it.category),
         body,
     )
+}
+
+/// One row of the site-wide search index, emitted as /search-index.json.
+#[derive(serde::Serialize)]
+pub struct SearchEntry {
+    pub title: String,
+    pub path: String,
+    pub kind: &'static str,
+    pub text: String,
+}
+
+/// The site-wide search page — filters the build-time index client-side.
+pub fn search_page(indexed: usize) -> Markup {
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Search", None)]))
+            header class="phead phead--tight" {
+                h1 class="ptitle" { "Search" }
+                p class="psub" { "Everything in the codex, the library, the bestiary, and the vault." }
+            }
+            div class="controls" {
+                input id="q" class="search" type="search" placeholder="Search the dark…" autocomplete="off" aria-label="Search the site";
+            }
+            p id="count" class="count" { (indexed) " pages indexed — type to search" }
+            ul class="list" id="results" {}
+            footer class="pfoot" {
+                a class="back" href="/reference" { "\u{2190} reference" }
+            }
+        }
+        script { (PreEscaped(SEARCH_JS)) }
+    };
+    base("Search · The Afterdark", "Search everything in the Afterdark.", body)
 }
 
 /// Minimal dark 404 — port of 404.astro. Served by CloudFront as /404.html.

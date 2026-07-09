@@ -99,6 +99,39 @@ fn main() -> Result<(), Box<dyn Error>> {
     let gloss_by_slug: HashMap<String, String> =
         glossary.iter().map(|e| (e.meta.slug.clone(), e.slug.clone())).collect();
 
+    // ---- Search index (title/path/kind/text for every page) ----
+    let mut search: Vec<templates::SearchEntry> = Vec::new();
+    for e in &characters {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/characters/{}", e.slug), kind: "character", text: e.meta.description.clone().unwrap_or_default() });
+    }
+    for e in &locations {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/locations/{}", e.slug), kind: "location", text: e.meta.description.clone().unwrap_or_default() });
+    }
+    for e in &factions {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/factions/{}", e.slug), kind: "faction", text: e.meta.description.clone().unwrap_or_default() });
+    }
+    for e in &spells {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/spells/{}", e.slug), kind: "spell", text: format!("{} {} — {}", e.meta.level_label(), e.meta.school, &e.meta.description.chars().take(140).collect::<String>()) });
+    }
+    for e in &glossary {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/glossary/{}", e.slug), kind: "rule", text: e.meta.description.chars().take(140).collect() });
+    }
+    for e in &monsters {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/monsters/{}", e.slug), kind: "monster", text: format!("CR {} {} · {} · AC {} HP {}", e.meta.cr, e.meta.creature_type, e.meta.size, e.meta.ac.unwrap_or(0), e.meta.hp) });
+    }
+    for e in &magic_items {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/magic-items/{}", e.slug), kind: "magic item", text: format!("{} · {}", e.meta.rarity, e.meta.category) });
+    }
+    for (t, p, k, x) in [
+        ("The Party", "/party", "page", "Roles, combos, tactics, and subclass paths."),
+        ("Music", "/music", "page", "Character themes, the chronicle, the Ondergang, the anthem."),
+        ("Reference", "/reference", "page", "The codex and the whole of the SRD."),
+        ("The Flumph", "/flumph", "page", "Lawful good. Psychic. Deeply ugly. Capture contract available."),
+        ("Interactive Sheet", "/sheet/", "page", "Radek, live — HP, slots, conditions, death saves. WASM."),
+    ] {
+        search.push(templates::SearchEntry { title: t.into(), path: p.into(), kind: k, text: x.into() });
+    }
+
     // ---- Render ----
     let _ = fs::remove_dir_all(&out);
     fs::create_dir_all(&out)?;
@@ -142,7 +175,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "glossary", templates::glossary_index(&glossary))?;
     write_page(&out, "party", templates::party_page(&pcs))?;
     write_page(&out, "eternal-tuesday", templates::tuesday_page())?;
-    pages += 4;
+    write_page(&out, "search", templates::search_page(search.len()))?;
+    pages += 5;
+    fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;
 
     let spell_count = spells.len();
     let glossary_count = glossary.len();

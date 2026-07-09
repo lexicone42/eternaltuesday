@@ -3148,6 +3148,7 @@ dependencies = [
  "proptest",
  "pulldown-cmark",
  "serde",
+ "serde_json",
  "walkdir",
  "yaml_serde",
 ]
