@@ -128,6 +128,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("Reference", "/reference", "page", "The codex and the whole of the SRD."),
         ("The Flumph", "/flumph", "page", "Lawful good. Psychic. Deeply ugly. Capture contract available."),
         ("Interactive Sheet", "/sheet/", "page", "Radek, live — HP, slots, conditions, death saves. WASM."),
+        ("The Darkness Clock", "/darkness/", "page", "Light is a resource: torches, oil, Dancing Lights — the page darkens as they burn."),
     ] {
         search.push(templates::SearchEntry { title: t.into(), path: p.into(), kind: k, text: x.into() });
     }

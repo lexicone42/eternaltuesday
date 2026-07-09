@@ -65,6 +65,9 @@ jobs:
           (cd crates/sheet && trunk build --release --public-url /sheet/)
           mkdir -p dist-rusty/sheet
           cp -R crates/sheet/dist/. dist-rusty/sheet/
+          (cd crates/darkness && trunk build --release --public-url /darkness/)
+          mkdir -p dist-rusty/darkness
+          cp -R crates/darkness/dist/. dist-rusty/darkness/
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6

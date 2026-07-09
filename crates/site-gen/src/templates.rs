@@ -1085,7 +1085,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 ul class="bullets" {
                     li { strong { "Marching order is a light decision." } " The drow scout beyond the lamplight; the humans hold the middle where the light is; nobody with a torch stands next to Gloomy when he's sneaking." }
                     li { strong { "Dancing Lights is a weapon." } " Cast it " em { "on the enemy's position" } ", not the party's — the drow see everything either way, and the humans get targets without holding a torch that says \"shoot me.\"" }
-                    li { strong { "Light is a resource." } " Ten torches and ten oil-flasks is a countdown. The deeper the descent, the more every hour of light matters — track it." }
+                    li { strong { "Light is a resource." } " Ten torches and ten oil-flasks is a countdown. The deeper the descent, the more every hour of light matters — " a href="/darkness/" { "track it on the Darkness Clock" } "." }
                 }
             }
 

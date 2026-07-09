@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Darkness Clock · The Afterdark</title>
+    <meta name="robots" content="noindex" />
+    <link data-trunk rel="rust" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int" />
+    <style>
+      :root {
+        --bg: #07070c; --bg2: #0f0e1a; --bg3: #17151f; --text: #ded8cb;
+        --text2: #b4aec0; --muted: #8b869a; --border: #2a2740;
+        --accent: #a9c4d9; --ember: #c2694b; --success: #6fae7e; --error: #c05a5a;
+        --display: 'Didot', 'Bodoni 72', 'Playfair Display', Georgia, serif;
+        --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body { min-height: 100vh; background: radial-gradient(120% 90% at 50% 0%, #0c0b16 0%, var(--bg) 55%); color: var(--text); font-family: var(--serif); }
+
+      /* The room darkens as the light dies. */
+      .veil-dark { position: fixed; inset: 0; pointer-events: none; z-index: 2; background: #000; transition: opacity 1.2s ease; }
+      .veil-dark[data-mood='lit'] { opacity: 0; }
+      .veil-dark[data-mood='dim'] { opacity: 0.35; }
+      .veil-dark[data-mood='dark'] { opacity: 0.62; }
+
+      .clock-app { position: relative; z-index: 3; max-width: 40rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+      .head h1 { font-family: var(--display); font-weight: 400; font-size: 2.4rem; margin: 0; }
+      .head .sub { margin: 0.3rem 0 2rem; color: var(--muted); font-style: italic; }
+      .panel { background: color-mix(in srgb, var(--bg2) 85%, transparent); border: 1px solid var(--border); border-radius: 1rem; padding: 1.25rem 1.5rem; margin-bottom: 1rem; }
+      .panel h2 { font-family: var(--display); font-weight: 400; font-size: 1.1rem; color: var(--ember); margin: 0 0 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+      .burning { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+      .source { display: flex; align-items: center; gap: 0.6rem; background: var(--bg3); border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.5rem 0.8rem; }
+      .source__flame { filter: drop-shadow(0 0 6px rgba(194,105,75,0.8)); }
+      .source__name { flex: 1; }
+      .source__rem { color: var(--accent); font-size: 0.9rem; }
+      .dark-line { margin: 0; color: var(--muted); font-style: italic; }
+      .dark-line strong { color: var(--text2); }
+      .reserves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; }
+      @media (max-width: 540px) { .reserves { grid-template-columns: 1fr; } }
+      .reserve { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; background: var(--bg3); border: 1px solid var(--border); border-radius: 0.8rem; padding: 0.9rem; }
+      .reserve__n { font-size: 1.8rem; font-weight: 700; font-family: var(--display); }
+      .reserve__k { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+      .btn-row { display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: center; }
+      .btn { font-family: inherit; font-size: 0.85rem; color: var(--text); background: var(--bg2); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.4rem 0.8rem; cursor: pointer; transition: border-color 0.15s ease; }
+      .btn:hover { border-color: var(--ember); }
+      .btn--sm { font-size: 0.75rem; padding: 0.3rem 0.5rem; }
+      .chip__x { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 1.05rem; }
+      .chip__x:hover { color: var(--error); }
+      .elapsed { margin: 0 0 0.8rem; color: var(--text2); }
+      .elapsed strong { color: var(--accent); }
+      .hint { margin: 0.7rem 0 0; font-size: 0.78rem; font-style: italic; color: var(--muted); }
+      .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid var(--border); }
+      .foot a { color: var(--accent); text-decoration: none; }
+      .foot .note { font-size: 0.72rem; font-style: italic; color: var(--muted); text-align: right; }
+    </style>
+  </head>
+  <body></body>
+</html>
