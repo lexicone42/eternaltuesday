@@ -231,7 +231,10 @@ async fn deploy(args: &[String]) -> Result<()> {
 /// The cache-control rules — the 4-pass shell scheme as one typed function.
 /// (memory: s3-cache-policy — media is never immutable.)
 fn cache_control(key: &str) -> &'static str {
-    if key.starts_with("_astro/") {
+    // Trunk emits content-hashed wasm/js under sheet/ — genuinely immutable.
+    let hashed_sheet_asset =
+        key.starts_with("sheet/") && (key.ends_with(".wasm") || key.ends_with(".js"));
+    if key.starts_with("_astro/") || hashed_sheet_asset {
         "public, max-age=31536000, immutable"
     } else if key.starts_with("audio/") || key.starts_with("img/") {
         "public, max-age=86400"

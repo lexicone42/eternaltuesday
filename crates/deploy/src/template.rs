@@ -17,7 +17,9 @@ const CLOUDFRONT_ZONE_ID: &str = "Z2FDTNDATAQYW2";
 pub fn csp() -> String {
     [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline'",
+        // 'wasm-unsafe-eval' is the scoped allowance for the Leptos sheet
+        // (WebAssembly.instantiate) — see docs/design-leptos-character-sheet.md.
+        "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: https:",
         "font-src 'self' data:",

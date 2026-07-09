@@ -46,6 +46,18 @@ jobs:
           cargo build --release --bin site-gen --bin deploy
           ./target/release/site-gen --out dist-rusty
 
+      # The Leptos interactive-sheet spike: trunk (pinned release binary)
+      # builds the WASM bundle into dist-rusty/sheet/.
+      - name: Build interactive sheet (Leptos -> WASM)
+        run: |
+          rustup target add wasm32-unknown-unknown
+          TRUNK_VERSION=v0.21.14
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C /usr/local/bin trunk
+          (cd crates/sheet && trunk build --release --public-url /sheet/)
+          mkdir -p dist-rusty/sheet
+          cp -R crates/sheet/dist/. dist-rusty/sheet/
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
