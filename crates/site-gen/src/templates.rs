@@ -11,6 +11,7 @@ use maud::{DOCTYPE, Markup, PreEscaped, html};
 use std::collections::HashMap;
 
 pub const SITE_CSS: &str = include_str!("../assets/site.css");
+pub const THEME_CSS: &str = include_str!("../assets/theme.css");
 const EGG_JS: &str = include_str!("../assets/egg.js");
 const FLUMPH_CSS: &str = include_str!("../assets/flumph.css");
 const FLUMPH_JS: &str = include_str!("../assets/flumph.js");

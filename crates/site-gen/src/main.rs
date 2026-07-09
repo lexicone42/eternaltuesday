@@ -49,9 +49,8 @@ fn copy_tree(from: &Path, to: &Path) -> Result<usize, Box<dyn Error>> {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let started = Instant::now();
-    let content = arg("--content", "apps/afterdark/src/content");
-    let public = arg("--public", "apps/afterdark/public");
-    let theme_css = arg("--theme", "apps/afterdark/src/styles/afterdark-theme.css");
+    let content = arg("--content", "content");
+    let public = arg("--public", "public");
     let out = arg("--out", "dist-rusty");
 
     // ---- Load + validate (any malformed frontmatter fails the build) ----
@@ -170,8 +169,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // ---- Assets ----
     let css_dir = out.join("css");
     fs::create_dir_all(&css_dir)?;
-    // Theme tokens come straight from the Astro app's stylesheet.
-    fs::copy(&theme_css, css_dir.join("theme.css"))?;
+    fs::write(css_dir.join("theme.css"), templates::THEME_CSS)?;
     fs::write(css_dir.join("site.css"), templates::SITE_CSS)?;
     let assets = copy_tree(&public, &out)?;
 

@@ -1,61 +1,61 @@
 # Eternal Tuesday
 
-The table and its campaigns. First up: **The Afterdark** (`ondergang.eternaltuesday.com`).
-
-A pnpm + Turborepo monorepo, ready to grow from a teaser into a full campaign site
-(chronicles, player portal) later.
+The table and its campaigns. First up: **The Afterdark**
+(`ondergang.eternaltuesday.com`) — an 1,100-page campaign codex, forged in Rust
+end to end.
 
 ## Layout
 
 ```
+content/           The campaign: characters, locations, factions, spells,
+                   glossary, monsters, magic-items (typed markdown; strict
+                   serde schemas validate every file at build time)
+public/            Audio (character themes, the anthem), portraits, favicon
+crates/
+  site-gen         The static site generator (serde + maud + pulldown-cmark).
+                   1,099 pages in ~400ms. `cargo run --bin site-gen`
+  sheet            The interactive character sheet (Leptos -> WASM), live at
+                   /sheet/ — rules as a property-tested pure state machine
+  deploy           Infrastructure as typed Rust: synthesizes the CloudFormation
+                   stack, deploys it, ETag-syncs content, invalidates the edge.
+                   One binary replaces CDK + AWS CLI + jq.
+  ddb-import       D&D Beyond character -> markdown stub (`cargo run -p ddb-import <url>`)
+  srd-import       SRD reference content -> markdown (bestiary, magic items)
 apps/
-  afterdark/         Astro static teaser  ->  ondergang.eternaltuesday.com
-  afterdark-infra/   AWS CDK: S3 + CloudFront + Route53 + ACM, and the GitHub OIDC deploy role
-.github/
-  actions/setup/     Composite pnpm/Node/Turbo setup
-  workflows/         deploy-afterdark.yml (OIDC -> CDK -> S3 sync -> invalidate)
+  afterdark-infra  The one deliberate CDK remnant: the GitHub OIDC deploy-role
+                   stack (rare manual deploys only)
+.github/workflows/
+  deploy-afterdark.yml  PROD:    test-gated, pure-Rust pipeline (push to main)
+  deploy-rusty.yml      STAGING: rusty.eternaltuesday.com (manual dispatch)
 ```
-
-## Prerequisites
-
-- Node 20 (`.nvmrc`), pnpm 9.15.0 (`packageManager`)
-- AWS account `651804262336`, `us-east-1`, Route53 hosted zone `eternaltuesday.com`
 
 ## Develop
 
 ```bash
-pnpm install
-pnpm --filter @eternaltuesday/afterdark dev   # http://localhost:4330
-```
-
-## Build
-
-```bash
-pnpm build          # turbo: astro build + infra tsc typecheck
+cargo test                      # property tests + content-integrity deploy gates
+cargo run --bin site-gen        # build the site -> dist-rusty/
+(cd crates/sheet && trunk serve)  # iterate on the interactive sheet
 ```
 
 ## Deploy
 
-Pushes to `main` that touch `apps/afterdark/**` or `apps/afterdark-infra/**` trigger
-`deploy-afterdark.yml`, which assumes the OIDC role, deploys the CDK stacks, syncs
-`dist/` to S3, and invalidates CloudFront.
+Pushes to `main` touching `content/`, `public/`, or `crates/` run the prod
+pipeline: `cargo test` (a typo'd spell name or dead cross-reference **blocks
+the deploy**) → `site-gen` → `trunk` → the `deploy` binary. Staging deploys on
+demand: `gh workflow run deploy-rusty.yml`.
 
-### First-time bootstrap (once)
+## Content pipeline
 
-```bash
-cd apps/afterdark-infra
-# 1. Create the OIDC deploy role, then add its ARN to repo secret AWS_DEPLOY_ROLE_ARN
-npx cdk deploy EternaltuesdayOidcStack --context githubRepo=lexicone42/eternaltuesday
-# 2. Deploy the site stack (also runs automatically from CI thereafter)
-npx cdk deploy AfterdarkSiteStack \
-  --context domainName=ondergang.eternaltuesday.com \
-  --context hostedZoneDomain=eternaltuesday.com
-```
+- Character sheets import from D&D Beyond (`cargo run -p ddb-import <url> --write`)
+  when the owner sets the sheet to Public.
+- SRD reference (334 monsters, 262 magic items, 303 spells, 171 rules terms) is
+  committed markdown with honest provenance labels; `srd-import` re-sources it.
+- SRD content is used under
+  [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) — attribution on the
+  reference page.
 
-The GitHub OIDC *provider* is shared account-wide and already exists — the stack
-imports it and only creates this repo's deploy role.
+## History
 
-## Roadmap / research
-
-See [`docs/`](docs/) for the supply-chain feasibility study (Rust / minimal.dev)
-once it lands.
+Born as an Astro teaser (2026-07-07), rewritten in Rust and cut over to prod
+two days later. The Astro app served honorably and was retired 2026-07-09;
+`git log` remembers. The flumph is not in the SRD and remains at large.

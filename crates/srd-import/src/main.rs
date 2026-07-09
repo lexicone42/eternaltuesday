@@ -312,7 +312,7 @@ where
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let content = Path::new("apps/afterdark/src/content");
+    let content = Path::new("content");
     match args.first().map(String::as_str) {
         Some("monsters") => {
             eprintln!("importing SRD 5.1 bestiary…");

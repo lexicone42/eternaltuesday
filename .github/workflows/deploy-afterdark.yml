@@ -12,7 +12,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'apps/afterdark/**'
+      - 'content/**'
+      - 'public/**'
       - 'crates/**'
       - 'Cargo.toml'
       - 'Cargo.lock'

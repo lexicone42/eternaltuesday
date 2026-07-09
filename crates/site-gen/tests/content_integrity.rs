@@ -25,14 +25,14 @@ struct World {
 
 fn load() -> World {
     let root = repo_root();
-    let content = root.join("apps/afterdark/src/content");
+    let content = root.join("content");
     World {
         characters: load_collection(&content.join("characters")).expect("characters parse"),
         locations: load_collection(&content.join("locations")).expect("locations parse"),
         factions: load_collection(&content.join("factions")).expect("factions parse"),
         spells: load_collection(&content.join("spells")).expect("spells parse"),
         glossary: load_collection(&content.join("glossary")).expect("glossary parse"),
-        public: root.join("apps/afterdark/public"),
+        public: root.join("public"),
     }
 }
 
@@ -51,7 +51,7 @@ impl World {
         let rel = path.strip_prefix('/').unwrap_or(path);
         assert!(
             self.public.join(rel).is_file(),
-            "{owner}: asset {path} does not exist under apps/afterdark/public"
+            "{owner}: asset {path} does not exist under public"
         );
     }
 }
@@ -69,7 +69,7 @@ fn all_collections_parse_strict() {
 #[test]
 fn srd_reference_collections_parse_strict() {
     let root = repo_root();
-    let content = root.join("apps/afterdark/src/content");
+    let content = root.join("content");
     let monsters: Vec<Entry<Monster>> =
         load_collection(&content.join("monsters")).expect("monsters parse strict");
     let items: Vec<Entry<MagicItem>> =

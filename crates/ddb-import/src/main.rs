@@ -677,13 +677,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let slug = forced_slug.unwrap_or_else(|| slugify(data.name.as_deref().unwrap_or("unnamed")));
 
     if write {
-        let dest = Path::new("apps/afterdark/src/content/characters").join(format!("{slug}.md"));
+        let dest = Path::new("content/characters").join(format!("{slug}.md"));
         fs::write(&dest, &md)?;
         eprintln!("✓ Wrote {}", dest.display());
         eprintln!("  Review AC (derived), add spell slots, set player, and download the portrait.");
     } else {
         print!("{md}");
-        eprintln!("\n(slug: {slug} — pass --write to save to apps/afterdark/src/content/characters/{slug}.md)");
+        eprintln!("\n(slug: {slug} — pass --write to save to content/characters/{slug}.md)");
     }
     Ok(())
 }

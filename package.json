@@ -2,18 +2,12 @@
   "name": "eternaltuesday",
   "version": "0.1.0",
   "private": true,
-  "description": "Eternal Tuesday - the table and its campaigns. First up: The Afterdark.",
+  "description": "Eternal Tuesday - the table and its campaigns. All-Rust site; pnpm remains only for the CDK OIDC-role remnant in apps/afterdark-infra.",
   "type": "module",
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "typecheck": "turbo run typecheck",
-    "clean": "turbo run clean && rm -rf node_modules"
+    "infra": "pnpm --filter @eternaltuesday/afterdark-infra"
   },
-  "devDependencies": {
-    "turbo": "^2.10.4",
-    "typescript": "^5.9.3"
-  },
+  "devDependencies": {},
   "packageManager": "pnpm@11.10.0",
   "engines": {
     "node": ">=22.0.0"
