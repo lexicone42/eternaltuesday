@@ -1,31 +1,28 @@
-name: Deploy Afterdark Teaser
+name: Deploy Afterdark
 
-# PROD (ondergang.eternaltuesday.com) — built by the Rust generator
-# (crates/site-gen) since 2026-07-08. The Astro app remains in-repo as the
-# content home + fallback until fully retired; rusty.eternaltuesday.com is
-# the on-demand staging twin (deploy-rusty.yml, manual dispatch).
+# PROD (ondergang.eternaltuesday.com) — the all-Rust pipeline, end to end:
+# site-gen builds the site, trunk builds the interactive sheet (WASM), and
+# crates/deploy synthesizes + deploys the CloudFormation stack, ETag-syncs
+# the content, and invalidates. No Node, no CDK, no AWS CLI, no jq.
+#
+# The first run after the CDK era migrates the stack (--replace-foreign):
+# the CDK stack is deleted and recreated from the Rust template (~20 min,
+# site dark during the switch; DNS re-points automatically).
 on:
   push:
     branches: [main]
     paths:
       - 'apps/afterdark/**'
-      - 'apps/afterdark-infra/**'
       - 'crates/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'turbo.json'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - '.nvmrc'
       - '.github/workflows/deploy-afterdark.yml'
-      - '.github/actions/setup/**'
   workflow_dispatch:
 
 concurrency:
   group: deploy-afterdark
   cancel-in-progress: false
 
-# Required for OIDC authentication with AWS
 permissions:
   id-token: write
   contents: read
@@ -36,7 +33,7 @@ env:
 
 jobs:
   deploy:
-    name: Deploy Afterdark Teaser
+    name: Deploy Afterdark (pure Rust)
     runs-on: ubuntu-latest
     environment: production
     if: github.repository == 'lexicone42/eternaltuesday'
@@ -53,15 +50,20 @@ jobs:
       - name: Test (content integrity + properties)
         run: cargo test
 
-      - name: Build site (Rust)
+      - name: Build site
         run: |
-          cargo build --release --bin site-gen
+          cargo build --release --bin site-gen --bin deploy
           ./target/release/site-gen --out dist-rusty
 
-      # Node remains ONLY for CDK (no Rust binding exists); the deploy crate
-      # replaces this next (see memory: rust-migration-plan).
-      - name: Setup (Node, for CDK only)
-        uses: ./.github/actions/setup
+      - name: Build interactive sheet (Leptos -> WASM)
+        run: |
+          rustup target add wasm32-unknown-unknown
+          TRUNK_VERSION=v0.21.14
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C /usr/local/bin trunk
+          (cd crates/sheet && trunk build --release --public-url /sheet/)
+          mkdir -p dist-rusty/sheet
+          cp -R crates/sheet/dist/. dist-rusty/sheet/
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -70,100 +72,19 @@ jobs:
           aws-region: us-east-1
           role-session-name: github-actions-deploy
 
-      - name: CDK deploy (OIDC role + site stack)
-        working-directory: apps/afterdark-infra
+      - name: Deploy (stack + sync + invalidate, one binary)
         run: |
-          npx cdk deploy EternaltuesdayOidcStack AfterdarkSiteStack \
-            --require-approval never \
-            --outputs-file cdk-outputs.json \
-            --context githubRepo="${{ github.repository }}" \
-            --context domainName="${DOMAIN_NAME}" \
-            --context hostedZoneDomain="${HOSTED_ZONE_DOMAIN}"
-
-      - name: Extract CDK outputs
-        id: outputs
-        working-directory: apps/afterdark-infra
-        run: |
-          BUCKET_NAME=$(jq -r '.AfterdarkSiteStack.SiteBucketNameOutput // empty' cdk-outputs.json)
-          DISTRIBUTION_ID=$(jq -r '.AfterdarkSiteStack.DistributionIdOutput // empty' cdk-outputs.json)
-
-          # Fall back to CloudFormation stack outputs if the outputs file is missing.
-          if [ -z "$BUCKET_NAME" ] || [ -z "$DISTRIBUTION_ID" ]; then
-            BUCKET_NAME=$(aws cloudformation describe-stacks --stack-name AfterdarkSiteStack \
-              --query "Stacks[0].Outputs[?OutputKey=='SiteBucketNameOutput'].OutputValue" --output text 2>/dev/null || echo "")
-            DISTRIBUTION_ID=$(aws cloudformation describe-stacks --stack-name AfterdarkSiteStack \
-              --query "Stacks[0].Outputs[?OutputKey=='DistributionIdOutput'].OutputValue" --output text 2>/dev/null || echo "")
-          fi
-
-          if [ -z "$BUCKET_NAME" ] || [ -z "$DISTRIBUTION_ID" ]; then
-            echo "Error: could not determine bucket name or distribution ID"
-            exit 1
-          fi
-
-          echo "bucket_name=$BUCKET_NAME" >> "$GITHUB_OUTPUT"
-          echo "distribution_id=$DISTRIBUTION_ID" >> "$GITHUB_OUTPUT"
-
-      - name: Sync to S3
-        env:
-          BUCKET_NAME: ${{ steps.outputs.outputs.bucket_name }}
-        run: |
-          # Only content-hashed files may be immutable (currently none — Astro
-          # inlines CSS/JS for this site — but this future-proofs _astro/*).
-          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
-            --cache-control "public, max-age=31536000, immutable" \
-            --exclude "*" \
-            --include "_astro/*"
-
-          # Media (audio, images) is NOT content-hashed, so it must never be
-          # immutable: a replaced track under the same name would be stale in
-          # browsers for a year. One-day browser cache; the CloudFront edge is
-          # invalidated on every deploy anyway.
-          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
-            --cache-control "public, max-age=86400" \
-            --exclude "*" \
-            --include "audio/*" \
-            --include "img/*"
-
-          # Enforce media cache-control on ALL objects, not just changed ones:
-          # sync skips unchanged files and leaves their old metadata in place
-          # (objects uploaded before this policy still carry `immutable`).
-          # In-place server-side copy rewrites metadata without re-uploading.
-          for prefix in audio img; do
-            aws s3 cp "s3://${BUCKET_NAME}/${prefix}/" "s3://${BUCKET_NAME}/${prefix}/" \
-              --recursive \
-              --metadata-directive REPLACE \
-              --cache-control "public, max-age=86400"
-          done
-
-          # Everything else (HTML, favicon): always revalidate.
-          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" \
-            --cache-control "public, max-age=0, must-revalidate" \
-            --exclude "_astro/*" \
-            --exclude "audio/*" \
-            --exclude "img/*"
-
-          # Cleanup pass: remove files no longer in the build. Runs last with
-          # no filters so deleted/renamed pages actually leave the bucket
-          # (--delete respects --exclude, so filtered passes can't do this).
-          # Copies nothing: all objects were just synced above.
-          aws s3 sync dist-rusty/ "s3://${BUCKET_NAME}" --delete
-
-      - name: Invalidate CloudFront cache
-        env:
-          DISTRIBUTION_ID: ${{ steps.outputs.outputs.distribution_id }}
-        run: |
-          aws cloudfront create-invalidation \
-            --distribution-id "${DISTRIBUTION_ID}" \
-            --paths "/*"
+          ./target/release/deploy deploy \
+            --stack AfterdarkSiteStack \
+            --domain "${DOMAIN_NAME}" \
+            --hosted-zone "${HOSTED_ZONE_DOMAIN}" \
+            --dist dist-rusty \
+            --replace-foreign
 
       - name: Output deployment URL
-        env:
-          DISTRIBUTION_ID: ${{ steps.outputs.outputs.distribution_id }}
         run: |
           {
-            echo "## Deployment Complete"
+            echo "## Afterdark deployed 🦀 (pure-Rust pipeline)"
             echo ""
-            echo "**Site URL:** https://${DOMAIN_NAME}"
-            echo ""
-            echo "**CloudFront Distribution:** ${DISTRIBUTION_ID}"
+            echo "https://${DOMAIN_NAME}"
           } >> "$GITHUB_STEP_SUMMARY"
