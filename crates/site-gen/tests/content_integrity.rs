@@ -5,7 +5,7 @@
 //! missing audio file blocks the deploy instead of 404ing in production.
 
 use site_gen::content::{Entry, load_collection};
-use site_gen::models::{Character, Faction, GlossaryTerm, Location, Spell};
+use site_gen::models::{Character, Faction, GlossaryTerm, Location, MagicItem, Monster, Spell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -64,6 +64,23 @@ fn all_collections_parse_strict() {
     assert!(w.characters.len() >= 7, "characters vanished?");
     assert!(w.spells.len() >= 300, "spellbook vanished?");
     assert!(w.glossary.len() >= 150, "glossary vanished?");
+}
+
+#[test]
+fn srd_reference_collections_parse_strict() {
+    let root = repo_root();
+    let content = root.join("apps/afterdark/src/content");
+    let monsters: Vec<Entry<Monster>> =
+        load_collection(&content.join("monsters")).expect("monsters parse strict");
+    let items: Vec<Entry<MagicItem>> =
+        load_collection(&content.join("magic-items")).expect("magic items parse strict");
+    assert!(monsters.len() >= 300, "bestiary vanished? ({})", monsters.len());
+    assert!(items.len() >= 250, "vault vanished? ({})", items.len());
+    // Every monster has a sane stat line.
+    for m in &monsters {
+        assert!(m.meta.hp > 0, "{}: nonpositive hp", m.slug);
+        assert!(!m.meta.cr.is_empty(), "{}: empty CR", m.slug);
+    }
 }
 
 #[test]

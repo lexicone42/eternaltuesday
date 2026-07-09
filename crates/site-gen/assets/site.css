@@ -574,3 +574,8 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .equipped-item__name { color: var(--color-text); text-transform: capitalize; flex: 1; }
 .equipped-item__attuned { color: var(--color-gold); }
 .prof-section { margin-bottom: var(--space-xl); }
+
+/* ---- Bestiary stat blocks + attribution ---- */
+.prose--statblock strong { color: var(--ember); }
+.attribution { margin-top: var(--space-xl); font-size: var(--text-xs); color: var(--color-text-muted); }
+.attribution a { color: var(--color-text-secondary); }

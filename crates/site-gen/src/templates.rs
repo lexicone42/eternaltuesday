@@ -6,7 +6,7 @@
 //! assets/site.css (the union of the .astro scoped styles, deduped).
 
 use crate::content::Entry;
-use crate::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, Spell, Status};
+use crate::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, MagicItem, Monster, Spell, Status};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 use std::collections::HashMap;
 
@@ -551,6 +551,8 @@ pub fn reference_page(
     factions: &[Entry<Faction>],
     spell_count: usize,
     glossary_count: usize,
+    monster_count: usize,
+    magic_item_count: usize,
     music_count: usize,
 ) -> Markup {
     let body = html! {
@@ -572,6 +574,16 @@ pub fn reference_page(
                         span class="card__count" { (glossary_count) }
                         span class="card__title" { "Rules Glossary" }
                         span class="card__blurb" { "Conditions, actions, and rules terms." }
+                    }
+                    a class="card-link" href="/monsters" {
+                        span class="card__count" { (monster_count) }
+                        span class="card__title" { "Bestiary" }
+                        span class="card__blurb" { "Every SRD creature, by CR and type." }
+                    }
+                    a class="card-link" href="/magic-items" {
+                        span class="card__count" { (magic_item_count) }
+                        span class="card__title" { "The Vault" }
+                        span class="card__blurb" { "Magic items, by rarity and category." }
                     }
                     a class="card-link" href="/music" {
                         span class="card__count" { (music_count) }
@@ -626,6 +638,10 @@ pub fn reference_page(
                     }
                 }
                 p class="note" { "The codex fills in as the chronicle is written." }
+            }
+            p class="attribution" {
+                "SRD content from the " em { "System Reference Document" } " (5.1 and 5.2.1) by Wizards of the Coast LLC, licensed under "
+                a href="https://creativecommons.org/licenses/by/4.0/" { "CC-BY-4.0" } "."
             }
             footer class="pfoot" {
                 a class="back" href="/" { "\u{2190} back to the party" }
@@ -1133,6 +1149,196 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     base(
         "The Party · The Afterdark",
         "How the five fit together — roles, combos, and where each class could go at level 3.",
+        body,
+    )
+}
+
+/// The Bestiary index — searchable by name, filterable by CR and type.
+pub fn monsters_index(monsters: &[Entry<Monster>]) -> Markup {
+    let mut types: Vec<&str> = monsters.iter().map(|e| e.meta.creature_type.as_str()).collect();
+    types.sort();
+    types.dedup();
+    let mut crs: Vec<&str> = monsters.iter().map(|e| e.meta.cr.as_str()).collect();
+    crs.sort_by_key(|c| match *c { "1/8" => 0.125_f32.to_bits(), "1/4" => 0.25_f32.to_bits(), "1/2" => 0.5_f32.to_bits(), other => other.parse::<f32>().unwrap_or(99.0).to_bits() });
+    crs.dedup();
+    let body = html! {
+        div class="page" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("Bestiary", None)]))
+            header class="phead phead--tight" {
+                h1 class="ptitle" { "The Bestiary" }
+                p class="psub" { (monsters.len()) " creatures · D&D 5e SRD 5.1 · the flumph is not among them, and never will be" }
+            }
+            div class="controls" {
+                input id="q" class="search" type="search" placeholder="Search creatures…" autocomplete="off" aria-label="Search creatures";
+                select id="cr" class="filter" data-filter="cr" aria-label="Filter by challenge rating" {
+                    option value="" { "All CRs" }
+                    @for c in &crs { option value=(c) { "CR " (c) } }
+                }
+                select id="ctype" class="filter" data-filter="ctype" aria-label="Filter by type" {
+                    option value="" { "All types" }
+                    @for t in &types { option value=(t) { (t) } }
+                }
+            }
+            p id="count" class="count" data-noun="creatures" { (monsters.len()) " creatures" }
+            ul class="list" id="list" {
+                @for e in monsters {
+                    @let m = &e.meta;
+                    li class="row" data-name=(m.name.to_lowercase()) data-cr=(m.cr) data-ctype=(m.creature_type) {
+                        a class="row__link" href={ "/monsters/" (e.slug) } {
+                            span class="row__name" { (m.name) }
+                            span class="row__meta" {
+                                span class="rtag rtag--lvl" { "CR " (m.cr) }
+                                span class="rtag" { (m.creature_type) }
+                                span class="rtag" { (m.size) }
+                            }
+                        }
+                    }
+                }
+            }
+            p id="empty" class="empty" hidden { "Nothing matches. The dark keeps its secrets." }
+        }
+        script { (PreEscaped(LISTFILTER_JS)) }
+    };
+    base("Bestiary · The Afterdark", &format!("Browse {} D&D 5e SRD creatures.", monsters.len()), body)
+}
+
+/// A monster stat-block page.
+pub fn monster_page(entry: &Entry<Monster>) -> Markup {
+    let m = &entry.meta;
+    let type_line = format!(
+        "{} {}{}, {}",
+        m.size,
+        m.creature_type,
+        m.subtype.as_ref().map(|s| format!(" ({s})")).unwrap_or_default(),
+        m.alignment
+    );
+    let lines: Vec<(&str, String)> = [
+        ("Saving Throws", m.saving_throws.join(", ")),
+        ("Skills", m.skills.join(", ")),
+        ("Vulnerabilities", m.vulnerabilities.join(", ")),
+        ("Resistances", m.resistances.join(", ")),
+        ("Immunities", m.immunities.join(", ")),
+        ("Condition Immunities", m.condition_immunities.join(", ")),
+        ("Senses", m.senses.clone().unwrap_or_default()),
+        ("Languages", m.languages.clone().unwrap_or_default()),
+    ]
+    .into_iter()
+    .filter(|(_, v)| !v.is_empty())
+    .collect();
+
+    let body = html! {
+        article class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("Bestiary", Some("/monsters")), (&m.name, None)]))
+            header class="shead" {
+                h1 class="ptitle" { (m.name) }
+                p class="ssub" { (type_line) }
+            }
+            div class="vitals" {
+                @if let Some(ac) = m.ac {
+                    div class="vital" { span class="vital__k" { "AC" } span class="vital__v" { (ac) @if let Some(n) = &m.ac_note { " (" (n) ")" } } }
+                }
+                div class="vital" { span class="vital__k" { "HP" } span class="vital__v" { (m.hp) @if let Some(hd) = &m.hit_dice { " (" (hd) ")" } } }
+                @if let Some(s) = &m.speed { div class="vital" { span class="vital__k" { "Speed" } span class="vital__v" { (s) } } }
+                div class="vital" { span class="vital__k" { "CR" } span class="vital__v" { (m.cr) } }
+                div class="vital" { span class="vital__k" { "XP" } span class="vital__v" { (m.xp) } }
+            }
+            div class="abilities" {
+                @let sc = &m.ability_scores;
+                @for (label, v) in [("STR", sc.str), ("DEX", sc.dex), ("CON", sc.con), ("INT", sc.int), ("WIS", sc.wis), ("CHA", sc.cha)] {
+                    div class="ability" {
+                        span class="ability__label" { (label) }
+                        span class="ability__score" {
+                            @if let Some(v) = v { (v) " (" (fmt_mod(modifier(v))) ")" } @else { "—" }
+                        }
+                    }
+                }
+            }
+            @for (k, v) in &lines {
+                p class="sheet-line" { span class="sheet-line__k" { (k) } (v) }
+            }
+            div class="prose prose--statblock" { (PreEscaped(&entry.body_html)) }
+            footer class="pfoot" {
+                a class="back" href="/monsters" { "\u{2190} back to the bestiary" }
+                span class="src" { (m.source) }
+            }
+        }
+    };
+    base(
+        &format!("{} · Bestiary · The Afterdark", m.name),
+        &format!("{} — CR {} {}.", m.name, m.cr, m.creature_type),
+        body,
+    )
+}
+
+/// The magic-item vault index — searchable, filterable by rarity + category.
+pub fn magic_items_index(items: &[Entry<MagicItem>]) -> Markup {
+    let mut rarities: Vec<&str> = items.iter().map(|e| e.meta.rarity.as_str()).collect();
+    rarities.sort();
+    rarities.dedup();
+    let mut cats: Vec<&str> = items.iter().map(|e| e.meta.category.as_str()).collect();
+    cats.sort();
+    cats.dedup();
+    let body = html! {
+        div class="page" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("Vault", None)]))
+            header class="phead phead--tight" {
+                h1 class="ptitle" { "The Vault" }
+                p class="psub" { (items.len()) " magic items · D&D 5e SRD 5.2.1" }
+            }
+            div class="controls" {
+                input id="q" class="search" type="search" placeholder="Search items…" autocomplete="off" aria-label="Search items";
+                select id="rarity" class="filter" data-filter="rarity" aria-label="Filter by rarity" {
+                    option value="" { "All rarities" }
+                    @for r in &rarities { option value=(r) { (r) } }
+                }
+                select id="cat" class="filter" data-filter="cat" aria-label="Filter by category" {
+                    option value="" { "All categories" }
+                    @for c in &cats { option value=(c) { (c) } }
+                }
+            }
+            p id="count" class="count" data-noun="items" { (items.len()) " items" }
+            ul class="list" id="list" {
+                @for e in items {
+                    @let it = &e.meta;
+                    li class="row" data-name=(it.name.to_lowercase()) data-rarity=(it.rarity) data-cat=(it.category) {
+                        a class="row__link" href={ "/magic-items/" (e.slug) } {
+                            span class="row__name" { (it.name) }
+                            span class="row__meta" {
+                                span class="rtag rtag--lvl" { (it.rarity) }
+                                span class="rtag" { (it.category) }
+                                @if it.attunement { span class="rtag rtag--c" { "A" } }
+                            }
+                        }
+                    }
+                }
+            }
+            p id="empty" class="empty" hidden { "No items match." }
+        }
+        script { (PreEscaped(LISTFILTER_JS)) }
+    };
+    base("The Vault · The Afterdark", &format!("Browse {} D&D 5e SRD magic items.", items.len()), body)
+}
+
+/// A magic-item page.
+pub fn magic_item_page(entry: &Entry<MagicItem>) -> Markup {
+    let it = &entry.meta;
+    let body = html! {
+        article class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("Vault", Some("/magic-items")), (&it.name, None)]))
+            header class="shead" {
+                h1 class="ptitle" { (it.name) }
+                p class="ssub" { (it.category) " · " (it.rarity) @if it.attunement { " · requires attunement" } }
+            }
+            div class="prose" { (PreEscaped(&entry.body_html)) }
+            footer class="pfoot" {
+                a class="back" href="/magic-items" { "\u{2190} back to the vault" }
+                span class="src" { (it.source) }
+            }
+        }
+    };
+    base(
+        &format!("{} · The Vault · The Afterdark", it.name),
+        &format!("{} — {} {}.", it.name, it.rarity, it.category),
         body,
     )
 }

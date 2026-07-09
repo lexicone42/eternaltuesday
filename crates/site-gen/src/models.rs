@@ -376,6 +376,65 @@ pub struct GlossaryTerm {
     pub source: String,
 }
 
+/// An SRD bestiary entry (reference, distinct from campaign `enemies`).
+/// Emitted by crates/srd-import from SRD 5.1 data; labeled accordingly.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Monster {
+    pub name: String,
+    pub size: String,
+    pub creature_type: String,
+    #[serde(default)]
+    pub subtype: Option<String>,
+    pub alignment: String,
+    #[serde(default)]
+    pub ac: Option<i32>,
+    #[serde(default)]
+    pub ac_note: Option<String>,
+    pub hp: i32,
+    #[serde(default)]
+    pub hit_dice: Option<String>,
+    #[serde(default)]
+    pub speed: Option<String>,
+    pub ability_scores: AbilityScores,
+    #[serde(default)]
+    pub saving_throws: Vec<String>,
+    #[serde(default)]
+    pub skills: Vec<String>,
+    #[serde(default)]
+    pub vulnerabilities: Vec<String>,
+    #[serde(default)]
+    pub resistances: Vec<String>,
+    #[serde(default)]
+    pub immunities: Vec<String>,
+    #[serde(default)]
+    pub condition_immunities: Vec<String>,
+    #[serde(default)]
+    pub senses: Option<String>,
+    #[serde(default)]
+    pub languages: Option<String>,
+    pub cr: String,
+    #[serde(default)]
+    pub xp: i64,
+    #[serde(default = "default_source")]
+    pub source: String,
+}
+
+/// An SRD magic item (reference, distinct from campaign `items`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MagicItem {
+    pub name: String,
+    pub category: String,
+    pub rarity: String,
+    #[serde(default)]
+    pub attunement: bool,
+    #[serde(default)]
+    pub variant: bool,
+    #[serde(default = "default_source")]
+    pub source: String,
+}
+
 /// A location. Mirrors the `locations` collection schema.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

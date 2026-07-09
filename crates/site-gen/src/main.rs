@@ -7,7 +7,7 @@
 
 use site_gen::templates;
 use site_gen::content::{Entry, load_collection};
-use site_gen::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, Spell, Visibility};
+use site_gen::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, MagicItem, Monster, Spell, Visibility};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
@@ -62,6 +62,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     spells.sort_by(|a, b| a.meta.level.cmp(&b.meta.level).then(a.meta.name.cmp(&b.meta.name)));
     let mut glossary: Vec<Entry<GlossaryTerm>> = load_collection(&content.join("glossary"))?;
     glossary.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
+    let mut monsters: Vec<Entry<Monster>> = load_collection(&content.join("monsters"))?;
+    monsters.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
+    let mut magic_items: Vec<Entry<MagicItem>> = load_collection(&content.join("magic-items"))?;
+    magic_items.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
 
     let mut pcs: Vec<&Entry<Character>> = characters
         .iter()
@@ -124,6 +128,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         write_page(&out, &format!("glossary/{}", e.slug), templates::glossary_page(e, &gloss_by_slug))?;
         pages += 1;
     }
+    for e in &monsters {
+        write_page(&out, &format!("monsters/{}", e.slug), templates::monster_page(e))?;
+        pages += 1;
+    }
+    for e in &magic_items {
+        write_page(&out, &format!("magic-items/{}", e.slug), templates::magic_item_page(e))?;
+        pages += 1;
+    }
+    write_page(&out, "monsters", templates::monsters_index(&monsters))?;
+    write_page(&out, "magic-items", templates::magic_items_index(&magic_items))?;
+    pages += 2;
     write_page(&out, "spells", templates::spells_index(&spells))?;
     write_page(&out, "glossary", templates::glossary_index(&glossary))?;
     write_page(&out, "party", templates::party_page(&pcs))?;
@@ -141,7 +156,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(
         &out,
         "reference",
-        templates::reference_page(&pcs, &npcs, &locations, &factions, spell_count, glossary_count, music_count),
+        templates::reference_page(&pcs, &npcs, &locations, &factions, spell_count, glossary_count, monsters.len(), magic_items.len(), music_count),
     )?;
     pages += 1;
     write_page(&out, "music", templates::music_page(&characters))?;
@@ -161,12 +176,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let assets = copy_tree(&public, &out)?;
 
     println!(
-        "built {pages} pages + {assets} assets -> {} in {:.0?} ({} characters, {} locations, {} factions, {spell_count} spells, {glossary_count} glossary)",
+        "built {pages} pages + {assets} assets -> {} in {:.0?} ({} characters, {} locations, {} factions, {spell_count} spells, {glossary_count} glossary, {} monsters, {} magic items)",
         out.display(),
         started.elapsed(),
         characters.len(),
         locations.len(),
         factions.len(),
+        monsters.len(),
+        magic_items.len(),
     );
     Ok(())
 }
