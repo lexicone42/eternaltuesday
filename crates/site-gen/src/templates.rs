@@ -126,6 +126,241 @@ pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
     )
 }
 
+fn modifier(score: u8) -> i32 {
+    (score as i32 - 10).div_euclid(2)
+}
+
+fn fmt_mod(m: i32) -> String {
+    if m >= 0 { format!("+{m}") } else { format!("{m}") }
+}
+
+/// All 18 skills with their governing ability (5e 2024).
+const ALL_SKILLS_ABIL: [(&str, &str); 18] = [
+    ("Acrobatics", "dex"), ("Animal Handling", "wis"), ("Arcana", "int"),
+    ("Athletics", "str"), ("Deception", "cha"), ("History", "int"),
+    ("Insight", "wis"), ("Intimidation", "cha"), ("Investigation", "int"),
+    ("Medicine", "wis"), ("Nature", "int"), ("Perception", "wis"),
+    ("Performance", "cha"), ("Persuasion", "cha"), ("Religion", "int"),
+    ("Sleight of Hand", "dex"), ("Stealth", "dex"), ("Survival", "wis"),
+];
+
+/// The full character sheet — faithful maud port of the Astro
+/// character-sheet component suite (AbilityScoresBlock, CombatStatsPanel,
+/// SkillsGrid, SpellcastingSection, FeaturesSection, EquipmentSection).
+fn full_sheet(c: &Character, spell_slugs: &HashMap<String, String>) -> Markup {
+    let scores = c.ability_scores.as_ref().expect("caller checks");
+    let pb = c.combat.as_ref().and_then(|x| x.proficiency_bonus).unwrap_or(2);
+    let score_of = |k: &str| -> Option<u8> {
+        match k {
+            "str" => scores.str, "dex" => scores.dex, "con" => scores.con,
+            "int" => scores.int, "wis" => scores.wis, "cha" => scores.cha,
+            _ => None,
+        }
+    };
+    let save_prof = |k: &str| -> bool {
+        c.saving_throws.as_ref().is_some_and(|s| match k {
+            "str" => s.str, "dex" => s.dex, "con" => s.con,
+            "int" => s.int, "wis" => s.wis, "cha" => s.cha,
+            _ => false,
+        })
+    };
+
+    html! {
+        // ---- Ability scores (AbilityScoresBlock) ----
+        section class="ability-scores" {
+            h3 class="sheet__title" { "Ability Scores" }
+            div class="ability-scores__grid" {
+                @for (key, abbr) in [("str","STR"),("dex","DEX"),("con","CON"),("int","INT"),("wis","WIS"),("cha","CHA")] {
+                    @let score = score_of(key);
+                    @let prof = save_prof(key);
+                    div class="ability-card" {
+                        span class="ability-card__abbr" { (abbr) }
+                        span class="ability-card__score" { @if let Some(s) = score { (s) } @else { "—" } }
+                        span class="ability-card__modifier" { @if let Some(s) = score { (fmt_mod(modifier(s))) } @else { "—" } }
+                        div class={ "ability-card__save" @if prof { " ability-card__save--proficient" } } {
+                            span class="ability-card__save-label" { "Save" }
+                            span class="ability-card__save-value" {
+                                @if prof { span class="proficiency-dot" title="Proficient" { "●" } " " }
+                                @if let Some(s) = score {
+                                    (fmt_mod(modifier(s) + if prof { pb } else { 0 }))
+                                } @else { "—" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Combat (CombatStatsPanel: AC shield, HP bar, speed, init, prof) ----
+        @if let Some(combat) = &c.combat {
+            section class="combat-stats" {
+                h3 class="sheet__title" { "Combat" }
+                div class="combat-stats__grid" {
+                    div class="stat-block stat-block--ac" {
+                        div class="ac-shield" { span class="ac-value" { @if let Some(ac) = combat.ac { (ac) } @else { "—" } } }
+                        span class="stat-label" { "Armor Class" }
+                    }
+                    div class="stat-block stat-block--hp" {
+                        div class="hp-display" {
+                            span class="hp-current" { @if let Some(hp) = combat.hp { (hp) } @else { "—" } }
+                            span class="hp-divider" { "/" }
+                            span class="hp-max" { @if let Some(m) = combat.max_hp { (m) } @else { "—" } }
+                            @if let Some(t) = combat.temp_hp { @if t > 0 { span class="hp-temp" { "+" (t) } } }
+                        }
+                        @let pct = match (combat.hp, combat.max_hp) {
+                            (Some(hp), Some(max)) if max > 0 => ((hp as f32 / max as f32) * 100.0).clamp(0.0, 100.0),
+                            _ => 100.0,
+                        };
+                        @let color = if pct <= 25.0 { "var(--color-error)" } else if pct <= 50.0 { "var(--color-warning)" } else { "var(--color-success)" };
+                        div class="hp-bar" {
+                            div class="hp-bar__fill" style={ "width: " (pct) "%; background: " (color) } {}
+                        }
+                        span class="stat-label" { "Hit Points" }
+                        @if let Some(hd) = &combat.hit_dice { span class="hit-dice" { "Hit Dice: " (hd) } }
+                    }
+                    div class="stat-block" {
+                        span class="stat-value" { @if let Some(s) = combat.speed { (s) } @else { "—" } }
+                        span class="stat-unit" { "ft" }
+                        span class="stat-label" { "Speed" }
+                    }
+                    div class="stat-block" {
+                        span class="stat-value" { @if let Some(i) = combat.initiative { (fmt_mod(i)) } @else { "—" } }
+                        span class="stat-label" { "Initiative" }
+                    }
+                    div class="stat-block" {
+                        span class="stat-value" { "+" (pb) }
+                        span class="stat-label" { "Proficiency" }
+                    }
+                }
+            }
+        }
+
+        // ---- Skills (SkillsGrid: all 18, computed, proficiency-tinted) ----
+        section class="skills-section" {
+            h3 class="sheet__title" { "Skills" }
+            div class="skills-grid-18" {
+                @for (name, abil) in ALL_SKILLS_ABIL {
+                    @let known = c.skills.iter().find(|s| s.name.eq_ignore_ascii_case(name));
+                    @let prof = known.is_some_and(|s| s.proficient);
+                    @let exp = known.is_some_and(|s| s.expertise);
+                    @let bonus = known.and_then(|s| s.bonus).unwrap_or_else(|| {
+                        score_of(abil).map(modifier).unwrap_or(0)
+                            + if exp { pb * 2 } else if prof { pb } else { 0 }
+                    });
+                    div class={ "skill-row" @if exp { " skill-row--expertise" } @else if prof { " skill-row--proficient" } } {
+                        span class="skill-row__dot" {
+                            @if exp { "◆" } @else if prof { "●" } @else { "○" }
+                        }
+                        span class="skill-row__name" { (name) }
+                        span class="skill-row__abil" { (abil.to_uppercase()) }
+                        span class="skill-row__bonus" { (fmt_mod(bonus)) }
+                    }
+                }
+            }
+            @if let Some(pp) = c.senses.as_ref().and_then(|s| s.passive_perception) {
+                p class="sheet-line" { span class="sheet-line__k" { "Passive Perception" } (pp) }
+            }
+        }
+
+        // ---- Spellcasting (SpellcastingSection: stats + slot pips + lists) ----
+        @if let Some(sc) = &c.spellcasting {
+            section class="spellcasting" {
+                h3 class="sheet__title" { "Spellcasting" }
+                div class="spell-stats" {
+                    @if let Some(a) = &sc.ability {
+                        div class="spell-stat" { span class="spell-stat__v" { (a.to_uppercase()) } span class="spell-stat__k" { "Ability" } }
+                    }
+                    @if let Some(dc) = sc.spell_save_dc {
+                        div class="spell-stat" { span class="spell-stat__v" { (dc) } span class="spell-stat__k" { "Save DC" } }
+                    }
+                    @if let Some(ab) = sc.spell_attack_bonus {
+                        div class="spell-stat" { span class="spell-stat__v" { (fmt_mod(ab)) } span class="spell-stat__k" { "Spell Attack" } }
+                    }
+                }
+                @if let Some(p) = &sc.pact_slots {
+                    div class="slot-row" {
+                        span class="slot-row__label" { "Pact Slots (L" (p.level) ")" }
+                        span class="slot-row__pips" {
+                            @for i in 0..p.total { @if i < p.total - p.expended { span class="pip pip--full" {} } @else { span class="pip" {} } }
+                        }
+                    }
+                }
+                @for s in &sc.spell_slots {
+                    div class="slot-row" {
+                        span class="slot-row__label" { "Level " (s.level) " Slots" }
+                        span class="slot-row__pips" {
+                            @for i in 0..s.total { @if i < s.total - s.expended { span class="pip pip--full" {} } @else { span class="pip" {} } }
+                        }
+                    }
+                }
+                @for (label, list) in [("Cantrips", &sc.cantrips), ("Prepared", &sc.prepared_spells), ("Known", &sc.known_spells)] {
+                    @if !list.is_empty() {
+                        p class="sheet-line" { span class="sheet-line__k" { (label) } }
+                        (spell_list(list, spell_slugs))
+                    }
+                }
+            }
+        }
+
+        // ---- Features (FeaturesSection) ----
+        @if !c.features.is_empty() {
+            section class="features-section" {
+                h3 class="sheet__title" { "Features" }
+                ul class="features" {
+                    @for f in &c.features {
+                        li class="feature" {
+                            span class="feature__name" { (f.name) }
+                            span class="feature__src" { (f.source) @if let Some(l) = f.level { " · lvl " (l) } }
+                            @if let Some(d) = &f.description { p class="feature__desc" { (d) } }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Equipment (EquipmentSection: equipped slots + pack + coin) ----
+        @if let Some(eq) = &c.equipment {
+            @if !eq.equipped.is_empty() || !eq.mundane.is_empty() || eq.currency.is_some() {
+                section class="equipment-section" {
+                    h3 class="sheet__title" { "Equipment" }
+                    @if !eq.equipped.is_empty() {
+                        div class="equipped-grid" {
+                            @for it in &eq.equipped {
+                                div class="equipped-item" {
+                                    span class="equipped-item__slot" { (it.slot.replace('-', " ")) }
+                                    span class="equipped-item__name" { (it.item.replace('-', " ")) }
+                                    @if it.attuned { span class="equipped-item__attuned" title="Attuned" { "✦" } }
+                                }
+                            }
+                        }
+                    }
+                    @if let Some(cur) = &eq.currency {
+                        @let coins: Vec<String> = [("pp", cur.pp), ("gp", cur.gp), ("ep", cur.ep), ("sp", cur.sp), ("cp", cur.cp)].iter().filter(|(_, v)| *v > 0).map(|(k, v)| format!("{v} {k}")).collect();
+                        @if !coins.is_empty() { p class="sheet-line" { span class="sheet-line__k" { "Coin" } (coins.join(" · ")) } }
+                    }
+                    @if !eq.mundane.is_empty() {
+                        ul class="gear" {
+                            @for it in &eq.mundane {
+                                li class="gear__item" { (it.name) @if it.quantity > 1 { span class="gear__qty" { " ×" (it.quantity) } } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Languages & proficiencies ----
+        @let langs_profs: Vec<(&str, &Vec<String>)> = [("Languages", &c.languages), ("Armor", &c.armor_proficiencies), ("Weapons", &c.weapon_proficiencies), ("Tools", &c.tool_proficiencies)].into_iter().filter(|(_, v)| !v.is_empty()).collect();
+        @if !langs_profs.is_empty() {
+            section class="prof-section" {
+                @for (k, v) in &langs_profs {
+                    p class="sheet-line" { span class="sheet-line__k" { (k) } (v.join(", ")) }
+                }
+            }
+        }
+    }
+}
+
 /// Render a list of spell names, linked into the spellbook where known.
 /// Lookup is by normalized name (curly vs straight apostrophes).
 fn spell_list(names: &[String], spell_slugs: &HashMap<String, String>) -> Markup {
@@ -183,116 +418,8 @@ pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &H
                 }
             }
 
-            @if let Some(scores) = &c.ability_scores {
-                section class="sheet-summary" {
-                    div class="abilities" {
-                        @for (label, v) in [("STR", scores.str), ("DEX", scores.dex), ("CON", scores.con),
-                                            ("INT", scores.int), ("WIS", scores.wis), ("CHA", scores.cha)] {
-                            div class="ability" {
-                                span class="ability__label" { (label) }
-                                span class="ability__score" { @if let Some(v) = v { (v) } @else { "—" } }
-                            }
-                        }
-                    }
-                    @if let Some(combat) = &c.combat {
-                        div class="vitals" {
-                            @if let Some(ac) = combat.ac { div class="vital" { span class="vital__k" { "AC" } span class="vital__v" { (ac) } } }
-                            @if let (Some(hp), Some(max)) = (combat.hp, combat.max_hp) {
-                                div class="vital" { span class="vital__k" { "HP" } span class="vital__v" { (hp) "/" (max) } }
-                            }
-                            @if let Some(s) = combat.speed { div class="vital" { span class="vital__k" { "Speed" } span class="vital__v" { (s) " ft" } } }
-                            @if let Some(pb) = combat.proficiency_bonus { div class="vital" { span class="vital__k" { "Prof" } span class="vital__v" { "+" (pb) } } }
-                            @if let Some(pp) = c.senses.as_ref().and_then(|s| s.passive_perception) {
-                                div class="vital" { span class="vital__k" { "Passive" } span class="vital__v" { (pp) } }
-                            }
-                        }
-                    }
-
-                    @if let Some(saves) = &c.saving_throws {
-                        @let profs: Vec<&str> = [("STR", saves.str), ("DEX", saves.dex), ("CON", saves.con), ("INT", saves.int), ("WIS", saves.wis), ("CHA", saves.cha)].iter().filter(|(_, on)| *on).map(|(k, _)| *k).collect();
-                        @if !profs.is_empty() {
-                            p class="sheet-line" { span class="sheet-line__k" { "Saving throws" } (profs.join(" · ")) }
-                        }
-                    }
-
-                    @if !c.skills.is_empty() {
-                        div class="sheet-block" {
-                            h2 class="sheet-block__title" { "Skills" }
-                            ul class="skills-grid" {
-                                @for s in &c.skills {
-                                    li class="skillrow" {
-                                        span class="skillrow__name" { (s.name) @if s.expertise { "\u{2605}" } }
-                                        span class="skillrow__who" {
-                                            @if let Some(b) = s.bonus { "+" (b) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    @if let Some(sc) = &c.spellcasting {
-                        div class="sheet-block" {
-                            h2 class="sheet-block__title" { "Spellcasting" }
-                            div class="vitals" {
-                                @if let Some(a) = &sc.ability { div class="vital" { span class="vital__k" { "Ability" } span class="vital__v" { (a.to_uppercase()) } } }
-                                @if let Some(dc) = sc.spell_save_dc { div class="vital" { span class="vital__k" { "Save DC" } span class="vital__v" { (dc) } } }
-                                @if let Some(ab) = sc.spell_attack_bonus { div class="vital" { span class="vital__k" { "Attack" } span class="vital__v" { "+" (ab) } } }
-                                @if let Some(p) = &sc.pact_slots { div class="vital" { span class="vital__k" { "Pact slots" } span class="vital__v" { (p.total - p.expended) "\u{2009}L" (p.level) } } }
-                                @for s in &sc.spell_slots { div class="vital" { span class="vital__k" { "Slots L" (s.level) } span class="vital__v" { (s.total - s.expended) } } }
-                            }
-                            @if !sc.cantrips.is_empty() {
-                                p class="sheet-line" { span class="sheet-line__k" { "Cantrips" } }
-                                (spell_list(&sc.cantrips, spell_slugs))
-                            }
-                            @if !sc.prepared_spells.is_empty() {
-                                p class="sheet-line" { span class="sheet-line__k" { "Prepared" } }
-                                (spell_list(&sc.prepared_spells, spell_slugs))
-                            }
-                            @if !sc.known_spells.is_empty() {
-                                p class="sheet-line" { span class="sheet-line__k" { "Known" } }
-                                (spell_list(&sc.known_spells, spell_slugs))
-                            }
-                        }
-                    }
-
-                    @if !c.features.is_empty() {
-                        div class="sheet-block" {
-                            h2 class="sheet-block__title" { "Features" }
-                            ul class="features" {
-                                @for f in &c.features {
-                                    li class="feature" {
-                                        span class="feature__name" { (f.name) }
-                                        span class="feature__src" { (f.source) @if let Some(l) = f.level { " · lvl " (l) } }
-                                        @if let Some(d) = &f.description { p class="feature__desc" { (d) } }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    @if let Some(eq) = &c.equipment {
-                        @if !eq.mundane.is_empty() || eq.currency.is_some() {
-                            div class="sheet-block" {
-                                h2 class="sheet-block__title" { "Equipment" }
-                                @if let Some(cur) = &eq.currency {
-                                    @let coins: Vec<String> = [("pp", cur.pp), ("gp", cur.gp), ("ep", cur.ep), ("sp", cur.sp), ("cp", cur.cp)].iter().filter(|(_, v)| *v > 0).map(|(k, v)| format!("{v} {k}")).collect();
-                                    @if !coins.is_empty() { p class="sheet-line" { span class="sheet-line__k" { "Coin" } (coins.join(" · ")) } }
-                                }
-                                ul class="gear" {
-                                    @for it in &eq.mundane {
-                                        li class="gear__item" { (it.name) @if it.quantity > 1 { span class="gear__qty" { " ×" (it.quantity) } } }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    @let langs_profs: Vec<(&str, &Vec<String>)> = [("Languages", &c.languages), ("Armor", &c.armor_proficiencies), ("Weapons", &c.weapon_proficiencies), ("Tools", &c.tool_proficiencies)].into_iter().filter(|(_, v)| !v.is_empty()).collect();
-                    @for (k, v) in &langs_profs {
-                        p class="sheet-line" { span class="sheet-line__k" { (k) } (v.join(", ")) }
-                    }
-                }
+            @if c.ability_scores.is_some() {
+                (full_sheet(c, spell_slugs))
             } @else {
                 p class="pending" { "The sheet is not yet unsealed. Check back as the campaign unfolds." }
             }
