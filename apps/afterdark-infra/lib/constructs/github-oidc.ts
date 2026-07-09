@@ -206,6 +206,8 @@ export class GithubOidc extends Construct {
           'cloudfront:DeleteFunction',
           'cloudfront:PublishFunction',
           'cloudfront:DescribeFunction',
+          'cloudfront:GetFunction',
+          'cloudfront:ListTagsForResource',
           'cloudfront:TagResource',
           'cloudfront:UntagResource',
         ],
@@ -218,6 +220,33 @@ export class GithubOidc extends Construct {
         sid: 'Route53Management',
         actions: ['route53:ChangeResourceRecordSets'],
         resources: ['arn:aws:route53:::hostedzone/*'],
+      })
+    );
+
+    // Zone lookup for the Rust deploy crate (replaces CDK fromLookup).
+    this.deployRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'Route53Lookup',
+        actions: ['route53:ListHostedZonesByName', 'route53:ListHostedZones'],
+        resources: ['*'],
+      })
+    );
+
+    // CloudWatch alarms are stack resources; the direct-CloudFormation path
+    // (crates/deploy) creates them with THIS role's permissions (the CDK path
+    // used the bootstrap exec role instead). Scoped to this project's alarms.
+    this.deployRole.addToPolicy(
+      new iam.PolicyStatement({
+        sid: 'CloudWatchAlarms',
+        actions: [
+          'cloudwatch:PutMetricAlarm',
+          'cloudwatch:DeleteAlarms',
+          'cloudwatch:DescribeAlarms',
+        ],
+        resources: [
+          `arn:aws:cloudwatch:${region}:${account}:alarm:AfterdarkSiteStack-*`,
+          `arn:aws:cloudwatch:${region}:${account}:alarm:RustySiteStack-*`,
+        ],
       })
     );
 
