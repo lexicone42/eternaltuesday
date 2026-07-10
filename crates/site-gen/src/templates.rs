@@ -20,6 +20,8 @@ const TUESDAY_CSS: &str = include_str!("../assets/tuesday.css");
 const TUESDAY_JS: &str = include_str!("../assets/tuesday.js");
 const SEARCH_JS: &str = include_str!("../assets/search.js");
 const TABLE_JS: &str = include_str!("../assets/table.js");
+const LOGIN_JS: &str = include_str!("../assets/login.js");
+const PASSKEYS_JS: &str = include_str!("../assets/passkeys.js");
 
 /// slug -> (display name, path) for cross-entity links.
 pub type Lookup = HashMap<String, (String, String)>;
@@ -1348,23 +1350,58 @@ pub fn magic_item_page(entry: &Entry<MagicItem>) -> Markup {
     )
 }
 
-/// The login page — v0.22 backend-owned OAuth: one link to /auth/login.
+/// The login page — direct passkey + password on our own page (auth.js),
+/// with the hosted flow as fallback.
 pub fn login_page() -> Markup {
     let body = html! {
         div class="page page--narrow" {
             (crumb(&[("The Afterdark", Some("/")), ("Sign in", None)]))
             header class="phead" {
                 h1 class="ptitle" { "Enter the Afterdark" }
-                p class="psub" { "Players and the DM sign in here. Passkeys preferred; the dark dislikes passwords." }
+                p class="psub" { "Passkeys preferred; the dark dislikes passwords." }
             }
             section class="section" {
-                p { a class="btn-link btn-link--big" href="/auth/login" { "Sign in \u{2192}" } }
-                p class="note" { "First time? Your invitation email carries a temporary password — sign in once, set your own, then enroll a passkey. After that it's one touch." }
+                p id="err" class="auth-err" hidden {}
+                p { button id="passkey-btn" class="btn-link btn-link--big" type="button" { "Sign in with a passkey \u{1F511}" } }
+                form id="pw-form" class="auth-form" {
+                    label class="auth-label" for="email" { "Email" }
+                    input id="email" class="search" type="email" name="username" autocomplete="username webauthn" required;
+                    label class="auth-label" for="password" { "Password" }
+                    input id="password" class="search" type="password" name="password" autocomplete="current-password";
+                    button class="btn-link" type="submit" { "Sign in" }
+                }
+                p class="note" {
+                    "First time? Use the temporary password from your invitation — you'll set a real one, then "
+                    a href="/settings/passkeys" { "enroll a passkey" } "."
+                }
+                p class="note" { a href="/auth/login" { "Or use the hosted sign-in \u{2192}" } }
             }
             footer class="pfoot" { a class="back" href="/" { "\u{2190} back to the dark" } }
         }
+        script type="module" { (PreEscaped(LOGIN_JS)) }
     };
     base("Sign in · The Afterdark", "Sign in to the Afterdark table.", body)
+}
+
+/// Passkey management — list, enroll, remove (session required).
+pub fn passkeys_page() -> Markup {
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("The Table", Some("/table")), ("Passkeys", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "Passkeys" }
+                p class="psub" { "One touch to enter the dark. Enroll one per device." }
+            }
+            section class="section" {
+                p id="pk-status" class="note" { "Checking your session\u{2026}" }
+                ul id="pk-list" class="plist" {}
+                p { button id="pk-add" class="btn-link" type="button" { "Enroll this device \u{1F511}" } }
+            }
+            footer class="pfoot" { a class="back" href="/table" { "\u{2190} the table" } }
+        }
+        script type="module" { (PreEscaped(PASSKEYS_JS)) }
+    };
+    base("Passkeys · The Afterdark", "Manage your Afterdark passkeys.", body)
 }
 
 /// The Table — session-aware landing (who you are, your character, sign out).
@@ -1387,6 +1424,7 @@ pub fn table_page() -> Markup {
                     li { a class="plist__link" href="/darkness/" { span class="plist__name" { "The Darkness Clock" } span class="plist__meta" { "light is a resource" } } }
                     li { a class="plist__link" href="/party" { span class="plist__name" { "Party Tactics" } span class="plist__meta" { "combos & coverage" } } }
                     li { a class="plist__link" href="/search" { span class="plist__name" { "Search" } span class="plist__meta" { "1,100 pages" } } }
+                    li { a class="plist__link" href="/settings/passkeys" { span class="plist__name" { "Passkeys" } span class="plist__meta" { "one-touch sign-in" } } }
                 }
             }
             footer class="pfoot" { a class="back" href="/" { "\u{2190} back to the dark" } }

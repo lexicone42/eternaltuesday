@@ -180,7 +180,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "search", templates::search_page(search.len()))?;
     write_page(&out, "login", templates::login_page())?;
     write_page(&out, "table", templates::table_page())?;
-    pages += 7;
+    write_page(&out, "settings/passkeys", templates::passkeys_page())?;
+    pages += 8;
     fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;
 
     let spell_count = spells.len();

@@ -23,7 +23,7 @@ pub fn csp() -> String {
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: https:",
         "font-src 'self' data:",
-        "connect-src 'self'",
+        "connect-src 'self' https://cognito-idp.us-east-1.amazonaws.com",
         "frame-ancestors 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -206,6 +206,11 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                     "FunctionUrlAuthType": "NONE"
                 }
             },
+            // SECURITY NOTE: Principal "*" here is deliberate and canonical -
+            // both grants are condition-scoped to Function-URL invocation of a
+            // public login endpoint (fronted by CloudFront). This is byte-for-
+            // byte what CDK emits for authType NONE URLs; without the second
+            // grant the URL 403s.
             "TokenHandlerInvokePermission": {
                 "Type": "AWS::Lambda::Permission",
                 "Properties": {

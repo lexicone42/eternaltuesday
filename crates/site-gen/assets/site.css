@@ -592,3 +592,12 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .who__line strong, .who__line a { color: var(--color-accent); }
 .who__groups { margin: 0 0 var(--space-sm); display: flex; gap: var(--space-xs); }
 .who__gm { margin: 0 0 var(--space-md); font-style: italic; color: var(--ember); }
+
+/* ---- Auth pages ---- */
+.auth-err { background: color-mix(in srgb, var(--color-error) 15%, var(--color-bg-secondary)); border: 1px solid var(--color-error); border-radius: var(--radius-md); padding: var(--space-sm) var(--space-md); color: var(--color-text); }
+.auth-form { display: grid; gap: var(--space-sm); max-width: 22rem; margin: var(--space-md) 0; }
+.auth-label { font-size: var(--text-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted); }
+.pk-item { display: flex; align-items: baseline; gap: var(--space-md); padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--color-border); }
+.pk-name { flex: 1; color: var(--color-text); }
+.pk-when { font-size: var(--text-sm); color: var(--color-text-muted); }
+.pk-empty { padding: var(--space-md); font-style: italic; color: var(--color-text-muted); }
