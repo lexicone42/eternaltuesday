@@ -419,6 +419,7 @@ async fn auth_bootstrap(args: &[String]) -> Result<()> {
     s3c.put_object().bucket(&bucket).key(&key).body(bytes.into()).send().await?;
     eprintln!("staged bootstrap: s3://{bucket}/{key}");
 
+    let distribution_id = stack_output(&client, &site_stack, "DistributionIdOutput").await.ok();
     let params = template::AuthParams {
         lambda_s3_bucket: bucket,
         lambda_s3_key: key,
@@ -426,6 +427,7 @@ async fn auth_bootstrap(args: &[String]) -> Result<()> {
         apex_domain: apex,
         site_domain: domain,
         gm_email: gm_email.clone(),
+        distribution_id,
     };
     let body = serde_json::to_string(&template::auth_stack(&params))?;
 

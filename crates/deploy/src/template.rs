@@ -66,11 +66,30 @@ pub struct AuthParams {
     pub site_domain: String,
     /// The GM's email — seeded as the first user, in both groups.
     pub gm_email: String,
+    /// Site distribution id — wires the edge row of the dashboard.
+    pub distribution_id: Option<String>,
 }
 
 /// Synthesize the standalone auth stack (bootstrapped locally, once).
 pub fn auth_stack(a: &AuthParams) -> Value {
     let domain = &a.site_domain;
+    // Dashboard body is a JSON *string* in CloudFormation.
+    let lambda_dims = json!(["AWS/Lambda", "Invocations", "FunctionName", { "Fn": "ref-token-handler" }]);
+    let _ = lambda_dims; // (dimension arrays are inlined below with the literal name)
+    let fname = "AfterdarkAuthStack-token-handler";
+    let mut widgets = vec![
+        json!({ "type": "text", "width": 24, "height": 2, "properties": { "markdown": "# The Afterdark — live-table observability\nAuth today; the sheet API + WebSocket rows land with the next build phase." } }),
+        json!({ "type": "metric", "width": 8, "height": 6, "properties": { "title": "Auth: invocations", "region": "us-east-1", "stat": "Sum", "period": 300, "metrics": [["AWS/Lambda", "Invocations", "FunctionName", fname]] } }),
+        json!({ "type": "metric", "width": 8, "height": 6, "properties": { "title": "Auth: errors + throttles", "region": "us-east-1", "stat": "Sum", "period": 300, "metrics": [["AWS/Lambda", "Errors", "FunctionName", fname], ["AWS/Lambda", "Throttles", "FunctionName", fname]] } }),
+        json!({ "type": "metric", "width": 8, "height": 6, "properties": { "title": "Auth: duration p95", "region": "us-east-1", "stat": "p95", "period": 300, "metrics": [["AWS/Lambda", "Duration", "FunctionName", fname]] } }),
+    ];
+    if let Some(dist) = &a.distribution_id {
+        widgets.push(json!({ "type": "metric", "width": 12, "height": 6, "properties": { "title": "Edge: requests", "region": "us-east-1", "stat": "Sum", "period": 300, "metrics": [["AWS/CloudFront", "Requests", "DistributionId", dist, "Region", "Global"]] } }));
+        widgets.push(json!({ "type": "metric", "width": 12, "height": 6, "properties": { "title": "Edge: error rates (%)", "region": "us-east-1", "stat": "Average", "period": 300, "metrics": [["AWS/CloudFront", "4xxErrorRate", "DistributionId", dist, "Region", "Global"], ["AWS/CloudFront", "5xxErrorRate", "DistributionId", dist, "Region", "Global"]] } }));
+    }
+    widgets.push(json!({ "type": "text", "width": 24, "height": 2, "properties": { "markdown": "## WebSocket (reserved)\nConnectCount · MessageCount · IntegrationLatency — wired when the live-stats build lands." } }));
+    let dashboard_body = serde_json::to_string(&json!({ "widgets": widgets })).expect("dashboard json");
+
     json!({
         "AWSTemplateFormatVersion": "2010-09-09",
         "Description": format!("Afterdark auth: Cognito + l42 token handler for {domain} (synthesized by crates/deploy; bootstrapped locally)"),
@@ -154,7 +173,10 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                         "Version": "2012-10-17",
                         "Statement": [{ "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }]
                     },
-                    "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],
+                    "ManagedPolicyArns": [
+                        "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+                        "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
+                    ],
                     "Policies": [{
                         "PolicyName": "sessions",
                         "PolicyDocument": {
@@ -179,6 +201,7 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                     "Timeout": 15,
                     "Role": { "Fn::GetAtt": ["TokenHandlerRole", "Arn"] },
                     "Code": { "S3Bucket": a.lambda_s3_bucket, "S3Key": a.lambda_s3_key },
+                    "TracingConfig": { "Mode": "Active" },
                     "Environment": { "Variables": {
                         "COGNITO_CLIENT_ID": { "Ref": "UserPoolClient" },
                         "COGNITO_USER_POOL_ID": { "Ref": "UserPool" },
@@ -189,8 +212,66 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                         "SESSION_HTTPS_ONLY": "true",
                         "FRONTEND_URL": format!("https://{domain}"),
                         "COOKIE_DOMAIN": format!(".{}", a.apex_domain),
-                        "AUTH_PATH_PREFIX": "/auth"
+                        "AUTH_PATH_PREFIX": "/auth",
+                        // Without RUST_LOG the lambda-mode EnvFilter is empty
+                        // and the handler's JSON logs are silenced.
+                        "RUST_LOG": "info"
                     }}
+                }
+            },
+            "TableDashboard": {
+                "Type": "AWS::CloudWatch::Dashboard",
+                "Properties": {
+                    "DashboardName": "Afterdark-Table",
+                    "DashboardBody": dashboard_body
+                }
+            },
+            "AuthEventsQuery": {
+                "Type": "AWS::Logs::QueryDefinition",
+                "Properties": {
+                    "Name": "afterdark/auth-events (OCSF)",
+                    "LogGroupNames": [{ "Fn::Sub": "/aws/lambda/${TokenHandler}" }],
+                    "QueryString": "fields @timestamp, fields.activity_name, fields.status, fields.actor.user.email_addr, @message | filter target = 'ocsf' | sort @timestamp desc | limit 100"
+                }
+            },
+            "HandlerErrorsQuery": {
+                "Type": "AWS::Logs::QueryDefinition",
+                "Properties": {
+                    "Name": "afterdark/handler-errors",
+                    "LogGroupNames": [{ "Fn::Sub": "/aws/lambda/${TokenHandler}" }],
+                    "QueryString": "fields @timestamp, level, fields.message, @message | filter level = 'ERROR' or level = 'WARN' | sort @timestamp desc | limit 100"
+                }
+            },
+            "HandlerLatencyQuery": {
+                "Type": "AWS::Logs::QueryDefinition",
+                "Properties": {
+                    "Name": "afterdark/handler-latency",
+                    "LogGroupNames": [{ "Fn::Sub": "/aws/lambda/${TokenHandler}" }],
+                    "QueryString": "filter @type = 'REPORT' | stats avg(@duration), pct(@duration, 95), max(@duration), count(*) by bin(5m)"
+                }
+            },
+            "ColdStartsQuery": {
+                "Type": "AWS::Logs::QueryDefinition",
+                "Properties": {
+                    "Name": "afterdark/cold-starts",
+                    "LogGroupNames": [{ "Fn::Sub": "/aws/lambda/${TokenHandler}" }],
+                    "QueryString": "filter @type = 'REPORT' and ispresent(@initDuration) | stats count(*) as coldStarts, avg(@initDuration), max(@initDuration) by bin(1h)"
+                }
+            },
+            "TokenHandlerErrorsAlarm": {
+                "Type": "AWS::CloudWatch::Alarm",
+                "Properties": {
+                    "AlarmName": { "Fn::Sub": "${AWS::StackName}-token-handler-errors" },
+                    "AlarmDescription": "Token handler Lambda errors — auth is down or misconfigured",
+                    "Namespace": "AWS/Lambda",
+                    "MetricName": "Errors",
+                    "Statistic": "Sum",
+                    "Period": 300,
+                    "EvaluationPeriods": 1,
+                    "Threshold": 1,
+                    "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+                    "TreatMissingData": "notBreaching",
+                    "Dimensions": [{ "Name": "FunctionName", "Value": { "Ref": "TokenHandler" } }]
                 }
             },
             "TokenHandlerUrl": {
