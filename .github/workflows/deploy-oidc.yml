@@ -26,10 +26,14 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: 24
+          # We install pnpm via corepack below; stop setup-node from trying to
+          # cache-detect pnpm before it exists on PATH.
+          package-manager-cache: false
 
       - name: Install
         run: |
           corepack enable
+          corepack prepare pnpm@11.10.0 --activate
           pnpm install --frozen-lockfile
 
       - name: Configure AWS credentials

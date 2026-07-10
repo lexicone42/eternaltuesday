@@ -1,12 +1,12 @@
 /* The DM board: every character, live, and you can set it on them. */
-import { initAuth, isGm, getAll, enqueue, onServerState, onSyncStatus, poll } from '/js/livetable.js';
+import { initAuth, isGm, getAll, enqueue, onServerState, onSyncStatus, poll, pendingCount } from '/js/livetable.js';
 
 const CONDITIONS = ['Blinded','Charmed','Frightened','Grappled','Incapacitated','Invisible','Paralyzed','Poisoned','Prone','Restrained','Stunned','Unconscious'];
 const grid = document.getElementById('grid');
 const pip = document.getElementById('sync');
 const local = {}; // slug -> latest state (optimistic + reconciled)
 
-function esc(s){const d=document.createElement('span');d.textContent=s==null?'':s;return d.innerHTML;}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function hpColor(f){return f<=0.25?'var(--color-error)':f<=0.5?'var(--color-warning)':'var(--color-success)';}
 
 function statusTag(s){
@@ -89,7 +89,13 @@ onSyncStatus((st)=>{ pip.textContent = st==='online'?'● live':st==='syncing'?'
 (async ()=>{
   await initAuth();
   if(!isGm()){ document.querySelector('.page').innerHTML='<p class="note">The board is the DM\\'s chair. <a href="/table">Back to the table →</a></p>'; return; }
-  const load=async()=>{ const all=await getAll(); all.forEach(s=>{ if(!local[s.slug]) local[s.slug]=s; else Object.assign(local[s.slug],s); }); return all; };
+  const load=async()=>{
+    const all=await getAll();
+    // Skip clobbering optimistic state while our own actions are still in flight.
+    if(pendingCount()>0) return all;
+    all.forEach(s=>{ local[s.slug]=s; });
+    return all;
+  };
   await load(); render();
   poll(load, ()=>render(), 2500, ()=>{ pip.textContent='○ reconnecting…'; pip.className='sync sync--offline'; });
 })();

@@ -59,7 +59,45 @@
       .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid var(--border); }
       .foot a { color: var(--accent); text-decoration: none; }
       .foot .note { font-size: 0.75rem; font-style: italic; color: var(--muted); }
+      .sync { font-size: 0.7rem; letter-spacing: 0.04em; color: var(--muted); }
+      .sync--online { color: var(--success); } .sync--syncing { color: var(--warning); } .sync--offline { color: var(--error); }
     </style>
+
+    <!-- Bridge: the resilient JS client owns auth/queue/poll; the WASM owns the
+         rules + UI. Exposes window.sheet{Boot,Latest,Enqueue,Pending} that the
+         WASM reads. Runs before the WASM's first reconcile tick. -->
+    <script type="module">
+      import {
+        initAuth, claims, getState, enqueue, onServerState, onSyncStatus, poll, pendingCount,
+      } from '/js/livetable.js';
+
+      let slug = null;
+      let latest = null; // {state, version}
+
+      window.sheetEnqueue = (actionJson) => { if (slug) enqueue(slug, JSON.parse(actionJson)); };
+      window.sheetPending = () => pendingCount() > 0;
+      window.sheetBoot = () => (latest ? JSON.stringify({ slug, state: latest.state }) : null);
+      window.sheetLatest = () => (latest ? JSON.stringify(latest) : null);
+
+      try {
+        await initAuth(); // redirects to /login if no session
+        const c = claims();
+        slug = c['custom:characterSlug'];
+        if (!slug) {
+          document.body.innerHTML = '<main class="sheet-app"><p class="foot note">No character is assigned to your account. <a href="/table">Back to the table →</a></p></main>';
+        } else {
+          const resp = await getState(slug);
+          latest = resp;
+          onServerState((s, r) => { if (s === slug) latest = r; });
+          onSyncStatus((st) => {
+            const pip = document.getElementById('sync');
+            if (pip) { pip.textContent = st === 'online' ? '● live' : st === 'syncing' ? '○ syncing' : '○ offline'; pip.className = 'sync sync--' + st; }
+          });
+          // Catch the DM setting things on you, between your own edits.
+          poll(() => getState(slug), (r) => { if (pendingCount() === 0) latest = r; }, 2500, () => {});
+        }
+      } catch (e) { /* redirect thrown by initAuth */ }
+    </script>
   </head>
   <body></body>
 </html>

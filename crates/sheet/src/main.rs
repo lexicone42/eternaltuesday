@@ -9,6 +9,25 @@ mod state;
 
 use leptos::prelude::*;
 use state::{Action, SheetState, apply};
+use wasm_bindgen::prelude::*;
+
+// Bridge to the resilient JS client (assets/livetable.js, loaded by the page).
+// The module owns auth, the offline queue, retry, and polling; the WASM owns
+// the rules (apply) and the UI. window.sheetBoot() -> initial {slug,state};
+// window.sheetLatest() -> freshest server {state,version} (from the poll);
+// window.sheetEnqueue(actionJson) -> durably queue an action.
+#[wasm_bindgen(inline_js = r#"
+export function sheet_boot() { return window.sheetBoot ? window.sheetBoot() : null; }
+export function sheet_latest() { return window.sheetLatest ? window.sheetLatest() : null; }
+export function sheet_enqueue(j) { if (window.sheetEnqueue) window.sheetEnqueue(j); }
+export function sheet_pending() { return window.sheetPending ? window.sheetPending() : false; }
+"#)]
+extern "C" {
+    fn sheet_boot() -> Option<String>;
+    fn sheet_latest() -> Option<String>;
+    fn sheet_enqueue(action_json: &str);
+    fn sheet_pending() -> bool;
+}
 
 const CONDITIONS: [&str; 8] = [
     "Blinded", "Charmed", "Frightened", "Grappled", "Poisoned", "Prone", "Restrained", "Stunned",
@@ -19,16 +38,66 @@ fn main() {
     leptos::mount::mount_to_body(App);
 }
 
+/// Try to read a {slug, state} boot payload from the JS bridge.
+fn boot_state() -> Option<SheetState> {
+    let json = sheet_boot()?;
+    let v: serde_json::Value = serde_json::from_str(&json).ok()?;
+    serde_json::from_value(v.get("state")?.clone()).ok()
+}
+
+/// The freshest server {state, version} the JS poll has seen (for reconcile).
+fn latest_state() -> Option<SheetState> {
+    let json = sheet_latest()?;
+    let v: serde_json::Value = serde_json::from_str(&json).ok()?;
+    serde_json::from_value(v.get("state")?.clone()).ok()
+}
+
 #[component]
 fn App() -> impl IntoView {
-    let sheet = RwSignal::new(SheetState::radek());
-    let dispatch = move |a: Action| sheet.update(|s| *s = apply(s.clone(), a));
+    // Start from whatever the bridge already loaded; fall back to the demo
+    // Radek if the page is opened standalone (no auth/API).
+    let sheet = RwSignal::new(boot_state().unwrap_or_else(SheetState::radek));
+
+    // If boot wasn't ready at mount, adopt it once it arrives; then keep
+    // reconciling to the server's authoritative state (DM edits show up live).
+    Effect::new(move |_| {
+        let handle = gloo_timers::callback::Interval::new(1500, move || {
+            // Never revert an in-flight optimistic edit — reconcile only when
+            // our action queue is empty (so external/DM changes still land).
+            if sheet_pending() { return; }
+            let incoming = latest_state().or_else(boot_state);
+            if let Some(next) = incoming {
+                // Only replace when the identity matches and it actually differs,
+                // so we don't clobber an in-flight optimistic edit needlessly.
+                sheet.update(|s| {
+                    if s.slug == next.slug && *s != next {
+                        *s = next;
+                    }
+                });
+            }
+        });
+        handle.forget();
+    });
+
+    // Every action: optimistic local apply + durable enqueue to the server.
+    let dispatch = move |a: Action| {
+        if let Ok(json) = serde_json::to_string(&a) {
+            sheet_enqueue(&json);
+        }
+        sheet.update(|s| *s = apply(s.clone(), a));
+    };
+
+    let title = move || {
+        let s = sheet.get();
+        (s.name.clone(), s.class_line.clone())
+    };
 
     view! {
         <main class="sheet-app">
             <header class="head">
-                <h1>"Radek"</h1>
-                <p class="sub">"Human · Warlock · Level 2 · " <em>"interactive sheet — forged in Rust, running as WASM"</em></p>
+                <h1>{move || title().0}</h1>
+                <p class="sub">{move || title().1} " · " <em>"live sheet — forged in Rust, running as WASM"</em>
+                    " " <span id="sync" class="sync">"○"</span></p>
             </header>
 
             <HpPanel sheet dispatch />
@@ -89,8 +158,9 @@ fn HpPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Send 
 #[component]
 fn SlotsPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Send + Sync + 'static) -> impl IntoView {
     view! {
+        {move || (sheet.get().slots_total > 0).then(|| view! {
         <section class="panel">
-            <h2>"Pact Slots (L1)"</h2>
+            <h2>"Spell / Pact Slots"</h2>
             <div class="pips">
                 {move || {
                     let s = sheet.get();
@@ -110,8 +180,9 @@ fn SlotsPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Se
                 }}
             </div>
             <button class="btn" on:click=move |_| dispatch(Action::ShortRest)>"Short Rest ↻"</button>
-            <p class="hint">"warlock: pact slots return on a short rest"</p>
+            <p class="hint">"pact slots return on a short rest; others on a long rest"</p>
         </section>
+        })}
     }
 }
 

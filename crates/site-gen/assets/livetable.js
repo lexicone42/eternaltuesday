@@ -82,6 +82,7 @@ export const getAll = () => api('GET', '/state');
 
 // ---- offline-durable action queue ----
 function loadQueue() { try { return JSON.parse(localStorage.getItem(QKEY)) || []; } catch { return []; } }
+export function pendingCount() { return loadQueue().length; }
 function saveQueue(q) { localStorage.setItem(QKEY, JSON.stringify(q)); }
 
 let flushing = false;
