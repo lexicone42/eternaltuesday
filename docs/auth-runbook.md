@@ -43,10 +43,21 @@ gh workflow run deploy-afterdark.yml
 
 ## Adding players later
 
-Add `UserPoolUser` + group-attachment resources for each player (email +
-`custom:characterSlug`) to `auth_stack()` in `crates/deploy/src/template.rs`
-and re-run step 3 (it updates in place). Their invitation emails send on
-creation.
+Users are SDK-managed (WEB_AUTHN pools demand an explicit temporary password,
+which templates must never contain). Per player:
+
+```bash
+aws cognito-idp admin-create-user --user-pool-id <pool> \
+  --username player@example.com --temporary-password '<random 12+>' \
+  --desired-delivery-mediums EMAIL \
+  --user-attributes Name=email,Value=player@example.com Name=email_verified,Value=true \
+    Name=custom:characterSlug,Value=doom
+aws cognito-idp admin-add-user-to-group --user-pool-id <pool> \
+  --username player@example.com --group-name player
+```
+
+(Or extend `deploy auth` with a `--player email:slug` flag — the GM-user code
+in main.rs is the pattern.)
 
 ## Security posture
 

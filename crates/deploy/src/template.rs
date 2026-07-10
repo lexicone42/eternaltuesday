@@ -127,29 +127,6 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                 "Type": "AWS::Cognito::UserPoolGroup",
                 "Properties": { "GroupName": "player", "Precedence": 10, "Description": "Player — reads all, writes own", "UserPoolId": { "Ref": "UserPool" } }
             },
-            "GmUser": {
-                "Type": "AWS::Cognito::UserPoolUser",
-                "Properties": {
-                    "UserPoolId": { "Ref": "UserPool" },
-                    "Username": a.gm_email,
-                    "DesiredDeliveryMediums": ["EMAIL"],
-                    "UserAttributes": [
-                        { "Name": "email", "Value": a.gm_email },
-                        { "Name": "email_verified", "Value": "true" },
-                        { "Name": "custom:characterSlug", "Value": "radek" }
-                    ]
-                }
-            },
-            "GmUserInGm": {
-                "Type": "AWS::Cognito::UserPoolUserToGroupAttachment",
-                "DependsOn": ["GmUser", "GmGroup"],
-                "Properties": { "UserPoolId": { "Ref": "UserPool" }, "GroupName": "gm", "Username": a.gm_email }
-            },
-            "GmUserInPlayer": {
-                "Type": "AWS::Cognito::UserPoolUserToGroupAttachment",
-                "DependsOn": ["GmUser", "PlayerGroup"],
-                "Properties": { "UserPoolId": { "Ref": "UserPool" }, "GroupName": "player", "Username": a.gm_email }
-            },
             "SessionsTable": {
                 "Type": "AWS::DynamoDB::Table",
                 "DeletionPolicy": "Retain",

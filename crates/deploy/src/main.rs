@@ -163,13 +163,19 @@ async fn deploy(args: &[String]) -> Result<()> {
             let function = stack_output(&client, &auth_stack, "TokenHandlerNameOutput").await?;
             let bytes = std::fs::read(&zip)?;
             let lambda = aws_sdk_lambda::Client::new(&config);
-            lambda
+            match lambda
                 .update_function_code()
                 .function_name(&function)
                 .zip_file(aws_sdk_lambda::primitives::Blob::new(bytes))
                 .send()
-                .await?;
-            eprintln!("token handler code updated: {function}");
+                .await
+            {
+                Ok(_) => eprintln!("token handler code updated: {function}"),
+                // Non-fatal: the running code is whatever the last successful
+                // update (or the local bootstrap) installed. Deny here just
+                // means deploy-oidc hasn't granted UpdateFunctionCode yet.
+                Err(e) => eprintln!("token handler code update skipped ({e}) — continuing with installed code"),
+            }
         }
     }
 
@@ -419,10 +425,15 @@ async fn auth_bootstrap(args: &[String]) -> Result<()> {
         cognito_domain_prefix: prefix,
         apex_domain: apex,
         site_domain: domain,
-        gm_email,
+        gm_email: gm_email.clone(),
     };
     let body = serde_json::to_string(&template::auth_stack(&params))?;
 
+    if stack_status(&client, &stack).await.as_deref() == Some("ROLLBACK_COMPLETE") {
+        eprintln!("clearing failed first create (ROLLBACK_COMPLETE holds nothing)…");
+        client.delete_stack().stack_name(&stack).send().await?;
+        wait_settled(&client, &stack, true).await?;
+    }
     match stack_status(&client, &stack).await.as_deref() {
         None | Some("DELETE_COMPLETE") => {
             eprintln!("creating auth stack {stack} (the GM invitation email sends on user creation)…");
@@ -459,9 +470,54 @@ async fn auth_bootstrap(args: &[String]) -> Result<()> {
         Some(s) => return Err(format!("auth stack {stack} is {s}; resolve manually").into()),
     }
 
+    // ---- Ensure the GM user (SDK, not CFN: WEB_AUTHN pools demand an
+    // explicit temporary password, which templates must never contain). ----
+    let pool_id = stack_output(&client, &stack, "UserPoolIdOutput").await?;
+    let idp = aws_sdk_cognitoidentityprovider::Client::new(&config);
+    let exists = idp.admin_get_user().user_pool_id(&pool_id).username(&gm_email).send().await.is_ok();
+    if exists {
+        eprintln!("GM user already present");
+    } else {
+        let temp = temp_password()?;
+        idp.admin_create_user()
+            .user_pool_id(&pool_id)
+            .username(&gm_email)
+            .temporary_password(&temp)
+            .desired_delivery_mediums(aws_sdk_cognitoidentityprovider::types::DeliveryMediumType::Email)
+            .user_attributes(attr("email", &gm_email))
+            .user_attributes(attr("email_verified", "true"))
+            .user_attributes(attr("custom:characterSlug", "radek"))
+            .send()
+            .await?;
+        for g in ["gm", "player"] {
+            idp.admin_add_user_to_group().user_pool_id(&pool_id).username(&gm_email).group_name(g).send().await?;
+        }
+        eprintln!("GM user created ({gm_email}, groups gm+player, character radek) — invitation email sent");
+    }
+
     for key in ["FunctionUrlDomainOutput", "UserPoolIdOutput", "UserPoolClientIdOutput", "TokenHandlerNameOutput"] {
         eprintln!("  {key} = {}", stack_output(&client, &stack, key).await?);
     }
     eprintln!("auth stack ready. Next: dispatch deploy-oidc (adds lambda:UpdateFunctionCode), then push the workflow's --auth-stack flag.");
     Ok(())
+}
+
+fn attr(name: &str, value: &str) -> aws_sdk_cognitoidentityprovider::types::AttributeType {
+    aws_sdk_cognitoidentityprovider::types::AttributeType::builder()
+        .name(name)
+        .value(value)
+        .build()
+        .expect("attribute")
+}
+
+/// A random temporary password satisfying the pool policy (12+ chars).
+/// Delivered only inside Cognito's invitation email; forced to change on
+/// first login.
+fn temp_password() -> Result<String> {
+    use std::io::Read;
+    let mut f = std::fs::File::open("/dev/urandom")?;
+    let mut b = [0u8; 12];
+    f.read_exact(&mut b)?;
+    let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    Ok(format!("Tmp!{hex}"))
 }
