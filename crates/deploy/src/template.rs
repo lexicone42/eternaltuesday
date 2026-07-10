@@ -125,7 +125,9 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                     "ClientName": { "Fn::Sub": "${AWS::StackName}-client" },
                     "UserPoolId": { "Ref": "UserPool" },
                     "GenerateSecret": false,
-                    "ExplicitAuthFlows": ["ALLOW_USER_AUTH", "ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"],
+                    // USER_PASSWORD_AUTH included: v0.22 auth.js loginWithPassword uses it
+                    // directly (no USER_AUTH fallback); TLS + Cognito lockout apply.
+                    "ExplicitAuthFlows": ["ALLOW_USER_AUTH", "ALLOW_USER_SRP_AUTH", "ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"],
                     "AllowedOAuthFlowsUserPoolClient": true,
                     "AllowedOAuthFlows": ["code"],
                     "AllowedOAuthScopes": ["email", "openid", "profile", "aws.cognito.signin.user.admin"],
