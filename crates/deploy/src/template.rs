@@ -205,6 +205,15 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                     "Principal": "*",
                     "FunctionUrlAuthType": "NONE"
                 }
+            },
+            "TokenHandlerInvokePermission": {
+                "Type": "AWS::Lambda::Permission",
+                "Properties": {
+                    "FunctionName": { "Fn::GetAtt": ["TokenHandler", "Arn"] },
+                    "Action": "lambda:InvokeFunction",
+                    "Principal": "*",
+                    "InvokedViaFunctionUrl": true
+                }
             }
         },
         "Outputs": {
