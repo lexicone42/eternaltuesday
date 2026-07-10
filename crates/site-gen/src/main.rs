@@ -205,7 +205,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "login", templates::login_page())?;
     write_page(&out, "table", templates::table_page())?;
     write_page(&out, "settings/passkeys", templates::passkeys_page())?;
-    pages += 8;
+    write_page(&out, "dm", templates::dm_page())?;
+    pages += 9;
     fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;
 
     let spell_count = spells.len();

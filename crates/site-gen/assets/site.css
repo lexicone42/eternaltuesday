@@ -601,3 +601,15 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .pk-name { flex: 1; color: var(--color-text); }
 .pk-when { font-size: var(--text-sm); color: var(--color-text-muted); }
 .pk-empty { padding: var(--space-md); font-style: italic; color: var(--color-text-muted); }
+
+/* ---- DM board ---- */
+.sync { font-size: var(--text-xs); letter-spacing: 0.04em; color: var(--color-text-muted); margin-left: var(--space-sm); }
+.sync--online { color: var(--color-success); }
+.sync--syncing { color: var(--color-warning); }
+.sync--offline { color: var(--color-error); }
+.dmgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--space-md); }
+.dmcard { background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-md); }
+.dmcard__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-sm); margin-bottom: var(--space-sm); }
+.dmcard__name { font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-text); text-decoration: none; }
+.dmcard__name:hover { color: var(--color-accent); }
+.dmcard__class { font-size: var(--text-xs); color: var(--color-text-muted); flex: 1; }

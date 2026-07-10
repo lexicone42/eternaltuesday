@@ -20,6 +20,7 @@ const TUESDAY_CSS: &str = include_str!("../assets/tuesday.css");
 const TUESDAY_JS: &str = include_str!("../assets/tuesday.js");
 const SEARCH_JS: &str = include_str!("../assets/search.js");
 const TABLE_JS: &str = include_str!("../assets/table.js");
+const DM_JS: &str = include_str!("../assets/dm.js");
 const LOGIN_JS: &str = include_str!("../assets/login.js");
 const PASSKEYS_JS: &str = include_str!("../assets/passkeys.js");
 
@@ -1407,6 +1408,27 @@ pub fn passkeys_page() -> Markup {
     base("Passkeys · The Afterdark", "Manage your Afterdark passkeys.", body)
 }
 
+/// The DM board — every character, live, act on anyone (gm-gated client-side;
+/// the API enforces gm server-side).
+pub fn dm_page() -> Markup {
+    let body = html! {
+        div class="page" {
+            (crumb(&[("The Afterdark", Some("/")), ("The Table", Some("/table")), ("DM Board", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "The DM Board" }
+                p class="psub" {
+                    "The whole party, live. Deal damage, set conditions, call rests — it lands on their sheet."
+                    " " span id="sync" class="sync" { "○ connecting…" }
+                }
+            }
+            div id="grid" class="dmgrid" { p class="note" { "Gathering the party…" } }
+            footer class="pfoot" { a class="back" href="/table" { "\u{2190} the table" } }
+        }
+        script type="module" { (PreEscaped(DM_JS)) }
+    };
+    base("DM Board · The Afterdark", "The live party status board for the DM.", body)
+}
+
 /// The Table — session-aware landing (who you are, your character, sign out).
 pub fn table_page() -> Markup {
     let body = html! {
@@ -1427,6 +1449,7 @@ pub fn table_page() -> Markup {
                     li { a class="plist__link" href="/darkness/" { span class="plist__name" { "The Darkness Clock" } span class="plist__meta" { "light is a resource" } } }
                     li { a class="plist__link" href="/party" { span class="plist__name" { "Party Tactics" } span class="plist__meta" { "combos & coverage" } } }
                     li { a class="plist__link" href="/search" { span class="plist__name" { "Search" } span class="plist__meta" { "1,100 pages" } } }
+                    li { a class="plist__link" href="/dm" { span class="plist__name" { "DM Board" } span class="plist__meta" { "live party status" } } }
                     li { a class="plist__link" href="/settings/passkeys" { span class="plist__name" { "Passkeys" } span class="plist__meta" { "one-touch sign-in" } } }
                 }
             }
