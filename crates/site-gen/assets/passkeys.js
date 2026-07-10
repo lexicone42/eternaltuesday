@@ -2,7 +2,7 @@
 import {
   configure, hydrate, isAuthenticated,
   listPasskeys, registerPasskey, deletePasskey, getUserEmail,
-} from '/auth/auth.js';
+} from '/js/auth.js';
 
 configure({
   clientId: '2pstm8mtaksaqvpshs57fs05it',
