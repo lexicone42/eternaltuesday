@@ -123,7 +123,7 @@ fn App() -> impl IntoView {
                         </div>
                     </div>
                 </div>
-                <p class="hint">"Gloomy's birthright is free — but it is concentration, and it tells the dark exactly where you are."</p>
+                <p class="hint">"The brothers' birthright is free — but it is concentration, and it tells the dark exactly where you are."</p>
             </section>
 
             <section class="panel">

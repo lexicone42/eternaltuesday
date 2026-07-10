@@ -1071,11 +1071,13 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 h2 class="section__title" { "What the Sheets Revealed" }
                 p class="lede" { "Corrections from the unsealed sheets (" (sheeted) " of " (pcs.len()) " imported) — the fiction and the math don't always agree." }
                 ul class="bullets" {
-                    li { strong { "The sturdiest of the five is Gloomy" } " — 20 HP to Grozz's 18 and Radek's 17. The fighter is the anvil by position, not by hit points; don't spend the ranger like he's fragile." }
+                    li { strong { "Doom is the true anvil" } " — AC 18 (chain mail + shield), STR 17, Athletics +5, Divine Smite prepared. The wall the party stands behind now has math." }
+                    li { strong { "The oath was taken against orders" } " — Doom is a " em { "Soldier" } " who came out " em { "chaotic" } " good: a man who learned exactly which orders deserve following. He also carries the party treasury (78 gp) and two healing potions." }
+                    li { strong { "The sturdiest of the five is still Gloomy" } " — 20 HP to Doom's and Grozz's 18 and Radek's 17. Don't spend the ranger like he's fragile." }
                     li { strong { "Grozz is secretly a scholar" } " — INT 15 with Arcana and Nature proficiency, plus a longbow and seventy arrows. He's the second lore-checker and a real archer when the door holds itself." }
-                    li { strong { "The party face is the hermit" } " — Radek's CHA 17 and Deception +5 beat everyone. Let the warlock do the talking; the pact apparently taught him how." }
+                    li { strong { "The party face is the hermit" } " — Radek's CHA 17 and Deception +5 beat everyone. Doom adds Intimidation +4, so the party can lie or threaten — but " em { "nobody has Persuasion" } ". Diplomacy will be improvised." }
                     li { strong { "Gloomy is the whole scouting department" } " — Perception +6 with expertise (passive 16), Stealth +5, Sleight of Hand +5, and thieves' tools. Locks, traps, watches, ambushes: his." }
-                    li { strong { "Hex and Hunter's Mark are both confirmed" } " — the concentration-splitting plan below is now fact, not theory." }
+                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — the combos below graduated from theory to sheet-fact. Only Hiram's half remains unsealed." }
                 }
             }
 
@@ -1084,7 +1086,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 p class="prose-p" {
                     "The campaign is named for darkness, and the sheets make it a real tactical problem: "
                     strong { "Grozz and Radek are human and Hiram is a halfling — none of them can see in the dark." }
-                    " Only the McGloomface brothers can. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, and Gloomy was born with " em { "Dancing Lights" } " — but every flame does two things at once:"
+                    " Only the McGloomface brothers can. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, and BOTH brothers were born with " em { "Dancing Lights" } " — but every flame does two things at once:"
                 }
                 ul class="bullets" {
                     li { strong { "Marching order is a light decision." } " The drow scout beyond the lamplight; the humans hold the middle where the light is; nobody with a torch stands next to Gloomy when he's sneaking." }
@@ -1122,10 +1124,11 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
             section class="section" {
                 h2 class="section__title" { "The Concentration Problem" }
-                p class="prose-p" { "Four of the five want to concentrate — Hex, Hunter's Mark, Faerie Fire, Spike Growth. Only one spell per caster, so the fix is coordination:" }
+                p class="prose-p" { "ALL FIVE want to concentrate now — Bless (Doom), Hex (Radek), Hunter's Mark (Gloomy), and Faerie Fire / Spike Growth (Hiram). One spell per caster, so the fix is coordination:" }
                 ul class="bullets" {
-                    li { strong { "Hiram carries the team buff / control" } " — Faerie Fire and Spike Growth touch everyone." }
+                    li { strong { "Pick ONE team buff per fight" } " — Doom's Bless or Hiram's Faerie Fire, not both from one caster's turn-one action; decide by whether the party needs saves (Bless) or advantage (Faerie Fire)." }
                     li { strong { "Radek and Gloomy split the single-target riders" } " — put Hex and Hunter's Mark on " em { "different" } " enemies so they never stack redundantly on one head." }
+                    li { strong { "Doom's smite doesn't concentrate" } " — Divine Smite lands regardless; his concentration slot is purely Bless-or-nothing." }
                 }
             }
 
