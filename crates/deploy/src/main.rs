@@ -472,6 +472,24 @@ async fn auth_bootstrap(args: &[String]) -> Result<()> {
         Some(s) => return Err(format!("auth stack {stack} is {s}; resolve manually").into()),
     }
 
+    // ---- WebAuthn relying party: CFN's UserPool WebAuthn properties are
+    // silently dropped; SetUserPoolMfaConfig is the API that actually works.
+    let pool_id_early = stack_output(&client, &stack, "UserPoolIdOutput").await?;
+    let idp_early = aws_sdk_cognitoidentityprovider::Client::new(&config);
+    idp_early
+        .set_user_pool_mfa_config()
+        .user_pool_id(&pool_id_early)
+        .mfa_configuration(aws_sdk_cognitoidentityprovider::types::UserPoolMfaType::Off)
+        .web_authn_configuration(
+            aws_sdk_cognitoidentityprovider::types::WebAuthnConfigurationType::builder()
+                .relying_party_id(&params.apex_domain)
+                .user_verification(aws_sdk_cognitoidentityprovider::types::UserVerificationType::Preferred)
+                .build(),
+        )
+        .send()
+        .await?;
+    eprintln!("WebAuthn relying party configured: {}", params.apex_domain);
+
     // ---- Ensure the GM user (SDK, not CFN: WEB_AUTHN pools demand an
     // explicit temporary password, which templates must never contain). ----
     let pool_id = stack_output(&client, &stack, "UserPoolIdOutput").await?;

@@ -107,8 +107,9 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                         "PasswordPolicy": { "MinimumLength": 12 },
                         "SignInPolicy": { "AllowedFirstAuthFactors": ["PASSWORD", "WEB_AUTHN"] }
                     },
-                    "WebAuthnRelyingPartyID": a.apex_domain,
-                    "WebAuthnUserVerification": "preferred",
+                    // NB: WebAuthn RP config is applied via SetUserPoolMfaConfig in
+                    // the auth subcommand — the CFN UserPool properties for it are
+                    // silently dropped (verified live: WebAuthnRP stayed null).
                     "AdminCreateUserConfig": { "AllowAdminCreateUserOnly": true },
                     "UserPoolTier": "ESSENTIALS",
                     "Schema": [
