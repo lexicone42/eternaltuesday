@@ -208,6 +208,10 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                     "Environment": { "Variables": {
                         "COGNITO_CLIENT_ID": { "Ref": "UserPoolClient" },
                         "COGNITO_USER_POOL_ID": { "Ref": "UserPool" },
+                        // The library DEFAULTS to us-west-2 when unset; without
+                        // this, JWKS fetches 404 and direct (password/passkey)
+                        // login dies at session persist. Cost: one evening.
+                        "COGNITO_REGION": { "Ref": "AWS::Region" },
                         "COGNITO_DOMAIN": format!("{}.auth.us-east-1.amazoncognito.com", a.cognito_domain_prefix),
                         "SESSION_SECRET": { "Fn::Sub": "{{resolve:secretsmanager:${SessionSecret}}}" },
                         "SESSION_BACKEND": "dynamodb",
