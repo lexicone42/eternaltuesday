@@ -94,3 +94,18 @@ gh workflow run deploy-afterdark.yml
 
 Re-running `seed-states` after level-ups is safe: it only creates missing
 items. To reset a character to content values, delete its DynamoDB item first.
+
+## doctor — stack debugging CLI
+
+Every move from the session-persist incident, encoded:
+
+```bash
+cargo run --release -p doctor -- probe   # endpoint differential (no AWS creds needed)
+cargo run --release -p doctor -- env     # lambda env drift (the COGNITO_REGION class)
+cargo run --release -p doctor -- logs --fn auth --since 60 --filter 'Session creation failed'
+cargo run --release -p doctor -- state [--slug radek]   # live table dump
+```
+
+`probe` ends with a fake-kid JWT that exercises the JWKS path end to end;
+read the verdict with the printed `doctor logs` command ("Signing key not
+found" = healthy, "JWKS fetch failed: HTTP 404" = regional drift).
