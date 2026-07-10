@@ -4529,6 +4529,16 @@ dependencies = [
  "console_error_panic_hook",
  "leptos",
  "proptest",
+ "sheet-model",
+]
+
+[[package]]
+name = "sheet-model"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

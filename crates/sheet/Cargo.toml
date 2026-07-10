@@ -6,6 +6,7 @@ license.workspace = true
 description = "Interactive character sheet — Leptos CSR spike"
 
 [dependencies]
+sheet-model = { path = "../sheet-model" }
 leptos = { version = "0.8", features = ["csr"] }
 console_error_panic_hook = "0.1"
 
