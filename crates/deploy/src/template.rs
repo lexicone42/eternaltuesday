@@ -560,8 +560,15 @@ pub fn site_stack(domain: &str, hosted_zone_id: &str) -> Value {
                                 "Sid": "AllowCloudFrontOAC",
                                 "Effect": "Allow",
                                 "Principal": { "Service": "cloudfront.amazonaws.com" },
-                                "Action": "s3:GetObject",
-                                "Resource": { "Fn::Sub": "${SiteBucket.Arn}/*" },
+                                // ListBucket lets S3 answer a missing key with a REAL
+                                // 404 (not 403), so the distribution's error page only
+                                // fires on 404 and Lambda 403s reach the browser
+                                // honestly instead of masquerading as the dark page.
+                                "Action": ["s3:GetObject", "s3:ListBucket"],
+                                "Resource": [
+                                    { "Fn::GetAtt": ["SiteBucket", "Arn"] },
+                                    { "Fn::Sub": "${SiteBucket.Arn}/*" }
+                                ],
                                 "Condition": {
                                     "StringEquals": {
                                         "AWS:SourceArn": {
@@ -705,18 +712,17 @@ pub fn site_stack(domain: &str, hosted_zone_id: &str) -> Value {
                                 "FunctionARN": { "Fn::GetAtt": ["UrlRewriteFunction", "FunctionARN"] }
                             }]
                         },
+                        // 404-only, and a SHORT error TTL: custom error responses are
+                        // distribution-wide, so they also rewrite Lambda (/auth/*,
+                        // /api/*) errors. The old 403->404 mapping disguised token-
+                        // handler 403s as the dark page, and the 300s TTL served the
+                        // disguise from cache — a two-layer debugging trap.
                         "CustomErrorResponses": [
                             {
                                 "ErrorCode": 404,
                                 "ResponseCode": 404,
                                 "ResponsePagePath": "/404.html",
-                                "ErrorCachingMinTTL": 300
-                            },
-                            {
-                                "ErrorCode": 403,
-                                "ResponseCode": 404,
-                                "ResponsePagePath": "/404.html",
-                                "ErrorCachingMinTTL": 300
+                                "ErrorCachingMinTTL": 10
                             }
                         ]
                     }
