@@ -74,11 +74,12 @@ jobs:
           cp -R crates/darkness/dist/. dist-rusty/darkness/
 
       # The l42 token handler (vendored v0.22.0) — arm64 Lambda bootstrap.
-      - name: Build token handler (cargo-lambda)
+      - name: Build Lambdas (cargo-lambda)
         run: |
           pip3 install cargo-lambda==1.9.1
-          cargo lambda build --release --arm64 -p l42-token-handler
+          cargo lambda build --release --arm64 -p l42-token-handler -p api
           (cd target/lambda/l42-token-handler && zip -q bootstrap.zip bootstrap)
+          (cd target/lambda/api && zip -q bootstrap.zip bootstrap)
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -96,6 +97,8 @@ jobs:
             --dist dist-rusty \
             --auth-stack AfterdarkAuthStack \
             --auth-lambda-zip target/lambda/l42-token-handler/bootstrap.zip \
+            --api-stack AfterdarkApiStack \
+            --api-lambda-zip target/lambda/api/bootstrap.zip \
             --replace-foreign
 
       - name: Output deployment URL

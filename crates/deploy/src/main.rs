@@ -45,9 +45,11 @@ async fn main() -> Result<()> {
         }
         "deploy" => deploy(&args).await,
         "auth" => auth_bootstrap(&args).await,
+        "api-bootstrap" => api_bootstrap(&args).await,
+        "seed-states" => seed_states(&args).await,
         "delete" => delete(&args).await,
         _ => {
-            eprintln!("usage: deploy <synth|deploy|auth|delete> [args]  (see crate docs)");
+            eprintln!("usage: deploy <synth|deploy|auth|api-bootstrap|seed-states|delete> [args]");
             std::process::exit(2);
         }
     }
@@ -180,11 +182,35 @@ async fn deploy(args: &[String]) -> Result<()> {
     }
 
 
+    // ---- 0b. API (optional): read outputs + refresh code (same pattern) ----
+    let mut api_url_domain: Option<String> = None;
+    if let Some(api_stack) = arg(args, "--api-stack") {
+        match stack_output(&client, &api_stack, "FunctionUrlDomainOutput").await {
+            Ok(d) => api_url_domain = Some(d),
+            Err(_) => eprintln!("api stack {api_stack} not found — deploying WITHOUT /api routing."),
+        }
+        if api_url_domain.is_some() {
+            if let Some(zip) = arg(args, "--api-lambda-zip") {
+                let function = stack_output(&client, &api_stack, "ApiHandlerNameOutput").await?;
+                let bytes = std::fs::read(&zip)?;
+                let lambda = aws_sdk_lambda::Client::new(&config);
+                match lambda.update_function_code().function_name(&function)
+                    .zip_file(aws_sdk_lambda::primitives::Blob::new(bytes)).send().await {
+                    Ok(_) => eprintln!("api code updated: {function}"),
+                    Err(e) => eprintln!("api code update skipped ({e}) — continuing"),
+                }
+            }
+        }
+    }
+
     // ---- 1. Ensure the stack ----
     let zone_id = hosted_zone_id(&config, &zone_name).await?;
     let mut tpl = template::site_stack(&domain, &zone_id);
     if let Some(url_domain) = &auth_url_domain {
         template::add_auth_routing(&mut tpl, url_domain);
+    }
+    if let Some(url_domain) = &api_url_domain {
+        template::add_api_routing(&mut tpl, url_domain);
     }
     let body = serde_json::to_string(&tpl)?;
 
@@ -540,4 +566,91 @@ fn temp_password() -> Result<String> {
     f.read_exact(&mut b)?;
     let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
     Ok(format!("Tmp!{hex}"))
+}
+
+/// LOCAL bootstrap of the API stack (state table + Lambda). Reads pool/client
+/// from the auth stack so the API can validate id_tokens.
+async fn api_bootstrap(args: &[String]) -> Result<()> {
+    let stack = arg(args, "--stack").unwrap_or_else(|| "AfterdarkApiStack".into());
+    let auth_stack = arg(args, "--auth-stack").unwrap_or_else(|| "AfterdarkAuthStack".into());
+    let site_stack = arg(args, "--site-stack").unwrap_or_else(|| "AfterdarkSiteStack".into());
+    let zip = required(args, "--lambda-zip")?;
+
+    let config = aws().await;
+    let client = cfn::Client::new(&config);
+
+    let pool_id = stack_output(&client, &auth_stack, "UserPoolIdOutput").await?;
+    let client_id = stack_output(&client, &auth_stack, "UserPoolClientIdOutput").await?;
+    let bucket = stack_output(&client, &site_stack, "SiteBucketNameOutput").await?;
+
+    let bytes = std::fs::read(&zip)?;
+    let key = format!("_lambda/api-{:x}.zip", Md5::digest(&bytes));
+    let s3c = s3::Client::new(&config);
+    s3c.put_object().bucket(&bucket).key(&key).body(bytes.into()).send().await?;
+    eprintln!("staged api bootstrap: s3://{bucket}/{key}");
+
+    let params = template::ApiParams { lambda_s3_bucket: bucket, lambda_s3_key: key, pool_id, client_id };
+    let body = serde_json::to_string(&template::api_stack(&params))?;
+
+    if stack_status(&client, &stack).await.as_deref() == Some("ROLLBACK_COMPLETE") {
+        client.delete_stack().stack_name(&stack).send().await?;
+        wait_settled(&client, &stack, true).await?;
+    }
+    match stack_status(&client, &stack).await.as_deref() {
+        None | Some("DELETE_COMPLETE") => {
+            eprintln!("creating api stack {stack}…");
+            client.create_stack().stack_name(&stack)
+                .capabilities(cfn::types::Capability::CapabilityNamedIam)
+                .template_body(&body).send().await?;
+            wait_settled(&client, &stack, false).await?;
+        }
+        Some(s) if s.ends_with("_COMPLETE") => {
+            eprintln!("updating api stack {stack}…");
+            match client.update_stack().stack_name(&stack)
+                .capabilities(cfn::types::Capability::CapabilityNamedIam)
+                .template_body(&body).send().await {
+                Ok(_) => wait_settled(&client, &stack, false).await?,
+                Err(e) if format!("{e:?}").contains("No updates are to be performed") => eprintln!("  unchanged"),
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Some(s) => return Err(format!("api stack {stack} is {s}; resolve manually").into()),
+    }
+    for k in ["FunctionUrlDomainOutput", "ApiHandlerNameOutput", "StateTableOutput"] {
+        eprintln!("  {k} = {}", stack_output(&client, &stack, k).await?);
+    }
+    eprintln!("api stack ready. Next: seed-states, dispatch deploy-oidc, push --api-stack.");
+    Ok(())
+}
+
+/// Load initial character states into the table — conditional put, so it
+/// NEVER clobbers live play (only creates absent items).
+async fn seed_states(args: &[String]) -> Result<()> {
+    let seed = required(args, "--seed")?;
+    let api_stack = arg(args, "--api-stack").unwrap_or_else(|| "AfterdarkApiStack".into());
+    let config = aws().await;
+    let cfnc = cfn::Client::new(&config);
+    let table = stack_output(&cfnc, &api_stack, "StateTableOutput").await?;
+    let db = aws_sdk_dynamodb::Client::new(&config);
+
+    let raw = std::fs::read_to_string(&seed)?;
+    let states: Vec<serde_json::Value> = serde_json::from_str(&raw)?;
+    let (mut created, mut kept) = (0, 0);
+    for st in &states {
+        let slug = st["slug"].as_str().ok_or("seed entry missing slug")?;
+        let put = db.put_item().table_name(&table)
+            .item("slug", aws_sdk_dynamodb::types::AttributeValue::S(slug.into()))
+            .item("state", aws_sdk_dynamodb::types::AttributeValue::S(st.to_string()))
+            .item("version", aws_sdk_dynamodb::types::AttributeValue::N("1".into()))
+            .item("updated_by", aws_sdk_dynamodb::types::AttributeValue::S("seed".into()))
+            .condition_expression("attribute_not_exists(slug)")
+            .send().await;
+        match put {
+            Ok(_) => { created += 1; eprintln!("  seeded {slug}"); }
+            Err(e) if format!("{e:?}").contains("ConditionalCheckFailed") => { kept += 1; }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    eprintln!("seed: {created} created, {kept} already live (untouched)");
+    Ok(())
 }

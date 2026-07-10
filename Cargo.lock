@@ -1556,6 +1556,7 @@ dependencies = [
  "aws-sdk-cloudformation",
  "aws-sdk-cloudfront",
  "aws-sdk-cognitoidentityprovider",
+ "aws-sdk-dynamodb",
  "aws-sdk-lambda",
  "aws-sdk-route53",
  "aws-sdk-s3",
@@ -4619,6 +4620,7 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
+ "sheet-model",
  "walkdir",
  "yaml_serde",
 ]

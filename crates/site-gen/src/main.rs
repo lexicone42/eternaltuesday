@@ -134,6 +134,30 @@ fn main() -> Result<(), Box<dyn Error>> {
         search.push(templates::SearchEntry { title: t.into(), path: p.into(), kind: k, text: x.into() });
     }
 
+    // ---- Character-state seed (initial live-table state per PC) ----
+    // Written only when --seed-out is passed (the API bootstrap uses it);
+    // never served, so it's not part of dist.
+    if let Some(seed_path) = std::env::args().position(|a| a == "--seed-out").and_then(|i| std::env::args().nth(i + 1)) {
+        let seed: Vec<sheet_model::SheetState> = pcs.iter().map(|e| {
+            let c = &e.meta;
+            let max_hp = c.combat.as_ref().and_then(|x| x.max_hp).unwrap_or(1);
+            let mut st = sheet_model::SheetState::new(e.slug.clone(), c.name.clone(), max_hp);
+            st.class_line = [c.race.clone(), c.class.clone(), c.level.map(|l| format!("Lvl {l}"))]
+                .into_iter().flatten().collect::<Vec<_>>().join(" ");
+            if let Some(sc) = &c.spellcasting {
+                if let Some(p) = &sc.pact_slots {
+                    st.slots_total = p.total;
+                    st.short_rest_slots = true; // pact magic returns on a short rest
+                } else {
+                    st.slots_total = sc.spell_slots.iter().map(|s| s.total).sum();
+                }
+            }
+            st
+        }).collect();
+        std::fs::write(&seed_path, serde_json::to_vec_pretty(&seed)?)?;
+        eprintln!("wrote {} character seeds -> {}", seed.len(), seed_path);
+    }
+
     // ---- Render ----
     let _ = fs::remove_dir_all(&out);
     fs::create_dir_all(&out)?;

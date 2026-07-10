@@ -333,25 +333,166 @@ pub fn auth_stack(a: &AuthParams) -> Value {
 /// Add the /auth/* origin + behavior to a site template. The Function URL
 /// host comes from the auth stack's outputs — the site stack owns no auth
 /// resources, so CI needs no auth-resource permissions.
-pub fn add_auth_routing(tpl: &mut Value, function_url_domain: &str) {
+/// Append a Function-URL origin + a CacheBehavior for `path_pattern` to a
+/// site template. Appends (never replaces) so /auth/* and /api/* coexist.
+/// Managed policies: CachingDisabled + AllViewerExceptHostHeader.
+pub fn add_edge_route(tpl: &mut Value, origin_id: &str, function_url_domain: &str, path_pattern: &str) {
     let dist = tpl["Resources"]["Distribution"]["Properties"]["DistributionConfig"]
         .as_object_mut()
         .expect("distribution config");
     dist["Origins"].as_array_mut().expect("origins").push(json!({
-        "Id": "token-handler",
+        "Id": origin_id,
         "DomainName": function_url_domain,
         "CustomOriginConfig": { "OriginProtocolPolicy": "https-only", "OriginSSLProtocols": ["TLSv1.2"] }
     }));
-    dist.insert("CacheBehaviors".into(), json!([{
-        "PathPattern": "/auth/*",
-        "TargetOriginId": "token-handler",
+    let behavior = json!({
+        "PathPattern": path_pattern,
+        "TargetOriginId": origin_id,
         "ViewerProtocolPolicy": "https-only",
         "AllowedMethods": ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"],
         "CachedMethods": ["GET", "HEAD"],
         "Compress": true,
         "CachePolicyId": "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
         "OriginRequestPolicyId": "b689b0a8-53d0-40ab-baf2-68738e2966ac"
-    }]));
+    });
+    dist.entry("CacheBehaviors")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .expect("cache behaviors")
+        .push(behavior);
+}
+
+pub fn add_auth_routing(tpl: &mut Value, function_url_domain: &str) {
+    add_edge_route(tpl, "token-handler", function_url_domain, "/auth/*");
+}
+
+pub fn add_api_routing(tpl: &mut Value, function_url_domain: &str) {
+    add_edge_route(tpl, "api-handler", function_url_domain, "/api/*");
+}
+
+/// Parameters for the ONE-TIME, locally-bootstrapped API stack (state table +
+/// live-table Lambda). Like auth, all creates stay control-plane; CI only
+/// updates the Lambda's code.
+pub struct ApiParams {
+    pub lambda_s3_bucket: String,
+    pub lambda_s3_key: String,
+    /// From the auth stack — the API validates id_tokens against these.
+    pub pool_id: String,
+    pub client_id: String,
+}
+
+/// Synthesize the standalone API stack (bootstrapped locally, once).
+pub fn api_stack(a: &ApiParams) -> Value {
+    json!({
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Description": "Afterdark live-table API: character-state table + Rust Lambda (synthesized by crates/deploy; bootstrapped locally)",
+        "Resources": {
+            "StateTable": {
+                "Type": "AWS::DynamoDB::Table",
+                "DeletionPolicy": "Retain",
+                "UpdateReplacePolicy": "Retain",
+                "Properties": {
+                    "TableName": { "Fn::Sub": "${AWS::StackName}-character-state" },
+                    "BillingMode": "PAY_PER_REQUEST",
+                    "AttributeDefinitions": [{ "AttributeName": "slug", "AttributeType": "S" }],
+                    "KeySchema": [{ "AttributeName": "slug", "KeyType": "HASH" }],
+                    "PointInTimeRecoverySpecification": { "PointInTimeRecoveryEnabled": true }
+                }
+            },
+            "ApiRole": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "RoleName": { "Fn::Sub": "${AWS::StackName}-api" },
+                    "AssumeRolePolicyDocument": {
+                        "Version": "2012-10-17",
+                        "Statement": [{ "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }]
+                    },
+                    "ManagedPolicyArns": [
+                        "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole",
+                        "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
+                    ],
+                    "Policies": [{
+                        "PolicyName": "state",
+                        "PolicyDocument": {
+                            "Version": "2012-10-17",
+                            "Statement": [{
+                                "Effect": "Allow",
+                                "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Scan"],
+                                "Resource": { "Fn::GetAtt": ["StateTable", "Arn"] }
+                            }]
+                        }
+                    }]
+                }
+            },
+            "ApiHandler": {
+                "Type": "AWS::Lambda::Function",
+                "Properties": {
+                    "FunctionName": { "Fn::Sub": "${AWS::StackName}-api" },
+                    "Runtime": "provided.al2023",
+                    "Architectures": ["arm64"],
+                    "Handler": "bootstrap",
+                    "MemorySize": 256,
+                    "Timeout": 15,
+                    "Role": { "Fn::GetAtt": ["ApiRole", "Arn"] },
+                    "Code": { "S3Bucket": a.lambda_s3_bucket, "S3Key": a.lambda_s3_key },
+                    "TracingConfig": { "Mode": "Active" },
+                    "Environment": { "Variables": {
+                        "DYNAMODB_TABLE": { "Ref": "StateTable" },
+                        "COGNITO_USER_POOL_ID": a.pool_id,
+                        "COGNITO_CLIENT_ID": a.client_id,
+                        "RUST_LOG": "info"
+                    }}
+                }
+            },
+            "ApiUrl": {
+                "Type": "AWS::Lambda::Url",
+                "Properties": { "TargetFunctionArn": { "Fn::GetAtt": ["ApiHandler", "Arn"] }, "AuthType": "NONE" }
+            },
+            // NONE-auth Function URLs need BOTH grants (see the token handler).
+            "ApiUrlPermission": {
+                "Type": "AWS::Lambda::Permission",
+                "Properties": {
+                    "FunctionName": { "Fn::GetAtt": ["ApiHandler", "Arn"] },
+                    "Action": "lambda:InvokeFunctionUrl", "Principal": "*", "FunctionUrlAuthType": "NONE"
+                }
+            },
+            "ApiInvokePermission": {
+                "Type": "AWS::Lambda::Permission",
+                "Properties": {
+                    "FunctionName": { "Fn::GetAtt": ["ApiHandler", "Arn"] },
+                    "Action": "lambda:InvokeFunction", "Principal": "*", "InvokedViaFunctionUrl": true
+                }
+            },
+            "ApiErrorsAlarm": {
+                "Type": "AWS::CloudWatch::Alarm",
+                "Properties": {
+                    "AlarmName": { "Fn::Sub": "${AWS::StackName}-api-errors" },
+                    "AlarmDescription": "Live-table API errors",
+                    "Namespace": "AWS/Lambda", "MetricName": "Errors", "Statistic": "Sum",
+                    "Period": 300, "EvaluationPeriods": 1, "Threshold": 1,
+                    "ComparisonOperator": "GreaterThanOrEqualToThreshold", "TreatMissingData": "notBreaching",
+                    "Dimensions": [{ "Name": "FunctionName", "Value": { "Ref": "ApiHandler" } }]
+                }
+            }
+        },
+        "Outputs": {
+            "FunctionUrlDomainOutput": {
+                "Description": "API Function URL host (for the CloudFront origin)",
+                "Value": { "Fn::Select": [2, { "Fn::Split": ["/", { "Fn::GetAtt": ["ApiUrl", "FunctionUrl"] }] }] },
+                "Export": { "Name": { "Fn::Sub": "${AWS::StackName}-FunctionUrlDomain" } }
+            },
+            "ApiHandlerNameOutput": {
+                "Description": "API Lambda name (CI updates its code)",
+                "Value": { "Ref": "ApiHandler" },
+                "Export": { "Name": { "Fn::Sub": "${AWS::StackName}-ApiHandlerName" } }
+            },
+            "StateTableOutput": {
+                "Description": "Character-state table name",
+                "Value": { "Ref": "StateTable" },
+                "Export": { "Name": { "Fn::Sub": "${AWS::StackName}-StateTable" } }
+            }
+        }
+    })
 }
 
 /// Synthesize the complete site-stack template.

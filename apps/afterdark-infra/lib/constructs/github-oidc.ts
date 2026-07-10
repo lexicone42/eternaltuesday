@@ -269,7 +269,10 @@ export class GithubOidc extends Construct {
       new iam.PolicyStatement({
         sid: 'TokenHandlerCodeUpdate',
         actions: ['lambda:UpdateFunctionCode', 'lambda:GetFunction', 'lambda:GetFunctionConfiguration'],
-        resources: [`arn:aws:lambda:${region}:${account}:function:AfterdarkAuthStack-token-handler`],
+        resources: [
+          `arn:aws:lambda:${region}:${account}:function:AfterdarkAuthStack-token-handler`,
+          `arn:aws:lambda:${region}:${account}:function:AfterdarkApiStack-api`,
+        ],
       })
     );
 
