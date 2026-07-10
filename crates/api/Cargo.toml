@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 sheet-model = { path = "../sheet-model" }
+darkness-model = { path = "../darkness-model" }
 axum = { version = "0.8", features = ["json"] }
 lambda_http = "0.14"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

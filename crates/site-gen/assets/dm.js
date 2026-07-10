@@ -5,7 +5,29 @@ const CONDITIONS = ['Blinded','Charmed','Frightened','Grappled','Incapacitated',
 const grid = document.getElementById('grid');
 const pip = document.getElementById('sync');
 const local = {}; // slug -> latest state (optimistic + reconciled)
+let feed = [];    // merged recent actions, newest first (server truth)
 
+function actText(a){
+  switch(a.kind){
+    case 'damage': return 'took '+a.value+' damage';
+    case 'heal': return 'healed '+a.value;
+    case 'add_temp': return 'gained '+a.value+' temp HP';
+    case 'toggle_slot': return 'toggled a spell slot';
+    case 'short_rest': return 'took a short rest';
+    case 'long_rest': return 'took a long rest';
+    case 'death_success': return 'death save \u2713';
+    case 'death_failure': return 'death save \u2717';
+    case 'add_condition': return 'is now '+a.value;
+    case 'remove_condition': return 'shed a condition';
+    case 'set_concentration': return a.value ? 'is concentrating on '+a.value : 'dropped concentration';
+    case 'revive': return 'was revived';
+    default: return a.kind;
+  }
+}
+function ago(at){
+  const s=Math.max(0,Math.floor(Date.now()/1000-at));
+  return s<60?s+'s ago':s<3600?Math.floor(s/60)+'m ago':Math.floor(s/3600)+'h ago';
+}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function hpColor(f){return f<=0.25?'var(--color-error)':f<=0.5?'var(--color-warning)':'var(--color-success)';}
 
@@ -34,6 +56,10 @@ function card(s){
       <button class="btn btn--heal" data-slug="${esc(s.slug)}" data-act="heal" data-v="1">+1</button>
       <button class="btn btn--heal" data-slug="${esc(s.slug)}" data-act="heal" data-v="5">+5</button>
     </div>
+    ${s.hp===0 && s.death_failures<3 && s.death_successes<3 ? `<div class="btn-row">
+      <button class="btn btn--sm btn--heal" data-slug="${esc(s.slug)}" data-act="death_success">save \u2713</button>
+      <button class="btn btn--sm btn--dmg" data-slug="${esc(s.slug)}" data-act="death_failure">save \u2717</button>
+    </div>` : ''}
     <div class="chips">${conds}</div>
     <div class="btn-row btn-row--wrap">
       <select class="filter dm-cond" data-slug="${esc(s.slug)}"><option value="">+ condition…</option>${CONDITIONS.map(c=>'<option>'+c+'</option>').join('')}</select>
@@ -46,6 +72,11 @@ function card(s){
 function render(){
   const slugs = Object.keys(local).sort((a,b)=>local[a].name.localeCompare(local[b].name));
   grid.innerHTML = slugs.map(s=>card(local[s])).join('') || '<p class="note">No characters seeded yet.</p>';
+  const f = document.getElementById('feed');
+  if(f) f.innerHTML = feed.length ? feed.map(e=>
+    '<li class="feed__item"><strong>'+esc(e.name)+'</strong> '+esc(actText(e.action))
+    +' <span class="feed__meta">'+(e.gm?'DM':esc((e.who||'').split('@')[0]))+' \u00b7 '+ago(e.at)+'</span></li>'
+  ).join('') : '<li class="feed__item feed__item--empty">Quiet so far. It will not stay that way.</li>';
 }
 
 // Optimistic: apply a coarse local echo so the UI moves instantly; the server
@@ -56,6 +87,8 @@ function optimistic(slug, act, v){
   else if(act==='heal') s.hp=Math.min(s.max_hp,s.hp+v);
   else if(act==='long_rest'){ s.hp=s.max_hp; s.temp_hp=0; s.conditions=[]; }
   else if(act==='revive') s.hp=Math.max(1,s.hp);
+  else if(act==='death_success') s.death_successes=Math.min(3,s.death_successes+1);
+  else if(act==='death_failure') s.death_failures=Math.min(3,s.death_failures+1);
   render();
 }
 
@@ -64,6 +97,8 @@ function actionFor(act, v){
   if(act==='heal') return {kind:'heal',value:v};
   if(act==='long_rest') return {kind:'long_rest'};
   if(act==='revive') return {kind:'revive'};
+  if(act==='death_success') return {kind:'death_success'};
+  if(act==='death_failure') return {kind:'death_failure'};
   return null;
 }
 
@@ -88,12 +123,14 @@ onSyncStatus((st)=>{ pip.textContent = st==='online'?'● live':st==='syncing'?'
 
 (async ()=>{
   await initAuth();
-  if(!isGm()){ document.querySelector('.page').innerHTML='<p class="note">The board is the DM\\'s chair. <a href="/table">Back to the table →</a></p>'; return; }
+  if(!isGm()){ document.querySelector('.page').innerHTML='<p class="note">The board is the DM’s chair. <a href="/table">Back to the table →</a></p>'; return; }
   const load=async()=>{
-    const all=await getAll();
+    const all=await getAll(); // [{state, log}]
+    feed = all.flatMap(e=>e.log.map(l=>({...l, slug:e.state.slug, name:e.state.name})))
+      .sort((a,b)=>b.at-a.at).slice(0,12);
     // Skip clobbering optimistic state while our own actions are still in flight.
     if(pendingCount()>0) return all;
-    all.forEach(s=>{ local[s.slug]=s; });
+    all.forEach(e=>{ local[e.state.slug]=e.state; });
     return all;
   };
   await load(); render();

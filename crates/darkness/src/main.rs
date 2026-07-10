@@ -7,6 +7,45 @@ mod state;
 use gloo_storage::{LocalStorage, Storage};
 use leptos::prelude::*;
 use state::{Action, LightState, SourceKind, apply};
+use wasm_bindgen::prelude::*;
+
+// Bridge to livetable.js (set up by index.html). Three modes:
+//   solo  — not logged in: the original localStorage clock, private
+//   watch — logged-in player: sees the table's clock live, cannot touch it
+//   gm    — the DM: every tick is enqueued (offline-durable) and broadcast
+#[wasm_bindgen(inline_js = r#"
+export function darkness_mode() { return window.darknessMode ? window.darknessMode() : null; }
+export function darkness_latest() { return window.darknessLatest ? window.darknessLatest() : null; }
+export function darkness_enqueue(j) { if (window.darknessEnqueue) window.darknessEnqueue(j); }
+export function darkness_pending() { return window.darknessPending ? window.darknessPending() : false; }
+"#)]
+extern "C" {
+    fn darkness_mode() -> Option<String>;
+    fn darkness_latest() -> Option<String>;
+    fn darkness_enqueue(action_json: &str);
+    fn darkness_pending() -> bool;
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Solo,
+    Watch,
+    Gm,
+}
+
+fn bridge_mode() -> Mode {
+    match darkness_mode().as_deref() {
+        Some("gm") => Mode::Gm,
+        Some("watch") => Mode::Watch,
+        _ => Mode::Solo,
+    }
+}
+
+fn latest_from_bridge() -> Option<LightState> {
+    let json = darkness_latest()?;
+    let v: serde_json::Value = serde_json::from_str(&json).ok()?;
+    serde_json::from_value(v.get("state")?.clone()).ok()
+}
 
 const STORE_KEY: &str = "afterdark-darkness-clock";
 
@@ -30,11 +69,54 @@ fn fmt_time(mins: u32) -> String {
 #[component]
 fn App() -> impl IntoView {
     let clock = RwSignal::new(load());
-    let dispatch = move |a: Action| {
-        clock.update(|s| {
+    let mode = RwSignal::new(Mode::Solo);
+
+    // Adopt the live mode + reconcile to the table's clock. Reconcile is
+    // gated on an empty action queue (the livetable contract) so a poll
+    // never reverts the DM's in-flight tick.
+    Effect::new(move |_| {
+        let tick = gloo_timers::callback::Interval::new(1500, move || {
+            let m = bridge_mode();
+            if mode.get_untracked() != m {
+                mode.set(m);
+            }
+            if m != Mode::Solo && !darkness_pending() {
+                if let Some(next) = latest_from_bridge() {
+                    clock.update(|s| {
+                        if *s != next {
+                            *s = next;
+                        }
+                    });
+                }
+            }
+        });
+        tick.forget();
+    });
+
+    let dispatch = move |a: Action| match mode.get_untracked() {
+        // Players watch the dark; they do not command it.
+        Mode::Watch => {}
+        Mode::Gm => {
+            if let Ok(json) = serde_json::to_string(&a) {
+                darkness_enqueue(&json);
+            }
+            clock.update(|s| *s = apply(s.clone(), a));
+        }
+        Mode::Solo => clock.update(|s| {
             *s = apply(s.clone(), a);
             save(s);
-        })
+        }),
+    };
+
+    let mode_attr = move || match mode.get() {
+        Mode::Solo => "solo",
+        Mode::Watch => "watch",
+        Mode::Gm => "gm",
+    };
+    let mode_line = move || match mode.get() {
+        Mode::Solo => "solo clock — log in and it becomes the table's",
+        Mode::Watch => "the table's clock — only the DM commands the dark",
+        Mode::Gm => "you command the dark — every tick reaches the party",
     };
 
     let level = move || clock.get().light_level();
@@ -46,7 +128,7 @@ fn App() -> impl IntoView {
 
     view! {
         <div class="veil-dark" data-mood=mood aria-hidden="true"></div>
-        <main class="clock-app" data-mood=mood>
+        <main class="clock-app" data-mood=mood data-live=mode_attr>
             <header class="head">
                 <h1>"The Darkness Clock"</h1>
                 <p class="sub">"Light is a resource. The deeper the descent, the more every hour matters."</p>
@@ -141,7 +223,7 @@ fn App() -> impl IntoView {
 
             <footer class="foot">
                 <a href="/party">"← the party"</a>
-                <span class="note">"seeded from the party's actual packs: 20 torches, 12 flasks, one lamp"</span>
+                <span class="note">{mode_line}</span>
             </footer>
         </main>
     }

@@ -1,0 +1,12 @@
+[package]
+name = "darkness-model"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "The Darkness Clock's rules — shared by the WASM page and the API (the sheet-model pattern)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+proptest = "1"

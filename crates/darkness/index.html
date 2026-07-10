@@ -53,7 +53,35 @@
       .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid var(--border); }
       .foot a { color: var(--accent); text-decoration: none; }
       .foot .note { font-size: 0.72rem; font-style: italic; color: var(--muted); text-align: right; }
+      /* watch mode: players see the clock, only the DM touches it */
+      [data-live="watch"] .btn, [data-live="watch"] .chip__x { display: none; }
+      [data-live="gm"] .note, [data-live="watch"] .note { color: var(--accent, #c9a227); }
     </style>
+
+    <!-- Bridge: livetable.js owns auth/queue/poll; the WASM owns rules + UI.
+         Public page — no login required; logging in upgrades solo -> live. -->
+    <script type="module">
+      import {
+        tryAuth, isGm, getDarkness, enqueue, onServerState, poll, pendingCount,
+      } from '/js/livetable.js';
+
+      let mode = 'solo';
+      let latest = null; // {state, version}
+
+      window.darknessMode = () => mode;
+      window.darknessLatest = () => (latest ? JSON.stringify(latest) : null);
+      window.darknessEnqueue = (j) => enqueue('darkness', JSON.parse(j));
+      window.darknessPending = () => pendingCount() > 0;
+
+      if (await tryAuth()) {
+        try {
+          latest = await getDarkness();
+          mode = isGm() ? 'gm' : 'watch';
+          onServerState((slug, r) => { if (slug === 'darkness') latest = r; });
+          poll(() => getDarkness(), (r) => { if (pendingCount() === 0) latest = r; }, 2500, () => {});
+        } catch (e) { /* API unreachable: stay solo */ }
+      }
+    </script>
   </head>
   <body></body>
 </html>

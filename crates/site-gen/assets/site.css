@@ -613,3 +613,7 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .dmcard__name { font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-text); text-decoration: none; }
 .dmcard__name:hover { color: var(--color-accent); }
 .dmcard__class { font-size: var(--text-xs); color: var(--color-text-muted); flex: 1; }
+.feed { list-style: none; margin: 0 0 var(--space-lg); padding: var(--space-sm) var(--space-md); background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); max-height: 9.5rem; overflow-y: auto; }
+.feed__item { font-size: var(--text-sm); padding: 0.15rem 0; color: var(--color-text-secondary); }
+.feed__item--empty { font-style: italic; color: var(--color-text-muted); }
+.feed__meta { font-size: var(--text-xs); color: var(--color-text-muted); margin-left: var(--space-xs); }

@@ -58,6 +58,7 @@ async fn main() {
     let router = Router::new()
         .route("/api/state", get(get_all))
         .route("/api/state/{slug}", get(get_one).patch(patch_one))
+        .route("/api/darkness", get(get_darkness).patch(patch_darkness))
         .route("/api/health", get(|| async { "ok" }))
         .with_state(app);
 
@@ -95,6 +96,32 @@ fn parse_item(item: &std::collections::HashMap<String, AttributeValue>) -> Optio
     Some((state, version))
 }
 
+/// One entry in a character's recent-action log (the /dm activity feed).
+#[derive(Serialize, Deserialize, Clone)]
+struct LogEntry {
+    who: String,
+    gm: bool,
+    /// Epoch seconds, server clock.
+    at: u64,
+    action: Action,
+}
+
+const LOG_KEEP: usize = 10;
+
+fn parse_log(item: &std::collections::HashMap<String, AttributeValue>) -> Vec<LogEntry> {
+    item.get("log")
+        .and_then(|v| v.as_s().ok())
+        .and_then(|j| serde_json::from_str(j).ok())
+        .unwrap_or_default()
+}
+
+fn now_epoch() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 // ---------- routes ----------
 
 #[derive(Serialize)]
@@ -103,16 +130,24 @@ struct StateResponse {
     version: u64,
 }
 
-async fn get_all(State(app): State<Arc<App>>, headers: HeaderMap) -> ApiResult<Json<Vec<SheetState>>> {
+#[derive(Serialize)]
+struct BoardEntry {
+    state: SheetState,
+    log: Vec<LogEntry>,
+}
+
+async fn get_all(State(app): State<Arc<App>>, headers: HeaderMap) -> ApiResult<Json<Vec<BoardEntry>>> {
     let claims = authenticate(&app, &headers).await?;
     if !claims.is_gm() {
         return Err(err(StatusCode::FORBIDDEN, "the board is the DM's chair"));
     }
     let out = app.db.scan().table_name(&app.table).send().await
         .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
-    let mut states: Vec<SheetState> = out.items().iter().filter_map(|i| parse_item(i).map(|(s, _)| s)).collect();
-    states.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(Json(states))
+    let mut entries: Vec<BoardEntry> = out.items().iter()
+        .filter_map(|i| parse_item(i).map(|(s, _)| BoardEntry { state: s, log: parse_log(i) }))
+        .collect();
+    entries.sort_by(|a, b| a.state.name.cmp(&b.state.name));
+    Ok(Json(entries))
 }
 
 async fn get_one(
@@ -155,6 +190,13 @@ async fn patch_one(
             .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
         let (state, version) = out.item().and_then(parse_item)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "character not seeded"))?;
+        let mut log = out.item().map(parse_log).unwrap_or_default();
+        log.push(LogEntry { who: claims.who(), gm: claims.is_gm(), at: now_epoch(), action: body.action.clone() });
+        if log.len() > LOG_KEEP {
+            let cut = log.len() - LOG_KEEP;
+            log.drain(..cut);
+        }
+        let log_json = serde_json::to_string(&log).expect("serialize log");
 
         let next = apply(state, body.action.clone());
         let next_json = serde_json::to_string(&next).expect("serialize state");
@@ -162,6 +204,7 @@ async fn patch_one(
             .item("slug", AttributeValue::S(slug.clone()))
             .item("state", AttributeValue::S(next_json))
             .item("version", AttributeValue::N((version + 1).to_string()))
+            .item("log", AttributeValue::S(log_json))
             .item("updated_by", AttributeValue::S(claims.who()))
             .condition_expression("attribute_not_exists(version) OR version = :v")
             .expression_attribute_values(":v", AttributeValue::N(version.to_string()))
@@ -177,6 +220,88 @@ async fn patch_one(
                 if msg.contains("ConditionalCheckFailed") {
                     continue; // someone else wrote; re-read and retry
                 }
+                return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}")));
+            }
+        }
+    }
+    Err(err(StatusCode::CONFLICT, "write contention — try again"))
+}
+
+// ---------- the Darkness Clock (a party-wide singleton) ----------
+//
+// Same table, item key "darkness". Read: any authenticated party member (the
+// whole point is that everyone watches the light burn down). Write: GM only.
+// Missing item = the party's starting reserves — no seeding step needed.
+
+const DARKNESS_KEY: &str = "darkness";
+
+#[derive(Serialize)]
+struct DarknessResponse {
+    state: darkness_model::LightState,
+    version: u64,
+}
+
+fn parse_darkness(item: &std::collections::HashMap<String, AttributeValue>) -> Option<(darkness_model::LightState, u64)> {
+    let json = item.get("state")?.as_s().ok()?;
+    let state = serde_json::from_str(json).ok()?;
+    let version = item.get("version").and_then(|v| v.as_n().ok()).and_then(|n| n.parse().ok()).unwrap_or(0);
+    Some((state, version))
+}
+
+async fn read_darkness(app: &App) -> ApiResult<(darkness_model::LightState, u64)> {
+    let out = app.db.get_item().table_name(&app.table)
+        .key("slug", AttributeValue::S(DARKNESS_KEY.into())).send().await
+        .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
+    Ok(out.item().and_then(parse_darkness)
+        .unwrap_or_else(|| (darkness_model::LightState::party(), 0)))
+}
+
+async fn get_darkness(State(app): State<Arc<App>>, headers: HeaderMap) -> ApiResult<Json<DarknessResponse>> {
+    authenticate(&app, &headers).await?; // any party member may watch the light
+    let (state, version) = read_darkness(&app).await?;
+    Ok(Json(DarknessResponse { state, version }))
+}
+
+#[derive(Deserialize)]
+struct DarknessPatchBody {
+    action: darkness_model::Action,
+}
+
+async fn patch_darkness(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(body): Json<DarknessPatchBody>,
+) -> ApiResult<Json<DarknessResponse>> {
+    let claims = authenticate(&app, &headers).await?;
+    if !claims.is_gm() {
+        return Err(err(StatusCode::FORBIDDEN, "only the DM commands the dark"));
+    }
+
+    for _ in 0..4 {
+        let (state, version) = read_darkness(&app).await?;
+        let next = darkness_model::apply(state, body.action.clone());
+        let next_json = serde_json::to_string(&next).expect("serialize darkness");
+        let mut put = app.db.put_item().table_name(&app.table)
+            .item("slug", AttributeValue::S(DARKNESS_KEY.into()))
+            .item("state", AttributeValue::S(next_json))
+            .item("version", AttributeValue::N((version + 1).to_string()))
+            .item("updated_by", AttributeValue::S(claims.who()));
+        // version 0 = no item yet; the first-ever tick creates it.
+        put = if version == 0 {
+            put.condition_expression("attribute_not_exists(version)")
+        } else {
+            put.condition_expression("version = :v")
+                .expression_attribute_values(":v", AttributeValue::N(version.to_string()))
+        };
+        let put = put.send().await;
+        match put {
+            Ok(_) => {
+                tracing::info!(by = %claims.who(), "darkness patched");
+                return Ok(Json(DarknessResponse { state: next, version: version + 1 }));
+            }
+            Err(e) => {
+                let msg = format!("{e:?}");
+                if msg.contains("ConditionalCheckFailed") { continue; }
                 return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}")));
             }
         }

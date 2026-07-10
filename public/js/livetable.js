@@ -37,6 +37,16 @@ export async function initAuth() {
   startAutoRefresh?.();
 }
 
+/** Like initAuth, but for public pages that merely get BETTER when logged in
+ *  (the Darkness Clock): returns true if authenticated, never redirects. */
+export async function tryAuth() {
+  configure(CFG);
+  await hydrate().catch(() => {});
+  if (!isAuthenticated()) return false;
+  startAutoRefresh?.();
+  return true;
+}
+
 export function claims() {
   try { return getIdTokenClaims?.() || {}; } catch { return {}; }
 }
@@ -77,7 +87,9 @@ async function api(method, path, body) {
   return res.status === 204 ? null : res.json();
 }
 
-export const getState = (slug) => api('GET', '/state/' + slug);
+function pathFor(slug) { return slug === 'darkness' ? '/darkness' : '/state/' + slug; }
+export const getState = (slug) => api('GET', pathFor(slug));
+export const getDarkness = () => api('GET', '/darkness');
 export const getAll = () => api('GET', '/state');
 
 // ---- offline-durable action queue ----
@@ -113,7 +125,7 @@ async function flush() {
       onStatus('syncing');
       const job = q[0];
       try {
-        const resp = await api('PATCH', '/state/' + job.slug, { action: job.action });
+        const resp = await api('PATCH', pathFor(job.slug), { action: job.action });
         q.shift(); saveQueue(q);
         backoff = 500;
         if (resp) onReconcile(job.slug, resp);
