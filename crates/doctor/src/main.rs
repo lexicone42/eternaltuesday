@@ -21,6 +21,7 @@ const AUTH_FN: &str = "AfterdarkAuthStack-token-handler";
 const API_FN: &str = "AfterdarkApiStack-api";
 const STATE_TABLE: &str = "AfterdarkApiStack-character-state";
 const REGION: &str = "us-east-1";
+const USER_POOL: &str = "us-east-1_4JzPaKUdx";
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -44,13 +45,19 @@ async fn main() {
         "logs" => logs(&args).await,
         "state" => state(&args).await,
         "env" => env_check(&args).await,
+        "users" => users(&args).await,
         _ => {
-            eprintln!("usage: doctor <probe|logs|state|env> [--domain d] [--fn auth|api] [--since mins] [--filter s]");
+            eprintln!("usage: doctor <probe|logs|state|env|users> [--domain d] [--fn auth|api] [--since mins] [--filter s]");
             std::process::exit(2);
         }
     };
     if let Err(e) = out {
-        eprintln!("doctor: {e}");
+        let msg = e.to_string();
+        if msg.contains("dispatch failure") || msg.contains("ExpiredToken") {
+            eprintln!("doctor: AWS call failed ({msg}) — your `aws login` session has likely expired; re-run `aws login`");
+        } else {
+            eprintln!("doctor: {msg}");
+        }
         std::process::exit(1);
     }
 }
@@ -307,5 +314,39 @@ async fn env_check(_args: &[String]) -> Result<()> {
         return Err(format!("{bad} env problem(s)").into());
     }
     println!("\nenv looks right");
+    Ok(())
+}
+
+// ---------- users ----------
+
+/// Who can sit at the table: every pool user, their character, groups, and
+/// whether they've completed first login (FORCE_CHANGE_PASSWORD = invite
+/// pending; CONFIRMED = active).
+async fn users(_args: &[String]) -> Result<()> {
+    let config = aws().await;
+    let idp = aws_sdk_cognitoidentityprovider::Client::new(&config);
+
+    let out = idp.list_users().user_pool_id(USER_POOL).send().await?;
+    for u in out.users() {
+        let email = u.attributes().iter()
+            .find(|a| a.name() == "email")
+            .and_then(|a| a.value()).unwrap_or("?");
+        let slug = u.attributes().iter()
+            .find(|a| a.name() == "custom:characterSlug")
+            .and_then(|a| a.value()).unwrap_or("-");
+        let status = u.user_status().map(|s| s.as_str().to_string()).unwrap_or_default();
+        let username = u.username().unwrap_or("?");
+
+        let groups = idp.admin_list_groups_for_user()
+            .user_pool_id(USER_POOL).username(username).send().await?;
+        let gs: Vec<&str> = groups.groups().iter().filter_map(|g| g.group_name()).collect();
+
+        println!("{email:<28} {slug:<8} [{}]  {}", gs.join(","),
+            match status.as_str() {
+                "CONFIRMED" => "active".to_string(),
+                "FORCE_CHANGE_PASSWORD" => "invite pending (temp password unused)".to_string(),
+                other => other.to_lowercase(),
+            });
+    }
     Ok(())
 }

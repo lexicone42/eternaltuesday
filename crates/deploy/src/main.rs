@@ -47,9 +47,10 @@ async fn main() -> Result<()> {
         "auth" => auth_bootstrap(&args).await,
         "api-bootstrap" => api_bootstrap(&args).await,
         "seed-states" => seed_states(&args).await,
+        "invite" => invite(&args).await,
         "delete" => delete(&args).await,
         _ => {
-            eprintln!("usage: deploy <synth|deploy|auth|api-bootstrap|seed-states|delete> [args]");
+            eprintln!("usage: deploy <synth|deploy|auth|api-bootstrap|seed-states|invite|delete> [args]");
             std::process::exit(2);
         }
     }
@@ -652,5 +653,61 @@ async fn seed_states(args: &[String]) -> Result<()> {
         }
     }
     eprintln!("seed: {created} created, {kept} already live (untouched)");
+    Ok(())
+}
+
+/// Invite a player: create their Cognito user bound to a character slug.
+/// Control-plane (identity creation) — run locally under human creds, never CI.
+/// Idempotent: an existing user is reported, not modified (except --resend).
+async fn invite(args: &[String]) -> Result<()> {
+    let email = required(args, "--email")?;
+    let slug = required(args, "--slug")?;
+    let stack = arg(args, "--stack").unwrap_or_else(|| "AfterdarkAuthStack".into());
+    let resend = args.iter().any(|a| a == "--resend");
+
+    // The slug must be a seeded character, or /sheet will 404 on them.
+    const KNOWN: [&str; 5] = ["doom", "gloomy", "grozz", "hiram", "radek"];
+    if !KNOWN.contains(&slug.as_str()) {
+        return Err(format!("unknown character slug {slug} (expected one of {KNOWN:?})").into());
+    }
+
+    let config = aws().await;
+    let client = cfn::Client::new(&config);
+    let pool_id = stack_output(&client, &stack, "UserPoolIdOutput").await?;
+    let idp = aws_sdk_cognitoidentityprovider::Client::new(&config);
+
+    if idp.admin_get_user().user_pool_id(&pool_id).username(&email).send().await.is_ok() {
+        if resend {
+            // RESEND re-delivers the invitation for a still-temporary user.
+            let temp = temp_password()?;
+            idp.admin_create_user()
+                .user_pool_id(&pool_id)
+                .username(&email)
+                .temporary_password(&temp)
+                .message_action(aws_sdk_cognitoidentityprovider::types::MessageActionType::Resend)
+                .desired_delivery_mediums(aws_sdk_cognitoidentityprovider::types::DeliveryMediumType::Email)
+                .send()
+                .await?;
+            eprintln!("invitation re-sent to {email}");
+        } else {
+            eprintln!("{email} already exists — nothing sent (use --resend to re-deliver the invite)");
+        }
+        return Ok(());
+    }
+
+    let temp = temp_password()?;
+    idp.admin_create_user()
+        .user_pool_id(&pool_id)
+        .username(&email)
+        .temporary_password(&temp)
+        .desired_delivery_mediums(aws_sdk_cognitoidentityprovider::types::DeliveryMediumType::Email)
+        .user_attributes(attr("email", &email))
+        .user_attributes(attr("email_verified", "true"))
+        .user_attributes(attr("custom:characterSlug", &slug))
+        .send()
+        .await?;
+    idp.admin_add_user_to_group().user_pool_id(&pool_id).username(&email).group_name("player").send().await?;
+    eprintln!("invited {email} as {slug} (group player) — invitation email sent by Cognito");
+    eprintln!("they log in at https://ondergang.eternaltuesday.com/login, set a password, then /sheet is theirs");
     Ok(())
 }

@@ -109,3 +109,17 @@ cargo run --release -p doctor -- state [--slug radek]   # live table dump
 `probe` ends with a fake-kid JWT that exercises the JWKS path end to end;
 read the verdict with the printed `doctor logs` command ("Signing key not
 found" = healthy, "JWKS fetch failed: HTTP 404" = regional drift).
+
+## Inviting players (control-plane, local creds)
+
+```bash
+# One per player — creates the Cognito user bound to their character;
+# Cognito emails them a temp password. Idempotent.
+cargo run --release -p deploy -- invite --email player@example.com --slug doom
+cargo run --release -p deploy -- invite --email x@y.z --slug doom --resend  # re-deliver
+
+cargo run --release -p doctor -- users   # who's enrolled / invite pending
+```
+
+They log in at /login with the temp password (forced change), then /sheet is
+theirs and the Darkness Clock goes live for them.
