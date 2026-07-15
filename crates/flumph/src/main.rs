@@ -53,6 +53,7 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         Ok(v) => v,
         Err(_) => return respond(400, json!({"error": "bad payload"})),
     };
+    eprintln!("interaction in: {}", String::from_utf8_lossy(&body));
 
     match interaction["type"].as_u64() {
         // PING -> PONG (Discord's endpoint validation)
@@ -97,6 +98,7 @@ fn verify_signature(req: &Request, body: &[u8]) -> bool {
 }
 
 fn respond(status: u16, body: Value) -> Result<Response<Body>, Error> {
+    eprintln!("response out ({status}): {body}");
     Ok(Response::builder()
         .status(status)
         .header("Content-Type", "application/json")
@@ -158,19 +160,12 @@ fn miss(kind: &str, query: &str, alts: &[&str]) -> Value {
     json!({"content": format!("The flumph finds no {kind} called \u{201c}{query}\u{201d} in its memory.{hint}")})
 }
 
-fn embed(title: &str, url: &str, description: String, fields: Vec<Value>) -> Value {
-    json!({"embeds": [{
-        "title": title,
-        "url": url,
-        "description": description,
-        "fields": fields,
-        "color": 0x77dd77, // flumph green
-        "footer": {"text": "The Afterdark \u{00b7} the ugly thing may save you"}
-    }]})
-}
-
-fn field(name: &str, value: &str) -> Value {
-    json!({"name": name, "value": value, "inline": true})
+/// Markdown content, not a rich embed: user-installed apps' embeds are
+/// suppressed in guilds where the bot isn't a member (discovered live —
+/// embeds posted as EMPTY messages). Markdown renders everywhere, always.
+/// <url> in angle brackets suppresses the link preview.
+fn card(title: &str, subtitle: String, body: &str, url: &str) -> Value {
+    json!({"content": format!("**{title}** \u{2014} {subtitle}\n{body}\n<{url}>")})
 }
 
 fn spell_reply(query: &str) -> Value {
@@ -182,49 +177,33 @@ fn spell_reply(query: &str) -> Value {
     let mut tags = vec![];
     if s["concentration"].as_bool().unwrap_or(false) { tags.push("concentration"); }
     if s["ritual"].as_bool().unwrap_or(false) { tags.push("ritual"); }
-    let mut fields = vec![
-        field("Level", &format!("{level_label} {}", s["school"].as_str().unwrap_or(""))),
-        field("Casting time", s["casting_time"].as_str().unwrap_or("—")),
-        field("Range", s["range"].as_str().unwrap_or("—")),
-        field("Duration", s["duration"].as_str().unwrap_or("—")),
-        field("Components", s["components"].as_str().unwrap_or("—")),
-    ];
-    if !tags.is_empty() {
-        fields.push(field("Tags", &tags.join(", ")));
-    }
-    embed(
-        s["name"].as_str().unwrap_or("?"),
-        s["url"].as_str().unwrap_or(""),
-        s["summary"].as_str().unwrap_or("").to_string(),
-        fields,
-    )
+    let subtitle = format!("{level_label} {}{}",
+        s["school"].as_str().unwrap_or(""),
+        if tags.is_empty() { String::new() } else { format!(" *({})*", tags.join(", ")) });
+    let stats = format!("{} \u{00b7} {} \u{00b7} {} \u{00b7} {}",
+        s["casting_time"].as_str().unwrap_or("?"),
+        s["range"].as_str().unwrap_or("?"),
+        s["duration"].as_str().unwrap_or("?"),
+        s["components"].as_str().unwrap_or("?"));
+    let body = format!("{stats}\n{}", s["summary"].as_str().unwrap_or(""));
+    card(s["name"].as_str().unwrap_or("?"), subtitle, &body, s["url"].as_str().unwrap_or(""))
 }
 
 fn lore_reply(query: &str) -> Value {
     let terms = content()["glossary"].as_array().unwrap();
     let (hit, alts) = find(terms, query);
     let Some(t) = hit else { return miss("lore entry", query, &alts) };
-    let fields = t["category"].as_str()
-        .map(|c| vec![field("Category", c)])
-        .unwrap_or_default();
-    embed(
-        t["name"].as_str().unwrap_or("?"),
-        t["url"].as_str().unwrap_or(""),
-        t["summary"].as_str().unwrap_or("").to_string(),
-        fields,
-    )
+    let subtitle = t["category"].as_str().unwrap_or("lore").to_string();
+    card(t["name"].as_str().unwrap_or("?"), subtitle,
+        t["summary"].as_str().unwrap_or(""), t["url"].as_str().unwrap_or(""))
 }
 
 fn entity_reply(query: &str) -> Value {
     let entities = content()["entities"].as_array().unwrap();
     let (hit, alts) = find(entities, query);
     let Some(e) = hit else { return miss("one", query, &alts) };
-    embed(
-        e["name"].as_str().unwrap_or("?"),
-        e["url"].as_str().unwrap_or(""),
-        e["summary"].as_str().unwrap_or("").to_string(),
-        vec![field("Kind", e["kind"].as_str().unwrap_or("?"))],
-    )
+    card(e["name"].as_str().unwrap_or("?"), e["kind"].as_str().unwrap_or("?").to_string(),
+        e["summary"].as_str().unwrap_or(""), e["url"].as_str().unwrap_or(""))
 }
 
 // ---------- register (local, one-time per command change) ----------
@@ -295,10 +274,13 @@ mod tests {
     }
 
     #[test]
-    fn spell_reply_shapes_an_embed() {
+    fn spell_reply_is_markdown_content() {
+        // Content, NOT embeds: user-install embeds render empty in guilds.
         let r = spell_reply("acid splash");
-        assert!(r["embeds"][0]["title"].as_str().unwrap().contains("Acid"));
-        assert!(r["embeds"][0]["url"].as_str().unwrap().starts_with("https://"));
+        let c = r["content"].as_str().unwrap();
+        assert!(c.contains("**Acid Splash**"));
+        assert!(c.contains("<https://"));
+        assert!(r.get("embeds").is_none());
     }
 
     #[test]
