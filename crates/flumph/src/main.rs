@@ -239,10 +239,17 @@ async fn register(args: &[String]) -> Result<(), Error> {
     let token = get("--bot-token")?;
 
     let opt = |desc: &str| json!([{ "type": 3, "name": "name", "description": desc, "required": true }]);
+    // integration_types: 0 = guild install, 1 = USER install (works in servers
+    // where nobody has Manage Server to invite the bot). contexts: usable in
+    // guilds, bot DMs, and group DMs.
+    let cmd = |name: &str, desc: &str, opt_desc: &str| json!({
+        "name": name, "description": desc, "options": opt(opt_desc),
+        "integration_types": [0, 1], "contexts": [0, 1, 2],
+    });
     let commands = json!([
-        {"name": "spell", "description": "Look up a spell from the Afterdark reference", "options": opt("Spell name")},
-        {"name": "lore", "description": "Look up a rules/lore term from the glossary", "options": opt("Term")},
-        {"name": "entity", "description": "Who or what is that? Characters, factions, places", "options": opt("Name")},
+        cmd("spell", "Look up a spell from the Afterdark reference", "Spell name"),
+        cmd("lore", "Look up a rules/lore term from the glossary", "Term"),
+        cmd("entity", "Who or what is that? Characters, factions, places", "Name"),
     ]);
 
     let resp = reqwest::Client::new()
