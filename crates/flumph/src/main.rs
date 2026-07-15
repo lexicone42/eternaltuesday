@@ -114,12 +114,13 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
 /// rich embeds render there. User-install context ("1" only) suppresses
 /// embeds into empty messages — those get the markdown card.
 fn guild_context(interaction: &Value) -> bool {
-    // Guild-install context alone is NOT enough: with only the
-    // applications.commands scope there is no bot MEMBER in the guild, and
-    // embeds still render as empty messages (verified live, twice now).
-    // Markdown is the default everywhere; set FLUMPH_RICH_EMBEDS=1 on the
-    // Lambda AFTER the owner re-invites with scope=bot+applications.commands
-    // (permissions=0) to turn the rich embeds on without a code change.
+    // Post-mortem: the "embeds render empty" saga was the OBSERVER's Discord
+    // client setting (Chat -> "Embeds and link previews" off) — embeds were
+    // fine the whole time. The two-tier renderer stays because it costs
+    // nothing: rich embeds in guild context when FLUMPH_RICH_EMBEDS is set
+    // (it is, in prod), markdown elsewhere. If a blank-render report ever
+    // comes in again: check the REPORTER's client settings and a second
+    // client before touching the server.
     std::env::var("FLUMPH_RICH_EMBEDS").is_ok()
         && interaction["authorizing_integration_owners"].get("0").is_some()
 }
@@ -433,9 +434,10 @@ mod tests {
 
     #[test]
     fn embeds_are_env_gated_off_by_default() {
-        // Without FLUMPH_RICH_EMBEDS, even guild context stays markdown —
-        // command-scope-only installs have no bot member and embeds render
-        // empty. Flipping the env var is the deliberate opt-in.
+        // Without FLUMPH_RICH_EMBEDS, guild context stays markdown. The
+        // env gate is a kill switch for rendering surprises (the original
+        // "empty embeds" turned out to be a client setting, but the switch
+        // costs nothing and ten-second mitigation beats a redeploy).
         let g: Value = serde_json::from_str(r#"{"authorizing_integration_owners":{"0":"123"}}"#).unwrap();
         assert!(!guild_context(&g), "default must be markdown");
     }
