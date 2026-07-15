@@ -76,6 +76,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "char" => char_reply(query, rich).await,
                 "inventory" => inventory_reply(query, rich).await,
                 "loot" => loot_reply(&interaction, rich).await,
+                "roll" => roll_reply(&interaction),
+                "darkness" => darkness_reply(rich).await,
                 _ => json!({"content": "The flumph tilts, puzzled. Unknown command."}),
             };
             respond(200, json!({"type": 4, "data": reply}))
@@ -402,6 +404,19 @@ async fn register(args: &[String]) -> Result<(), Error> {
         cmd("char", "A character, live from their D&D Beyond sheet", "Character"),
         cmd("inventory", "What a character is carrying, live from D&D Beyond", "Character"),
         {
+            "name": "roll", "description": "Roll dice (2d6+3; advantage/disadvantage)",
+            "integration_types": [0, 1], "contexts": [0, 1, 2],
+            "options": [
+                {"type": 3, "name": "dice", "description": "e.g. d20, 2d6+3", "required": false},
+                {"type": 3, "name": "mode", "description": "advantage or disadvantage", "required": false,
+                 "choices": [{"name": "advantage", "value": "adv"}, {"name": "disadvantage", "value": "dis"}]}
+            ]
+        },
+        {
+            "name": "darkness", "description": "How much light is left \u{2014} the Darkness Clock",
+            "integration_types": [0, 1], "contexts": [0, 1, 2]
+        },
+        {
             "name": "loot", "description": "The party stash \u{2014} shared coins and items",
             "integration_types": [0, 1], "contexts": [0, 1, 2],
             "options": [
@@ -520,6 +535,16 @@ mod tests {
         let btn = &r["components"][0]["components"][0];
         assert_eq!(btn["type"], 2);
         assert_eq!(btn["custom_id"], "s|Acid Arrow");
+    }
+
+    #[test]
+    fn dice_parser_accepts_the_classics() {
+        assert_eq!(parse_dice("d20"), Some((1, 20, 0)));
+        assert_eq!(parse_dice("2d6+3"), Some((2, 6, 3)));
+        assert_eq!(parse_dice("3D8 - 1"), Some((3, 8, -1)));
+        assert_eq!(parse_dice("banana"), None);
+        assert_eq!(parse_dice("0d6"), None);
+        assert_eq!(parse_dice("101d6"), None, "no dice avalanches");
     }
 
     #[test]
@@ -751,4 +776,106 @@ async fn inventory_reply(query: &str, rich: bool) -> Value {
         }
         Err(e) => json!({"content": format!("D&D Beyond will not answer for {name}: {e}"), "flags": 64}),
     }
+}
+
+// ---------- /roll — dice, with the table's own dramatics ----------
+
+/// Parse "2d6+3", "d20", "3d8-1" (whitespace-tolerant, case-insensitive).
+fn parse_dice(expr: &str) -> Option<(u32, u32, i64)> {
+    let e: String = expr.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+    let (dice, modifier) = match e.find(['+', '-']) {
+        Some(i) => {
+            let m: i64 = e[i..].parse().ok()?;
+            (&e[..i], m)
+        }
+        None => (e.as_str(), 0),
+    };
+    let (n, m) = dice.split_once('d')?;
+    let n: u32 = if n.is_empty() { 1 } else { n.parse().ok()? };
+    let m: u32 = m.parse().ok()?;
+    ((1..=100).contains(&n) && (2..=1000).contains(&m)).then_some((n, m, modifier))
+}
+
+fn roll_reply(interaction: &Value) -> Value {
+    use rand::Rng;
+    let sub = &interaction["data"]["options"];
+    let get = |k: &str| sub.as_array()
+        .and_then(|os| os.iter().find(|o| o["name"] == k))
+        .map(|o| o["value"].clone());
+    let expr = get("dice").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "d20".into());
+    let mode = get("mode").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+
+    let Some((n, sides, modifier)) = parse_dice(&expr) else {
+        return json!({"content": format!("The flumph cannot parse \u{201c}{expr}\u{201d}. Try 2d6+3."), "flags": 64});
+    };
+    let mut rng = rand::rng();
+    let mut roll_set = |label: &str| -> (Vec<u32>, i64, String) {
+        let rolls: Vec<u32> = (0..n).map(|_| rng.random_range(1..=sides)).collect();
+        let total = rolls.iter().map(|&r| r as i64).sum::<i64>() + modifier;
+        // ANSI: max rolls green, 1s red, the rest plain.
+        let colored: Vec<String> = rolls.iter().map(|&r| {
+            if r == sides { format!("\u{1b}[2;32m{r}\u{1b}[0m") }
+            else if r == 1 { format!("\u{1b}[2;31m{r}\u{1b}[0m") }
+            else { r.to_string() }
+        }).collect();
+        (rolls, total, format!("{label}[{}]{}", colored.join(" "),
+            if modifier != 0 { format!(" {modifier:+}") } else { String::new() }))
+    };
+
+    let (line, total, flavor_roll) = match mode.as_str() {
+        "adv" | "dis" => {
+            let (r1, t1, l1) = roll_set("");
+            let (r2, t2, l2) = roll_set("");
+            let keep_first = if mode == "adv" { t1 >= t2 } else { t1 <= t2 };
+            let (kept_r, kept_t) = if keep_first { (&r1, t1) } else { (&r2, t2) };
+            (format!("{} {l1}\n{} {l2}", if keep_first { "\u{25b6}" } else { "\u{00b7}" },
+                     if keep_first { "\u{00b7}" } else { "\u{25b6}" }),
+             kept_t, kept_r.clone())
+        }
+        _ => {
+            let (r, t, l) = roll_set("\u{25b6} ");
+            (l, t, r)
+        }
+    };
+
+    let flavor = if sides == 20 && flavor_roll.contains(&20) {
+        "\nThe dark approves. \u{1f31f}"
+    } else if sides == 20 && flavor_roll.iter().all(|&r| r == 1) {
+        "\nThe ugly thing looks away in sympathy."
+    } else { "" };
+    let mode_tag = match mode.as_str() { "adv" => " (advantage)", "dis" => " (disadvantage)", _ => "" };
+    json!({"content": format!("\u{1f3b2} **{expr}**{mode_tag} = **{total}**\n```ansi\n{line}\n```{flavor}")})
+}
+
+// ---------- /darkness — the clock, taunting the party ----------
+
+async fn darkness_reply(rich: bool) -> Value {
+    use aws_sdk_dynamodb::types::AttributeValue;
+    let Ok(table) = std::env::var("STATE_TABLE") else {
+        return json!({"content": "The dark is unreachable (STATE_TABLE unset).", "flags": 64});
+    };
+    let out = match dynamo().await.get_item().table_name(&table)
+        .key("slug", AttributeValue::S("darkness".into())).send().await {
+        Ok(o) => o,
+        Err(e) => return json!({"content": format!("The dark is unreachable: {e}"), "flags": 64}),
+    };
+    let state: darkness_model::LightState = out.item()
+        .and_then(|i| serde_json::from_str(i.get("state")?.as_s().ok()?).ok())
+        .unwrap_or_else(darkness_model::LightState::party);
+
+    let level = state.light_level();
+    let (emoji, word) = match level { 0 => ("\u{1f311}", "DARKNESS"), 1 => ("\u{1f56f}\u{fe0f}", "DIM LIGHT"), _ => ("\u{1f525}", "LIT") };
+    let burning: Vec<String> = state.burning.iter().map(|b| match b.kind {
+        darkness_model::SourceKind::DancingLights => "\u{2728} Dancing Lights (at will, concentration)".to_string(),
+        darkness_model::SourceKind::Lamp => format!("\u{1f3ee} the lamp \u{2014} {}h {:02}m left", b.remaining / 60, b.remaining % 60),
+        darkness_model::SourceKind::Torch => format!("\u{1f525} a torch \u{2014} {}m left", b.remaining),
+    }).collect();
+    let runway = state.runway();
+    let body = format!("{}\nReserves: {} torches, {} oil flasks \u{2014} {}h {:02}m of mundane light left\nElapsed: {}h {:02}m{}",
+        if burning.is_empty() { "Nothing burns. Doom and Gloomy can see. The other three cannot.".to_string() } else { burning.join("\n") },
+        state.torches, state.oil, runway / 60, runway % 60,
+        state.elapsed / 60, state.elapsed % 60,
+        if level == 0 { "\n\nThe dark is patient." } else { "" });
+    render_card(rich, emoji, word, "the Darkness Clock".to_string(), &body,
+        "https://ondergang.eternaltuesday.com/darkness", None)
 }
