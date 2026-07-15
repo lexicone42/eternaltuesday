@@ -76,8 +76,50 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
             };
             respond(200, json!({"type": 4, "data": reply}))
         }
+        // MESSAGE_COMPONENT: a did-you-mean button was clicked; custom_id
+        // is "<kind>|<exact name>" and the reply posts the full card.
+        Some(3) => {
+            let cid = interaction["data"]["custom_id"].as_str().unwrap_or("");
+            let reply = match cid.split_once('|') {
+                Some(("s", n)) => spell_reply(n),
+                Some(("l", n)) => lore_reply(n),
+                Some(("e", n)) => entity_reply(n),
+                _ => json!({"content": "The flumph blinks at the unfamiliar button.", "flags": 64}),
+            };
+            respond(200, json!({"type": 4, "data": reply}))
+        }
+        // APPLICATION_COMMAND_AUTOCOMPLETE: suggest as they type.
+        Some(4) => {
+            let name = interaction["data"]["name"].as_str().unwrap_or("");
+            let query = focused_value(&interaction);
+            let items = match name {
+                "spell" => content()["spells"].as_array().unwrap(),
+                "lore" => content()["glossary"].as_array().unwrap(),
+                "entity" => content()["entities"].as_array().unwrap(),
+                _ => return respond(200, json!({"type": 8, "data": {"choices": []}})),
+            };
+            let choices: Vec<Value> = suggest(items, query, 25)
+                .into_iter()
+                .map(|n| json!({"name": n, "value": n}))
+                .collect();
+            respond(200, json!({"type": 8, "data": {"choices": choices}}))
+        }
         _ => respond(200, json!({"type": 4, "data": {"content": "The flumph pulses politely but cannot parse that."}})),
     }
+}
+
+/// The option currently being typed (focused) in an autocomplete interaction.
+fn focused_value(interaction: &Value) -> &str {
+    interaction["data"]["options"]
+        .as_array()
+        .and_then(|opts| {
+            opts.iter()
+                .find(|o| o["focused"].as_bool().unwrap_or(false))
+                .or_else(|| opts.first())
+        })
+        .and_then(|o| o["value"].as_str())
+        .unwrap_or("")
+        .trim()
 }
 
 /// Discord requires ed25519 over (timestamp || raw body) against the app's
@@ -157,13 +199,49 @@ fn find<'a>(items: &'a [Value], query: &str) -> (Option<&'a Value>, Vec<&'a str>
     (hit, alts)
 }
 
-fn miss(kind: &str, query: &str, alts: &[&str]) -> Value {
-    let hint = if alts.is_empty() {
-        String::new()
-    } else {
-        format!(" Did you mean: {}?", alts.join(" · "))
+/// Ranked name suggestions for autocomplete: exact, then prefix, then
+/// contains — shortest first within each band. Empty query lists the start.
+fn suggest<'a>(items: &'a [Value], query: &str, n: usize) -> Vec<&'a str> {
+    let q = norm(query);
+    let mut exact: Vec<&Value> = vec![];
+    let mut prefix: Vec<&Value> = vec![];
+    let mut contains: Vec<&Value> = vec![];
+    for it in items {
+        let name = norm(it["name"].as_str().unwrap_or(""));
+        if q.is_empty() || name == q {
+            exact.push(it);
+        } else if name.starts_with(&q) {
+            prefix.push(it);
+        } else if name.contains(&q) {
+            contains.push(it);
+        }
+    }
+    let by_len = |a: &&Value, b: &&Value| {
+        a["name"].as_str().unwrap_or("").len().cmp(&b["name"].as_str().unwrap_or("").len())
     };
-    json!({"content": format!("The flumph finds no {kind} called \u{201c}{query}\u{201d} in its memory.{hint}")})
+    prefix.sort_by(by_len);
+    contains.sort_by(by_len);
+    exact.into_iter().chain(prefix).chain(contains)
+        .filter_map(|v| v["name"].as_str())
+        .take(n)
+        .collect()
+}
+
+fn miss(kind: &str, prefix: char, query: &str, alts: &[&str]) -> Value {
+    // Ephemeral (flags 64): typos never spam the channel. Alternatives are
+    // clickable buttons whose custom_id routes back through handle().
+    let mut data = json!({
+        "content": format!("The flumph finds no {kind} called \u{201c}{query}\u{201d} in its memory.{}",
+            if alts.is_empty() { "" } else { " Perhaps you meant\u{2026}" }),
+        "flags": 64
+    });
+    if !alts.is_empty() {
+        let buttons: Vec<Value> = alts.iter().take(5).map(|name| json!({
+            "type": 2, "style": 2, "label": name, "custom_id": format!("{prefix}|{name}")
+        })).collect();
+        data["components"] = json!([{ "type": 1, "components": buttons }]);
+    }
+    data
 }
 
 /// Markdown content, not a rich embed: user-installed apps' embeds are
@@ -177,7 +255,7 @@ fn card(title: &str, subtitle: String, body: &str, url: &str) -> Value {
 fn spell_reply(query: &str) -> Value {
     let spells = content()["spells"].as_array().unwrap();
     let (hit, alts) = find(spells, query);
-    let Some(s) = hit else { return miss("spell", query, &alts) };
+    let Some(s) = hit else { return miss("spell", 's', query, &alts) };
     let level = s["level"].as_u64().unwrap_or(0);
     let level_label = if level == 0 { "Cantrip".to_string() } else { format!("Level {level}") };
     let mut tags = vec![];
@@ -198,7 +276,7 @@ fn spell_reply(query: &str) -> Value {
 fn lore_reply(query: &str) -> Value {
     let terms = content()["glossary"].as_array().unwrap();
     let (hit, alts) = find(terms, query);
-    let Some(t) = hit else { return miss("lore entry", query, &alts) };
+    let Some(t) = hit else { return miss("lore entry", 'l', query, &alts) };
     let subtitle = t["category"].as_str().unwrap_or("lore").to_string();
     card(t["name"].as_str().unwrap_or("?"), subtitle,
         t["summary"].as_str().unwrap_or(""), t["url"].as_str().unwrap_or(""))
@@ -207,7 +285,7 @@ fn lore_reply(query: &str) -> Value {
 fn entity_reply(query: &str) -> Value {
     let entities = content()["entities"].as_array().unwrap();
     let (hit, alts) = find(entities, query);
-    let Some(e) = hit else { return miss("one", query, &alts) };
+    let Some(e) = hit else { return miss("one", 'e', query, &alts) };
     card(e["name"].as_str().unwrap_or("?"), e["kind"].as_str().unwrap_or("?").to_string(),
         e["summary"].as_str().unwrap_or(""), e["url"].as_str().unwrap_or(""))
 }
@@ -223,7 +301,7 @@ async fn register(args: &[String]) -> Result<(), Error> {
     let app_id = get("--app-id")?;
     let token = get("--bot-token")?;
 
-    let opt = |desc: &str| json!([{ "type": 3, "name": "name", "description": desc, "required": true }]);
+    let opt = |desc: &str| json!([{ "type": 3, "name": "name", "description": desc, "required": true, "autocomplete": true }]);
     // integration_types: 0 = guild install, 1 = USER install (works in servers
     // where nobody has Manage Server to invite the bot). contexts: usable in
     // guilds, bot DMs, and group DMs.
@@ -290,8 +368,28 @@ mod tests {
     }
 
     #[test]
-    fn unknown_gets_a_polite_miss() {
+    fn unknown_gets_a_polite_ephemeral_miss() {
         let r = spell_reply("definitely not a spell zzz");
         assert!(r["content"].as_str().unwrap().contains("no spell"));
+        assert_eq!(r["flags"], 64, "misses must be ephemeral");
+    }
+
+    #[test]
+    fn miss_with_relatives_offers_buttons() {
+        let r = miss("spell", 's', "acid zzz", &["Acid Arrow", "Acid Splash"]);
+        assert_eq!(r["flags"], 64);
+        let btn = &r["components"][0]["components"][0];
+        assert_eq!(btn["type"], 2);
+        assert_eq!(btn["custom_id"], "s|Acid Arrow");
+    }
+
+    #[test]
+    fn suggest_ranks_prefix_first() {
+        let spells = content()["spells"].as_array().unwrap();
+        let sug = suggest(spells, "fire", 25);
+        assert!(!sug.is_empty() && sug.len() <= 25);
+        assert!(sug[0].to_lowercase().starts_with("fire"), "prefix band first: {sug:?}");
+        let all = suggest(spells, "", 25);
+        assert_eq!(all.len(), 25, "empty query lists the first page");
     }
 }
