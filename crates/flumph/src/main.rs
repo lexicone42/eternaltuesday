@@ -68,10 +68,11 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         Some(2) => {
             let name = interaction["data"]["name"].as_str().unwrap_or("");
             let query = interaction["data"]["options"][0]["value"].as_str().unwrap_or("").trim();
+            let rich = guild_context(&interaction);
             let reply = match name {
-                "spell" => spell_reply(query),
-                "lore" => lore_reply(query),
-                "entity" => entity_reply(query),
+                "spell" => spell_reply(query, rich),
+                "lore" => lore_reply(query, rich),
+                "entity" => entity_reply(query, rich),
                 _ => json!({"content": "The flumph tilts, puzzled. Unknown command."}),
             };
             respond(200, json!({"type": 4, "data": reply}))
@@ -80,10 +81,11 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         // is "<kind>|<exact name>" and the reply posts the full card.
         Some(3) => {
             let cid = interaction["data"]["custom_id"].as_str().unwrap_or("");
+            let rich = guild_context(&interaction);
             let reply = match cid.split_once('|') {
-                Some(("s", n)) => spell_reply(n),
-                Some(("l", n)) => lore_reply(n),
-                Some(("e", n)) => entity_reply(n),
+                Some(("s", n)) => spell_reply(n, rich),
+                Some(("l", n)) => lore_reply(n, rich),
+                Some(("e", n)) => entity_reply(n, rich),
                 _ => json!({"content": "The flumph blinks at the unfamiliar button.", "flags": 64}),
             };
             respond(200, json!({"type": 4, "data": reply}))
@@ -106,6 +108,13 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         }
         _ => respond(200, json!({"type": 4, "data": {"content": "The flumph pulses politely but cannot parse that."}})),
     }
+}
+
+/// True when the interaction arrives via the GUILD install (key "0"):
+/// rich embeds render there. User-install context ("1" only) suppresses
+/// embeds into empty messages — those get the markdown card.
+fn guild_context(interaction: &Value) -> bool {
+    interaction["authorizing_integration_owners"].get("0").is_some()
 }
 
 /// The option currently being typed (focused) in an autocomplete interaction.
@@ -248,11 +257,41 @@ fn miss(kind: &str, prefix: char, query: &str, alts: &[&str]) -> Value {
 /// suppressed in guilds where the bot isn't a member (discovered live —
 /// embeds posted as EMPTY messages). Markdown renders everywhere, always.
 /// <url> in angle brackets suppresses the link preview.
-fn card(title: &str, subtitle: String, body: &str, url: &str) -> Value {
-    json!({"content": format!("**{title}** \u{2014} {subtitle}\n{body}\n<{url}>")})
+fn render(rich: bool, emoji: &str, title: &str, subtitle: String, body: &str, url: &str) -> Value {
+    if rich {
+        // Guild context: the full dress — green accent, linked title, flumph
+        // thumbnail, footer. (Embeds are SAFE here; empty only on user-install.)
+        json!({"embeds": [{
+            "title": format!("{emoji} {title}"),
+            "url": url,
+            "description": format!("*{subtitle}*\n{body}"),
+            "color": 0x77dd77,
+            "thumbnail": {"url": "https://ondergang.eternaltuesday.com/img/flumph-icon.png"},
+            "footer": {"text": "The Afterdark \u{00b7} the ugly thing may save you"}
+        }]})
+    } else {
+        // Markdown card: ### header + -# subtext render in Discord messages.
+        json!({"content": format!(
+            "### {emoji} {title}\n-# {subtitle}\n{body}\n-# [The Afterdark \u{2197}](<{url}>)"
+        )})
+    }
 }
 
-fn spell_reply(query: &str) -> Value {
+fn school_emoji(school: &str) -> &'static str {
+    match school.to_lowercase().as_str() {
+        "abjuration" => "\u{1f6e1}\u{fe0f}",
+        "conjuration" => "\u{1f300}",
+        "divination" => "\u{1f52e}",
+        "enchantment" => "\u{1f4ab}",
+        "evocation" => "\u{1f525}",
+        "illusion" => "\u{1f3ad}",
+        "necromancy" => "\u{1f480}",
+        "transmutation" => "\u{2697}\u{fe0f}",
+        _ => "\u{2728}",
+    }
+}
+
+fn spell_reply(query: &str, rich: bool) -> Value {
     let spells = content()["spells"].as_array().unwrap();
     let (hit, alts) = find(spells, query);
     let Some(s) = hit else { return miss("spell", 's', query, &alts) };
@@ -270,23 +309,31 @@ fn spell_reply(query: &str) -> Value {
         s["duration"].as_str().unwrap_or("?"),
         s["components"].as_str().unwrap_or("?"));
     let body = format!("{stats}\n{}", s["summary"].as_str().unwrap_or(""));
-    card(s["name"].as_str().unwrap_or("?"), subtitle, &body, s["url"].as_str().unwrap_or(""))
+    render(rich, school_emoji(s["school"].as_str().unwrap_or("")),
+        s["name"].as_str().unwrap_or("?"), subtitle, &body, s["url"].as_str().unwrap_or(""))
 }
 
-fn lore_reply(query: &str) -> Value {
+fn lore_reply(query: &str, rich: bool) -> Value {
     let terms = content()["glossary"].as_array().unwrap();
     let (hit, alts) = find(terms, query);
     let Some(t) = hit else { return miss("lore entry", 'l', query, &alts) };
     let subtitle = t["category"].as_str().unwrap_or("lore").to_string();
-    card(t["name"].as_str().unwrap_or("?"), subtitle,
+    render(rich, "\u{1f4d6}", t["name"].as_str().unwrap_or("?"), subtitle,
         t["summary"].as_str().unwrap_or(""), t["url"].as_str().unwrap_or(""))
 }
 
-fn entity_reply(query: &str) -> Value {
+fn entity_reply(query: &str, rich: bool) -> Value {
     let entities = content()["entities"].as_array().unwrap();
     let (hit, alts) = find(entities, query);
     let Some(e) = hit else { return miss("one", 'e', query, &alts) };
-    card(e["name"].as_str().unwrap_or("?"), e["kind"].as_str().unwrap_or("?").to_string(),
+    let kind = e["kind"].as_str().unwrap_or("?");
+    let emoji = match kind {
+        "character" => "\u{1f465}",
+        "faction" => "\u{2694}\u{fe0f}",
+        "location" => "\u{1f5fa}\u{fe0f}",
+        _ => "\u{2728}",
+    };
+    render(rich, emoji, e["name"].as_str().unwrap_or("?"), kind.to_string(),
         e["summary"].as_str().unwrap_or(""), e["url"].as_str().unwrap_or(""))
 }
 
@@ -358,18 +405,36 @@ mod tests {
     }
 
     #[test]
-    fn spell_reply_is_markdown_content() {
-        // Content, NOT embeds: user-install embeds render empty in guilds.
-        let r = spell_reply("acid splash");
+    fn user_context_gets_markdown_never_embeds() {
+        // User-install embeds render EMPTY in guilds — markdown only there.
+        let r = spell_reply("acid splash", false);
         let c = r["content"].as_str().unwrap();
-        assert!(c.contains("**Acid Splash**"));
-        assert!(c.contains("<https://"));
+        assert!(c.contains("Acid Splash"));
+        assert!(c.contains("(<https://"));
         assert!(r.get("embeds").is_none());
     }
 
     #[test]
+    fn guild_context_gets_the_rich_embed() {
+        let r = spell_reply("acid splash", true);
+        let e = &r["embeds"][0];
+        assert!(e["title"].as_str().unwrap().contains("Acid Splash"));
+        assert_eq!(e["color"], 0x77dd77);
+        assert!(e["thumbnail"]["url"].as_str().unwrap().ends_with("flumph-icon.png"));
+        assert!(r.get("content").is_none());
+    }
+
+    #[test]
+    fn guild_context_detection() {
+        let g: Value = serde_json::from_str(r#"{"authorizing_integration_owners":{"0":"123"}}"#).unwrap();
+        let u: Value = serde_json::from_str(r#"{"authorizing_integration_owners":{"1":"456"}}"#).unwrap();
+        assert!(guild_context(&g));
+        assert!(!guild_context(&u));
+    }
+
+    #[test]
     fn unknown_gets_a_polite_ephemeral_miss() {
-        let r = spell_reply("definitely not a spell zzz");
+        let r = spell_reply("definitely not a spell zzz", false);
         assert!(r["content"].as_str().unwrap().contains("no spell"));
         assert_eq!(r["flags"], 64, "misses must be ephemeral");
     }
