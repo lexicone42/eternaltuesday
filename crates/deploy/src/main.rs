@@ -386,10 +386,14 @@ async fn sync(config: &aws_config::SdkConfig, dist: &Path, bucket: &str) -> Resu
         uploaded += 1;
     }
 
-    // Delete stale
+    // Delete stale — but NEVER the _lambda/ staging prefix: bootstrap
+    // subcommands stage function zips there, and a concurrent CI sync once
+    // swept a key out between put_object and CloudFormation's GetObject
+    // (bot stack rollback, NoSuchKey). Staged zips are content-addressed
+    // and tiny; leaving them is cheaper than the race.
     let mut deleted = 0;
     for key in remote.keys() {
-        if !local.contains_key(key) {
+        if !local.contains_key(key) && !key.starts_with("_lambda/") {
             client.delete_object().bucket(bucket).key(key).send().await?;
             deleted += 1;
         }
