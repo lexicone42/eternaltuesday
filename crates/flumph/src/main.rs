@@ -53,7 +53,13 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         Ok(v) => v,
         Err(_) => return respond(400, json!({"error": "bad payload"})),
     };
-    eprintln!("interaction in: {}", String::from_utf8_lossy(&body));
+    // Log the diagnostic subset ONLY: the raw payload carries the interaction
+    // token (15-minute follow-up credential) and user profile data — neither
+    // belongs in CloudWatch.
+    eprintln!(
+        "interaction in: type={} cmd={} options={} context={}",
+        interaction["type"], interaction["data"]["name"], interaction["data"]["options"], interaction["context"]
+    );
 
     match interaction["type"].as_u64() {
         // PING -> PONG (Discord's endpoint validation)
