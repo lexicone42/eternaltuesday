@@ -150,3 +150,10 @@ Content refresh: the bot bakes crates/flumph/content.json (spells + glossary
 + PUBLIC entities; monsters deliberately excluded). After content changes:
 `cargo run --bin site-gen -- --bot-content crates/flumph/content.json`,
 rebuild flumph, re-run bot-bootstrap (or wire CI UpdateFunctionCode later).
+
+## Table Screen + treasury
+/screen (any logged-in member; meant for a TV at the table) polls state +
+darkness + treasury every 3s. Treasury is managed from Discord (/loot) or
+API; personal loot lives on D&D Beyond (/char, /inventory read it live —
+sheets must be PUBLIC on DDB). Command-shape changes always need
+`flumph register` re-run.
