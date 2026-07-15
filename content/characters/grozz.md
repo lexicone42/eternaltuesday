@@ -2,6 +2,7 @@
 name: Grozz Ulmhauer
 type: character
 subtype: pc
+ddbId: 165267221
 status: active
 player: ffeoG_The_Damned
 description: A fighter who is exactly as subtle as a closing door.

@@ -195,6 +195,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
                     "url": format!("https://ondergang.eternaltuesday.com/characters/{}", e.slug),
                     "portrait": e.meta.portrait.as_ref().map(|p| format!("https://ondergang.eternaltuesday.com{p}")),
+                    "ddb_id": e.meta.ddb_id,
                 }))
                 .chain(factions.iter().filter(|e| e.meta.visibility == Visibility::Public).map(|e| serde_json::json!({
                     "name": e.meta.name, "kind": "faction",
@@ -260,7 +261,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "table", templates::table_page())?;
     write_page(&out, "settings/passkeys", templates::passkeys_page())?;
     write_page(&out, "dm", templates::dm_page())?;
-    pages += 9;
+    write_page(&out, "screen", templates::screen_page())?;
+    pages += 10;
     fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;
 
     let spell_count = spells.len();

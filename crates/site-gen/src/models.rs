@@ -263,6 +263,9 @@ pub struct Character {
     pub egg: Option<String>,
     #[serde(default)]
     pub player: Option<String>,
+    /// D&D Beyond character id — the sheet of record for upgrades/loot.
+    #[serde(default)]
+    pub ddb_id: Option<u64>,
     #[serde(default)]
     pub race: Option<String>,
     #[serde(default)]

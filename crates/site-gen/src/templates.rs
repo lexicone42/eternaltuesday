@@ -21,6 +21,7 @@ const TUESDAY_JS: &str = include_str!("../assets/tuesday.js");
 const SEARCH_JS: &str = include_str!("../assets/search.js");
 const TABLE_JS: &str = include_str!("../assets/table.js");
 const DM_JS: &str = include_str!("../assets/dm.js");
+const SCREEN_JS: &str = include_str!("../assets/screen.js");
 const LOGIN_JS: &str = include_str!("../assets/login.js");
 const PASSKEYS_JS: &str = include_str!("../assets/passkeys.js");
 
@@ -1406,6 +1407,26 @@ pub fn passkeys_page() -> Markup {
         script type="module" { (PreEscaped(PASSKEYS_JS)) }
     };
     base("Passkeys · The Afterdark", "Manage your Afterdark passkeys.", body)
+}
+
+/// The Table Screen — a TV or spare laptop at the physical table. Read-only,
+/// huge type, polls the live table. Log in once on the device (any member).
+pub fn screen_page() -> Markup {
+    let body = html! {
+        div class="tscreen" {
+            header id="darkness" class="tscreen__dark" data-mood="dark" {
+                h1 id="dark-word" class="tscreen__word" { "DARKNESS" }
+                p id="dark-detail" class="tscreen__detail" { "\u{2026}" }
+            }
+            main id="party" class="tscreen__party" {}
+            footer class="tscreen__foot" {
+                div id="treasury" class="tscreen__treasury" { "\u{1fa99} \u{2026}" }
+                div id="ticker" class="tscreen__ticker" {}
+            }
+        }
+        script type="module" { (PreEscaped(SCREEN_JS)) }
+    };
+    base("Table Screen \u{00b7} The Afterdark", "The live war-room display for the table.", body)
 }
 
 /// The DM board — every character, live, act on anyone (gm-gated client-side;

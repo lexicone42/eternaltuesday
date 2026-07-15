@@ -59,6 +59,7 @@ async fn main() {
         .route("/api/state", get(get_all))
         .route("/api/state/{slug}", get(get_one).patch(patch_one))
         .route("/api/darkness", get(get_darkness).patch(patch_darkness))
+        .route("/api/treasury", get(get_treasury).patch(patch_treasury))
         .route("/api/health", get(|| async { "ok" }))
         .with_state(app);
 
@@ -137,10 +138,9 @@ struct BoardEntry {
 }
 
 async fn get_all(State(app): State<Arc<App>>, headers: HeaderMap) -> ApiResult<Json<Vec<BoardEntry>>> {
-    let claims = authenticate(&app, &headers).await?;
-    if !claims.is_gm() {
-        return Err(err(StatusCode::FORBIDDEN, "the board is the DM's chair"));
-    }
+    // Read is party-wide (the Table Screen shows everyone's HP at a physical
+    // table anyway); WRITES keep the ownership rules. Board actions stay gm.
+    authenticate(&app, &headers).await?;
     let out = app.db.scan().table_name(&app.table).send().await
         .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
     let mut entries: Vec<BoardEntry> = out.items().iter()
@@ -307,4 +307,79 @@ async fn patch_darkness(
         }
     }
     Err(err(StatusCode::CONFLICT, "write contention — try again"))
+}
+
+// ---------- the party treasury (a party-wide singleton, like darkness) ----------
+//
+// Personal loot lives on each player's D&D Beyond sheet; this is the SHARED
+// stash. Read AND write are party-wide: any authenticated member may add or
+// spend (it is the party's gold), version-locked like everything else.
+
+const TREASURY_KEY: &str = "treasury";
+
+#[derive(Serialize)]
+struct TreasuryResponse {
+    state: sheet_model::treasury::Treasury,
+    version: u64,
+}
+
+fn parse_treasury(item: &std::collections::HashMap<String, AttributeValue>) -> Option<(sheet_model::treasury::Treasury, u64)> {
+    let json = item.get("state")?.as_s().ok()?;
+    let state = serde_json::from_str(json).ok()?;
+    let version = item.get("version").and_then(|v| v.as_n().ok()).and_then(|n| n.parse().ok()).unwrap_or(0);
+    Some((state, version))
+}
+
+async fn read_treasury(app: &App) -> ApiResult<(sheet_model::treasury::Treasury, u64)> {
+    let out = app.db.get_item().table_name(&app.table)
+        .key("slug", AttributeValue::S(TREASURY_KEY.into())).send().await
+        .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
+    Ok(out.item().and_then(parse_treasury).unwrap_or_default())
+}
+
+async fn get_treasury(State(app): State<Arc<App>>, headers: HeaderMap) -> ApiResult<Json<TreasuryResponse>> {
+    authenticate(&app, &headers).await?;
+    let (state, version) = read_treasury(&app).await?;
+    Ok(Json(TreasuryResponse { state, version }))
+}
+
+#[derive(Deserialize)]
+struct TreasuryPatchBody {
+    action: sheet_model::treasury::Action,
+}
+
+async fn patch_treasury(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(body): Json<TreasuryPatchBody>,
+) -> ApiResult<Json<TreasuryResponse>> {
+    let claims = authenticate(&app, &headers).await?;
+    for _ in 0..4 {
+        let (state, version) = read_treasury(&app).await?;
+        let next = sheet_model::treasury::apply(state, body.action.clone());
+        let next_json = serde_json::to_string(&next).expect("serialize treasury");
+        let mut put = app.db.put_item().table_name(&app.table)
+            .item("slug", AttributeValue::S(TREASURY_KEY.into()))
+            .item("state", AttributeValue::S(next_json))
+            .item("version", AttributeValue::N((version + 1).to_string()))
+            .item("updated_by", AttributeValue::S(claims.who()));
+        put = if version == 0 {
+            put.condition_expression("attribute_not_exists(version)")
+        } else {
+            put.condition_expression("version = :v")
+                .expression_attribute_values(":v", AttributeValue::N(version.to_string()))
+        };
+        match put.send().await {
+            Ok(_) => {
+                tracing::info!(by = %claims.who(), "treasury patched");
+                return Ok(Json(TreasuryResponse { state: next, version: version + 1 }));
+            }
+            Err(e) => {
+                let msg = format!("{e:?}");
+                if msg.contains("ConditionalCheckFailed") { continue; }
+                return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}")));
+            }
+        }
+    }
+    Err(err(StatusCode::CONFLICT, "write contention - try again"))
 }

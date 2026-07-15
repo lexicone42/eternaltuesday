@@ -617,3 +617,30 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .feed__item { font-size: var(--text-sm); padding: 0.15rem 0; color: var(--color-text-secondary); }
 .feed__item--empty { font-style: italic; color: var(--color-text-muted); }
 .feed__meta { font-size: var(--text-xs); color: var(--color-text-muted); margin-left: var(--space-xs); }
+
+/* ---- Table Screen (TV mode) ---- */
+.tscreen { min-height: 100vh; display: flex; flex-direction: column; gap: 1.2rem; padding: 1.6rem 2rem; }
+.tscreen__dark { text-align: center; padding: 1.4rem; border-radius: var(--radius-lg); border: 1px solid var(--color-border); transition: background 2s; }
+.tscreen__dark[data-mood="dark"] { background: #050508; }
+.tscreen__dark[data-mood="dim"] { background: #16120a; }
+.tscreen__dark[data-mood="lit"] { background: #211a08; }
+.tscreen__word { font-family: var(--font-display); font-size: clamp(2.4rem, 6vw, 5rem); letter-spacing: 0.35em; margin: 0; }
+.tscreen__dark[data-mood="dark"] .tscreen__word { color: #6a6480; }
+.tscreen__dark[data-mood="dim"] .tscreen__word { color: #c9a45a; }
+.tscreen__dark[data-mood="lit"] .tscreen__word { color: #ffd868; }
+.tscreen__detail { color: var(--color-text-muted); font-size: clamp(0.9rem, 1.8vw, 1.3rem); margin: 0.4rem 0 0; }
+.tscreen__party { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.2rem; flex: 1; align-content: center; }
+.scard { background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 1.2rem 1.4rem; }
+.scard--down { border-color: var(--color-error); animation: pulse-down 2s infinite; }
+@keyframes pulse-down { 50% { box-shadow: 0 0 22px rgba(220, 60, 60, 0.35); } }
+.scard__name { font-family: var(--font-display); font-size: clamp(1.1rem, 2.2vw, 1.7rem); }
+.scard__hp { font-size: clamp(2.2rem, 5vw, 4rem); font-weight: 700; line-height: 1.1; }
+.scard__max { font-size: 0.45em; color: var(--color-text-muted); font-weight: 400; }
+.scard__temp { font-size: 0.4em; color: var(--color-accent); margin-left: 0.4rem; }
+.bar--big { height: 0.8rem; }
+.scard__tags { margin-top: 0.5rem; min-height: 1.4rem; }
+.chip--conc { border-color: var(--color-accent); }
+.tscreen__foot { display: flex; justify-content: space-between; gap: 1.5rem; align-items: baseline; border-top: 1px solid var(--color-border); padding-top: 0.9rem; flex-wrap: wrap; }
+.tscreen__treasury { font-size: clamp(1rem, 2vw, 1.4rem); }
+.tscreen__ticker { display: flex; gap: 1.4rem; overflow: hidden; white-space: nowrap; color: var(--color-text-muted); font-size: clamp(0.85rem, 1.6vw, 1.1rem); }
+.tick em { color: var(--color-text-muted); font-size: 0.85em; }

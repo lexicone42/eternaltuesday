@@ -2,6 +2,7 @@
 name: Gloomy McGloomface
 type: character
 subtype: pc
+ddbId: 165387978
 status: active
 player: mzseal
 description: A drow who watches from the dark so his brother doesn't have to look back.

@@ -2,6 +2,7 @@
 name: Radek
 type: character
 subtype: pc
+ddbId: 165387941
 status: active
 player: bryan_e42
 description: A hermit who came back down the mountain with a voice in his ear and a bargain already struck.

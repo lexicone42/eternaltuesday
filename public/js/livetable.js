@@ -90,6 +90,7 @@ async function api(method, path, body) {
 function pathFor(slug) { return slug === 'darkness' ? '/darkness' : '/state/' + slug; }
 export const getState = (slug) => api('GET', pathFor(slug));
 export const getDarkness = () => api('GET', '/darkness');
+export const getTreasury = () => api('GET', '/treasury');
 export const getAll = () => api('GET', '/state');
 
 // ---- offline-durable action queue ----

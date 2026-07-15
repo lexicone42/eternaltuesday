@@ -2,6 +2,7 @@
 name: Doom McGloomface
 type: character
 subtype: pc
+ddbId: 165387365
 status: active
 player: Otakuma
 description: A drow who took an oath so that his brother wouldn't have to.

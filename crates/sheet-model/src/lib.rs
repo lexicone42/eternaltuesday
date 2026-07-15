@@ -291,3 +291,138 @@ mod tests {
         assert_eq!(apply(fighter, Action::ShortRest), before);
     }
 }
+
+/// The party stash — communal coins and items (personal loot lives on each
+/// player's D&D Beyond sheet; this is the wagon gold). Same shared-rules
+/// pattern: the API applies authoritatively, the bot applies optimistically,
+/// both compile THIS.
+pub mod treasury {
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    pub struct Item {
+        pub name: String,
+        #[serde(default = "one")]
+        pub qty: u32,
+        #[serde(default)]
+        pub holder: Option<String>,
+    }
+    fn one() -> u32 { 1 }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+    pub struct Treasury {
+        #[serde(default)]
+        pub pp: i64,
+        #[serde(default)]
+        pub gp: i64,
+        #[serde(default)]
+        pub sp: i64,
+        #[serde(default)]
+        pub cp: i64,
+        #[serde(default)]
+        pub items: Vec<Item>,
+    }
+
+    impl Treasury {
+        /// Total value in gold for display (1pp=10gp, 10sp=1gp, 100cp=1gp).
+        pub fn total_gp(&self) -> f64 {
+            self.pp as f64 * 10.0 + self.gp as f64 + self.sp as f64 / 10.0 + self.cp as f64 / 100.0
+        }
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+    pub enum Action {
+        /// Deltas may be negative (spending); balances clamp at zero.
+        AdjustCoins { #[serde(default)] pp: i64, #[serde(default)] gp: i64, #[serde(default)] sp: i64, #[serde(default)] cp: i64 },
+        AddItem { name: String, #[serde(default = "super::treasury::one")] qty: u32, #[serde(default)] holder: Option<String> },
+        /// Remove qty (or all if it hits zero) from the item at index.
+        RemoveItem { index: usize, #[serde(default = "super::treasury::one")] qty: u32 },
+    }
+
+    pub fn apply(mut t: Treasury, action: Action) -> Treasury {
+        match action {
+            Action::AdjustCoins { pp, gp, sp, cp } => {
+                t.pp = (t.pp + pp).max(0);
+                t.gp = (t.gp + gp).max(0);
+                t.sp = (t.sp + sp).max(0);
+                t.cp = (t.cp + cp).max(0);
+            }
+            Action::AddItem { name, qty, holder } => {
+                let name = name.trim().to_string();
+                if !name.is_empty() {
+                    // Merge with an existing unheld/same-holder stack.
+                    if let Some(it) = t.items.iter_mut()
+                        .find(|i| i.name.eq_ignore_ascii_case(&name) && i.holder == holder)
+                    {
+                        it.qty = it.qty.saturating_add(qty.max(1));
+                    } else {
+                        t.items.push(Item { name, qty: qty.max(1), holder });
+                    }
+                }
+            }
+            Action::RemoveItem { index, qty } => {
+                if index < t.items.len() {
+                    let it = &mut t.items[index];
+                    it.qty = it.qty.saturating_sub(qty.max(1));
+                    if it.qty == 0 {
+                        t.items.remove(index);
+                    }
+                }
+            }
+        }
+        t
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn arb_action() -> impl Strategy<Value = Action> {
+            prop_oneof![
+                (-50i64..50, -50i64..50, -50i64..50, -50i64..50)
+                    .prop_map(|(pp, gp, sp, cp)| Action::AdjustCoins { pp, gp, sp, cp }),
+                ("[a-z]{1,8}", 1u32..5).prop_map(|(name, qty)| Action::AddItem { name, qty, holder: None }),
+                (0usize..6, 1u32..5).prop_map(|(index, qty)| Action::RemoveItem { index, qty }),
+            ]
+        }
+
+        proptest! {
+            #[test]
+            fn invariants_hold(actions in proptest::collection::vec(arb_action(), 0..200)) {
+                let mut t = Treasury::default();
+                for a in actions {
+                    t = apply(t, a);
+                    prop_assert!(t.pp >= 0 && t.gp >= 0 && t.sp >= 0 && t.cp >= 0);
+                    prop_assert!(t.items.iter().all(|i| i.qty > 0), "no zero-qty ghosts");
+                }
+            }
+
+            #[test]
+            fn json_roundtrips(actions in proptest::collection::vec(arb_action(), 0..40)) {
+                let mut t = Treasury::default();
+                for a in actions { t = apply(t, a); }
+                let back: Treasury = serde_json::from_str(&serde_json::to_string(&t).unwrap()).unwrap();
+                prop_assert_eq!(t, back);
+            }
+        }
+
+        #[test]
+        fn stacks_merge_and_deplete() {
+            let mut t = Treasury::default();
+            t = apply(t, Action::AddItem { name: "Torch".into(), qty: 3, holder: None });
+            t = apply(t, Action::AddItem { name: "torch".into(), qty: 2, holder: None });
+            assert_eq!(t.items.len(), 1);
+            assert_eq!(t.items[0].qty, 5);
+            t = apply(t, Action::RemoveItem { index: 0, qty: 5 });
+            assert!(t.items.is_empty());
+        }
+
+        #[test]
+        fn spending_clamps_at_zero() {
+            let t = apply(Treasury::default(), Action::AdjustCoins { pp: 0, gp: -100, sp: 0, cp: 0 });
+            assert_eq!(t.gp, 0);
+        }
+    }
+}
