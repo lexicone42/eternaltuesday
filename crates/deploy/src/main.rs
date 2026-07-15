@@ -48,9 +48,10 @@ async fn main() -> Result<()> {
         "api-bootstrap" => api_bootstrap(&args).await,
         "seed-states" => seed_states(&args).await,
         "invite" => invite(&args).await,
+        "bot-bootstrap" => bot_bootstrap(&args).await,
         "delete" => delete(&args).await,
         _ => {
-            eprintln!("usage: deploy <synth|deploy|auth|api-bootstrap|seed-states|invite|delete> [args]");
+            eprintln!("usage: deploy <synth|deploy|auth|api-bootstrap|seed-states|invite|bot-bootstrap|delete> [args]");
             std::process::exit(2);
         }
     }
@@ -709,5 +710,59 @@ async fn invite(args: &[String]) -> Result<()> {
     idp.admin_add_user_to_group().user_pool_id(&pool_id).username(&email).group_name("player").send().await?;
     eprintln!("invited {email} as {slug} (group player) — invitation email sent by Cognito");
     eprintln!("they log in at https://ondergang.eternaltuesday.com/login, set a password, then /sheet is theirs");
+    Ok(())
+}
+
+/// LOCAL bootstrap of the Discord bot stack. Mirrors api_bootstrap: stage the
+/// zip in the site bucket, create-or-update the stack, print the outputs —
+/// the InteractionsUrl is what goes into the Discord developer portal.
+async fn bot_bootstrap(args: &[String]) -> Result<()> {
+    let stack = arg(args, "--stack").unwrap_or_else(|| "AfterdarkBotStack".into());
+    let site_stack = arg(args, "--site-stack").unwrap_or_else(|| "AfterdarkSiteStack".into());
+    let zip = required(args, "--lambda-zip")?;
+    let public_key = required(args, "--discord-public-key")?;
+
+    let config = aws().await;
+    let client = cfn::Client::new(&config);
+    let bucket = stack_output(&client, &site_stack, "SiteBucketNameOutput").await?;
+
+    let bytes = std::fs::read(&zip)?;
+    let key = format!("_lambda/flumph-{:x}.zip", Md5::digest(&bytes));
+    let s3c = s3::Client::new(&config);
+    s3c.put_object().bucket(&bucket).key(&key).body(bytes.into()).send().await?;
+    eprintln!("staged bot bootstrap: s3://{bucket}/{key}");
+
+    let params = template::BotParams { lambda_s3_bucket: bucket, lambda_s3_key: key, discord_public_key: public_key };
+    let body = serde_json::to_string(&template::bot_stack(&params))?;
+
+    if stack_status(&client, &stack).await.as_deref() == Some("ROLLBACK_COMPLETE") {
+        client.delete_stack().stack_name(&stack).send().await?;
+        wait_settled(&client, &stack, true).await?;
+    }
+    match stack_status(&client, &stack).await.as_deref() {
+        None | Some("DELETE_COMPLETE") => {
+            eprintln!("creating bot stack {stack}\u{2026}");
+            client.create_stack().stack_name(&stack)
+                .capabilities(cfn::types::Capability::CapabilityNamedIam)
+                .template_body(&body).send().await?;
+            wait_settled(&client, &stack, false).await?;
+        }
+        Some(st) if st.ends_with("_COMPLETE") => {
+            eprintln!("updating bot stack {stack}\u{2026}");
+            match client.update_stack().stack_name(&stack)
+                .capabilities(cfn::types::Capability::CapabilityNamedIam)
+                .template_body(&body).send().await {
+                Ok(_) => wait_settled(&client, &stack, false).await?,
+                Err(e) if format!("{e:?}").contains("No updates are to be performed") => eprintln!("  unchanged"),
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Some(st) => return Err(format!("bot stack {stack} is {st}; resolve manually").into()),
+    }
+    for k in ["InteractionsUrlOutput", "BotHandlerNameOutput"] {
+        eprintln!("  {k} = {}", stack_output(&client, &stack, k).await?);
+    }
+    eprintln!("bot stack ready. Paste InteractionsUrl into the Discord app's Interactions Endpoint URL,");
+    eprintln!("then register commands: flumph register --app-id <id> --bot-token <token>");
     Ok(())
 }

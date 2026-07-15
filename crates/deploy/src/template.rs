@@ -826,3 +826,90 @@ pub fn site_stack(domain: &str, hosted_zone_id: &str) -> Value {
         }
     })
 }
+
+/// The Discord bot stack: one Lambda + Function URL, nothing else. Discord's
+/// ed25519 signature check is the auth (verified in-handler); the public key
+/// arrives as an env var. Bootstrapped locally like every identity-adjacent
+/// stack; CI's future delta is UpdateFunctionCode only.
+pub struct BotParams {
+    pub lambda_s3_bucket: String,
+    pub lambda_s3_key: String,
+    /// The Discord application's public key (hex, from the developer portal).
+    pub discord_public_key: String,
+}
+
+pub fn bot_stack(b: &BotParams) -> Value {
+    json!({
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Description": "Afterdark Discord bot (flumph): interactions-endpoint Lambda (synthesized by crates/deploy; bootstrapped locally)",
+        "Resources": {
+            "BotRole": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "RoleName": { "Fn::Sub": "${AWS::StackName}-bot" },
+                    "AssumeRolePolicyDocument": {
+                        "Version": "2012-10-17",
+                        "Statement": [{ "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }]
+                    },
+                    "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
+                }
+            },
+            "BotHandler": {
+                "Type": "AWS::Lambda::Function",
+                "Properties": {
+                    "FunctionName": { "Fn::Sub": "${AWS::StackName}-flumph" },
+                    "Runtime": "provided.al2023",
+                    "Architectures": ["arm64"],
+                    "Handler": "bootstrap",
+                    "MemorySize": 128,
+                    "Timeout": 10,
+                    "Role": { "Fn::GetAtt": ["BotRole", "Arn"] },
+                    "Code": { "S3Bucket": b.lambda_s3_bucket, "S3Key": b.lambda_s3_key },
+                    "Environment": { "Variables": {
+                        "DISCORD_PUBLIC_KEY": b.discord_public_key,
+                        "RUST_LOG": "info"
+                    }}
+                }
+            },
+            "BotUrl": {
+                "Type": "AWS::Lambda::Url",
+                "Properties": { "TargetFunctionArn": { "Fn::GetAtt": ["BotHandler", "Arn"] }, "AuthType": "NONE" }
+            },
+            "BotUrlPermission": {
+                "Type": "AWS::Lambda::Permission",
+                "Properties": {
+                    "FunctionName": { "Fn::GetAtt": ["BotHandler", "Arn"] },
+                    "Action": "lambda:InvokeFunctionUrl", "Principal": "*", "FunctionUrlAuthType": "NONE"
+                }
+            },
+            "BotInvokePermission": {
+                "Type": "AWS::Lambda::Permission",
+                "Properties": {
+                    "FunctionName": { "Fn::GetAtt": ["BotHandler", "Arn"] },
+                    "Action": "lambda:InvokeFunction", "Principal": "*", "InvokedViaFunctionUrl": true
+                }
+            },
+            "BotErrorsAlarm": {
+                "Type": "AWS::CloudWatch::Alarm",
+                "Properties": {
+                    "AlarmName": { "Fn::Sub": "${AWS::StackName}-errors" },
+                    "AlarmDescription": "Discord bot errors",
+                    "Namespace": "AWS/Lambda", "MetricName": "Errors", "Statistic": "Sum",
+                    "Period": 300, "EvaluationPeriods": 1, "Threshold": 1,
+                    "ComparisonOperator": "GreaterThanOrEqualToThreshold", "TreatMissingData": "notBreaching",
+                    "Dimensions": [{ "Name": "FunctionName", "Value": { "Ref": "BotHandler" } }]
+                }
+            }
+        },
+        "Outputs": {
+            "InteractionsUrlOutput": {
+                "Description": "Paste this as the Interactions Endpoint URL in the Discord developer portal",
+                "Value": { "Fn::GetAtt": ["BotUrl", "FunctionUrl"] }
+            },
+            "BotHandlerNameOutput": {
+                "Description": "Bot Lambda name (future CI code updates)",
+                "Value": { "Ref": "BotHandler" }
+            }
+        }
+    })
+}

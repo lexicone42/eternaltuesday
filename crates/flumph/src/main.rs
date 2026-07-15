@@ -1,0 +1,302 @@
+//! flumph — the Afterdark's Discord familiar.
+//!
+//! A serverless Discord bot via the INTERACTIONS ENDPOINT model: Discord
+//! POSTs slash-command payloads to this Lambda's Function URL; we verify the
+//! ed25519 signature and answer from content BAKED INTO THE BINARY at build
+//! time (crates/flumph/content.json, emitted by `site-gen --bot-content`).
+//! No gateway connection, no idle cost, no runtime content fetch.
+//!
+//! Player-safe by construction: the pack holds spells, glossary, and PUBLIC
+//! entities only. Monsters never enter this binary — the table does not get
+//! to scry the bestiary. (A DM-only DM-channel mode can come later.)
+//!
+//! Commands: /spell <name> · /lore <term> · /entity <name>
+//!
+//! Local mode: `flumph register --app-id <id> --bot-token <token>` PUTs the
+//! command definitions to Discord (global commands; ~1h to propagate).
+
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use lambda_http::{Body, Error, Request, Response};
+use serde_json::{Value, json};
+
+const CONTENT: &str = include_str!("../content.json");
+
+fn content() -> &'static Value {
+    use std::sync::OnceLock;
+    static PACK: OnceLock<Value> = OnceLock::new();
+    PACK.get_or_init(|| serde_json::from_str(CONTENT).expect("baked content.json"))
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Error> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("register") {
+        return register(&args).await;
+    }
+    lambda_http::run(lambda_http::service_fn(handle)).await
+}
+
+// ---------- the Lambda handler ----------
+
+async fn handle(req: Request) -> Result<Response<Body>, Error> {
+    let body = match req.body() {
+        Body::Text(t) => t.as_bytes().to_vec(),
+        Body::Binary(b) => b.clone(),
+        Body::Empty => Vec::new(),
+    };
+
+    if !verify_signature(&req, &body) {
+        return respond(401, json!({"error": "invalid request signature"}));
+    }
+
+    let interaction: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(_) => return respond(400, json!({"error": "bad payload"})),
+    };
+
+    match interaction["type"].as_u64() {
+        // PING -> PONG (Discord's endpoint validation)
+        Some(1) => respond(200, json!({"type": 1})),
+        // APPLICATION_COMMAND
+        Some(2) => {
+            let name = interaction["data"]["name"].as_str().unwrap_or("");
+            let query = interaction["data"]["options"][0]["value"].as_str().unwrap_or("").trim();
+            let reply = match name {
+                "spell" => spell_reply(query),
+                "lore" => lore_reply(query),
+                "entity" => entity_reply(query),
+                _ => json!({"content": "The flumph tilts, puzzled. Unknown command."}),
+            };
+            respond(200, json!({"type": 4, "data": reply}))
+        }
+        _ => respond(200, json!({"type": 4, "data": {"content": "The flumph pulses politely but cannot parse that."}})),
+    }
+}
+
+/// Discord requires ed25519 over (timestamp || raw body) against the app's
+/// public key. Reject anything else BEFORE parsing.
+fn verify_signature(req: &Request, body: &[u8]) -> bool {
+    let key_hex = match std::env::var("DISCORD_PUBLIC_KEY") {
+        Ok(k) => k,
+        Err(_) => return false,
+    };
+    let (Some(sig), Some(ts)) = (
+        req.headers().get("x-signature-ed25519").and_then(|v| v.to_str().ok()),
+        req.headers().get("x-signature-timestamp").and_then(|v| v.to_str().ok()),
+    ) else {
+        return false;
+    };
+    let Ok(key_bytes) = hex::decode(&key_hex) else { return false };
+    let Ok(key_arr) = <[u8; 32]>::try_from(key_bytes.as_slice()) else { return false };
+    let Ok(key) = VerifyingKey::from_bytes(&key_arr) else { return false };
+    let Ok(sig_bytes) = hex::decode(sig) else { return false };
+    let Ok(sig_arr) = <[u8; 64]>::try_from(sig_bytes.as_slice()) else { return false };
+    let mut msg = ts.as_bytes().to_vec();
+    msg.extend_from_slice(body);
+    key.verify(&msg, &Signature::from_bytes(&sig_arr)).is_ok()
+}
+
+fn respond(status: u16, body: Value) -> Result<Response<Body>, Error> {
+    Ok(Response::builder()
+        .status(status)
+        .header("Content-Type", "application/json")
+        .body(Body::Text(body.to_string()))?)
+}
+
+// ---------- lookup + fuzzy matching ----------
+
+fn norm(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect::<String>()
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Exact -> prefix -> contains; ties broken by shortest name. Returns the
+/// match plus up to three "did you mean" alternatives.
+fn find<'a>(items: &'a [Value], query: &str) -> (Option<&'a Value>, Vec<&'a str>) {
+    let q = norm(query);
+    if q.is_empty() {
+        return (None, vec![]);
+    }
+    let mut exact = None;
+    let mut prefix: Vec<&Value> = vec![];
+    let mut contains: Vec<&Value> = vec![];
+    for it in items {
+        let name = norm(it["name"].as_str().unwrap_or(""));
+        if name == q {
+            exact = Some(it);
+        } else if name.starts_with(&q) {
+            prefix.push(it);
+        } else if name.contains(&q) {
+            contains.push(it);
+        }
+    }
+    let by_len = |a: &&Value, b: &&Value| {
+        a["name"].as_str().unwrap_or("").len().cmp(&b["name"].as_str().unwrap_or("").len())
+    };
+    prefix.sort_by(by_len);
+    contains.sort_by(by_len);
+    let hit = exact.or_else(|| prefix.first().copied()).or_else(|| contains.first().copied());
+    let alts: Vec<&str> = prefix.iter().chain(contains.iter())
+        .filter(|v| !std::ptr::eq(**v, hit.unwrap_or(&Value::Null)))
+        .filter_map(|v| v["name"].as_str())
+        .take(3)
+        .collect();
+    (hit, alts)
+}
+
+fn miss(kind: &str, query: &str, alts: &[&str]) -> Value {
+    let hint = if alts.is_empty() {
+        String::new()
+    } else {
+        format!(" Did you mean: {}?", alts.join(" · "))
+    };
+    json!({"content": format!("The flumph finds no {kind} called \u{201c}{query}\u{201d} in its memory.{hint}")})
+}
+
+fn embed(title: &str, url: &str, description: String, fields: Vec<Value>) -> Value {
+    json!({"embeds": [{
+        "title": title,
+        "url": url,
+        "description": description,
+        "fields": fields,
+        "color": 0x77dd77, // flumph green
+        "footer": {"text": "The Afterdark \u{00b7} the ugly thing may save you"}
+    }]})
+}
+
+fn field(name: &str, value: &str) -> Value {
+    json!({"name": name, "value": value, "inline": true})
+}
+
+fn spell_reply(query: &str) -> Value {
+    let spells = content()["spells"].as_array().unwrap();
+    let (hit, alts) = find(spells, query);
+    let Some(s) = hit else { return miss("spell", query, &alts) };
+    let level = s["level"].as_u64().unwrap_or(0);
+    let level_label = if level == 0 { "Cantrip".to_string() } else { format!("Level {level}") };
+    let mut tags = vec![];
+    if s["concentration"].as_bool().unwrap_or(false) { tags.push("concentration"); }
+    if s["ritual"].as_bool().unwrap_or(false) { tags.push("ritual"); }
+    let mut fields = vec![
+        field("Level", &format!("{level_label} {}", s["school"].as_str().unwrap_or(""))),
+        field("Casting time", s["casting_time"].as_str().unwrap_or("—")),
+        field("Range", s["range"].as_str().unwrap_or("—")),
+        field("Duration", s["duration"].as_str().unwrap_or("—")),
+        field("Components", s["components"].as_str().unwrap_or("—")),
+    ];
+    if !tags.is_empty() {
+        fields.push(field("Tags", &tags.join(", ")));
+    }
+    embed(
+        s["name"].as_str().unwrap_or("?"),
+        s["url"].as_str().unwrap_or(""),
+        s["summary"].as_str().unwrap_or("").to_string(),
+        fields,
+    )
+}
+
+fn lore_reply(query: &str) -> Value {
+    let terms = content()["glossary"].as_array().unwrap();
+    let (hit, alts) = find(terms, query);
+    let Some(t) = hit else { return miss("lore entry", query, &alts) };
+    let fields = t["category"].as_str()
+        .map(|c| vec![field("Category", c)])
+        .unwrap_or_default();
+    embed(
+        t["name"].as_str().unwrap_or("?"),
+        t["url"].as_str().unwrap_or(""),
+        t["summary"].as_str().unwrap_or("").to_string(),
+        fields,
+    )
+}
+
+fn entity_reply(query: &str) -> Value {
+    let entities = content()["entities"].as_array().unwrap();
+    let (hit, alts) = find(entities, query);
+    let Some(e) = hit else { return miss("one", query, &alts) };
+    embed(
+        e["name"].as_str().unwrap_or("?"),
+        e["url"].as_str().unwrap_or(""),
+        e["summary"].as_str().unwrap_or("").to_string(),
+        vec![field("Kind", e["kind"].as_str().unwrap_or("?"))],
+    )
+}
+
+// ---------- register (local, one-time per command change) ----------
+
+async fn register(args: &[String]) -> Result<(), Error> {
+    let get = |name: &str| {
+        args.iter().position(|a| a == name)
+            .and_then(|i| args.get(i + 1).cloned())
+            .ok_or_else(|| Error::from(format!("missing {name}")))
+    };
+    let app_id = get("--app-id")?;
+    let token = get("--bot-token")?;
+
+    let opt = |desc: &str| json!([{ "type": 3, "name": "name", "description": desc, "required": true }]);
+    let commands = json!([
+        {"name": "spell", "description": "Look up a spell from the Afterdark reference", "options": opt("Spell name")},
+        {"name": "lore", "description": "Look up a rules/lore term from the glossary", "options": opt("Term")},
+        {"name": "entity", "description": "Who or what is that? Characters, factions, places", "options": opt("Name")},
+    ]);
+
+    let resp = reqwest::Client::new()
+        .put(format!("https://discord.com/api/v10/applications/{app_id}/commands"))
+        .header("Authorization", format!("Bot {token}"))
+        .json(&commands)
+        .send()
+        .await
+        .map_err(|e| Error::from(e.to_string()))?;
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(Error::from(format!("register failed: {status} {body}")));
+    }
+    eprintln!("registered {} global commands (allow up to an hour to propagate)", 3);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_pack_is_player_safe() {
+        let c = content();
+        assert!(c.get("monsters").is_none(), "monsters must NEVER ship in the bot");
+        assert!(c.get("magic_items").is_none());
+        assert!(c["spells"].as_array().unwrap().len() > 100);
+        assert!(c["glossary"].as_array().unwrap().len() > 50);
+        assert!(!c["entities"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn fuzzy_find_works() {
+        let spells = content()["spells"].as_array().unwrap();
+        let (hit, _) = find(spells, "Acid Splash");
+        assert_eq!(hit.unwrap()["name"], "Acid Splash");
+        let (hit, alts) = find(spells, "acid");
+        assert_eq!(hit.unwrap()["name"], "Acid Arrow", "prefix match, shortest wins");
+        assert!(alts.contains(&"Acid Splash"), "runner-up offered as did-you-mean");
+        let (hit, alts) = find(spells, "zzzz-no-such-spell");
+        assert!(hit.is_none() && alts.is_empty());
+    }
+
+    #[test]
+    fn spell_reply_shapes_an_embed() {
+        let r = spell_reply("acid splash");
+        assert!(r["embeds"][0]["title"].as_str().unwrap().contains("Acid"));
+        assert!(r["embeds"][0]["url"].as_str().unwrap().starts_with("https://"));
+    }
+
+    #[test]
+    fn unknown_gets_a_polite_miss() {
+        let r = spell_reply("definitely not a spell zzz");
+        assert!(r["content"].as_str().unwrap().contains("no spell"));
+    }
+}

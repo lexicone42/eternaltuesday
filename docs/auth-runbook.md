@@ -123,3 +123,30 @@ cargo run --release -p doctor -- users   # who's enrolled / invite pending
 
 They log in at /login with the temp password (forced change), then /sheet is
 theirs and the Darkness Clock goes live for them.
+
+## Discord bot (flumph) — one-time setup
+
+1. https://discord.com/developers/applications → New Application ("Flumph").
+   Copy the **Application ID** and **Public Key** from General Information,
+   and the **Bot Token** from Bot (Reset Token if needed).
+2. Bootstrap the stack (local creds):
+   ```bash
+   cargo lambda build --release --arm64 -p flumph
+   (cd target/lambda/flumph && zip -q bootstrap.zip bootstrap)
+   cargo run --release -p deploy -- bot-bootstrap \
+     --lambda-zip target/lambda/flumph/bootstrap.zip \
+     --discord-public-key <PUBLIC_KEY>
+   ```
+3. Paste the printed InteractionsUrl into the app's **Interactions Endpoint
+   URL** (General Information) — Discord PINGs it and should turn green.
+4. Register the slash commands (global; ~1h to propagate):
+   ```bash
+   cargo run --release -p flumph -- register --app-id <APP_ID> --bot-token <TOKEN>
+   ```
+5. Invite it: OAuth2 → URL Generator → scope `applications.commands` (no bot
+   permissions needed) → open the URL, pick the server.
+
+Content refresh: the bot bakes crates/flumph/content.json (spells + glossary
++ PUBLIC entities; monsters deliberately excluded). After content changes:
+`cargo run --bin site-gen -- --bot-content crates/flumph/content.json`,
+rebuild flumph, re-run bot-bootstrap (or wire CI UpdateFunctionCode later).

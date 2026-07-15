@@ -158,6 +158,59 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("wrote {} character seeds -> {}", seed.len(), seed_path);
     }
 
+    // ---- Bot content pack (crates/flumph) ----
+    // Player-safe by construction: spells + glossary + PUBLIC entities only.
+    // Monsters and magic items are deliberately absent — the table doesn't
+    // get to scry the bestiary. Written only when --bot-content is passed.
+    if let Some(bot_path) = std::env::args().position(|a| a == "--bot-content").and_then(|i| std::env::args().nth(i + 1)) {
+        fn trunc(s: &str, n: usize) -> String {
+            if s.chars().count() <= n { return s.to_string(); }
+            let cut: String = s.chars().take(n).collect();
+            format!("{}\u{2026}", cut.trim_end())
+        }
+        let pack = serde_json::json!({
+            "spells": spells.iter().map(|e| serde_json::json!({
+                "name": e.meta.name,
+                "level": e.meta.level,
+                "school": e.meta.school,
+                "casting_time": e.meta.casting_time,
+                "range": e.meta.range,
+                "duration": e.meta.duration,
+                "components": e.meta.components.join(", "),
+                "concentration": e.meta.concentration,
+                "ritual": e.meta.ritual,
+                "summary": trunc(&e.meta.description, 350),
+                "url": format!("https://ondergang.eternaltuesday.com/spells/{}", e.slug),
+            })).collect::<Vec<_>>(),
+            "glossary": glossary.iter().map(|e| serde_json::json!({
+                "name": e.meta.name,
+                "category": e.meta.category,
+                "summary": trunc(&e.meta.description, 350),
+                "url": format!("https://ondergang.eternaltuesday.com/glossary/{}", e.meta.slug),
+            })).collect::<Vec<_>>(),
+            "entities": characters.iter()
+                .filter(|e| e.meta.visibility == Visibility::Public)
+                .map(|e| serde_json::json!({
+                    "name": e.meta.name, "kind": "character",
+                    "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
+                    "url": format!("https://ondergang.eternaltuesday.com/characters/{}", e.slug),
+                }))
+                .chain(factions.iter().filter(|e| e.meta.visibility == Visibility::Public).map(|e| serde_json::json!({
+                    "name": e.meta.name, "kind": "faction",
+                    "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
+                    "url": format!("https://ondergang.eternaltuesday.com/factions/{}", e.slug),
+                })))
+                .chain(locations.iter().filter(|e| e.meta.visibility == Visibility::Public).map(|e| serde_json::json!({
+                    "name": e.meta.name, "kind": "location",
+                    "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
+                    "url": format!("https://ondergang.eternaltuesday.com/locations/{}", e.slug),
+                })))
+                .collect::<Vec<_>>(),
+        });
+        std::fs::write(&bot_path, serde_json::to_vec(&pack)?)?;
+        eprintln!("bot content pack -> {bot_path}");
+    }
+
     // ---- Render ----
     let _ = fs::remove_dir_all(&out);
     fs::create_dir_all(&out)?;

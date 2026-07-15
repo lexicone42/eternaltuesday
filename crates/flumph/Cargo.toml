@@ -1,0 +1,16 @@
+[package]
+name = "flumph"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "The Afterdark's Discord familiar — serverless slash commands over the campaign's public content"
+
+[dependencies]
+lambda_http = "0.14"
+tokio = { version = "1", features = ["macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ed25519-dalek = "2"
+hex = "0.4"
+# register subcommand only (runs locally, never in the Lambda hot path)
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
