@@ -194,6 +194,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "name": e.meta.name, "kind": "character",
                     "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
                     "url": format!("https://ondergang.eternaltuesday.com/characters/{}", e.slug),
+                    "portrait": e.meta.portrait.as_ref().map(|p| format!("https://ondergang.eternaltuesday.com{p}")),
                 }))
                 .chain(factions.iter().filter(|e| e.meta.visibility == Visibility::Public).map(|e| serde_json::json!({
                     "name": e.meta.name, "kind": "faction",

@@ -265,18 +265,36 @@ fn miss(kind: &str, prefix: char, query: &str, alts: &[&str]) -> Value {
 /// suppressed in guilds where the bot isn't a member (discovered live —
 /// embeds posted as EMPTY messages). Markdown renders everywhere, always.
 /// <url> in angle brackets suppresses the link preview.
-fn render(rich: bool, emoji: &str, title: &str, subtitle: String, body: &str, url: &str) -> Value {
+const FLUMPH_ICON: &str = "https://ondergang.eternaltuesday.com/img/flumph-icon.png";
+/// IS_COMPONENTS_V2: the message is a component LAYOUT — no content/embeds.
+const V2: u64 = 1 << 15;
+
+/// Rich mode renders a Components V2 card: a Container (17, green accent)
+/// holding a Section (9) whose accessory is a Thumbnail (11), Text Displays
+/// (10), Separators (14), and — when `image` is given — a Media Gallery (12)
+/// with the full-width art. Fallback is the markdown card.
+fn render_card(rich: bool, emoji: &str, title: &str, subtitle: String, body: &str, url: &str, image: Option<&str>) -> Value {
     if rich {
-        // Guild context: the full dress — green accent, linked title, flumph
-        // thumbnail, footer. (Embeds are SAFE here; empty only on user-install.)
-        json!({"embeds": [{
-            "title": format!("{emoji} {title}"),
-            "url": url,
-            "description": format!("*{subtitle}*\n{body}"),
-            "color": 0x77dd77,
-            "thumbnail": {"url": "https://ondergang.eternaltuesday.com/img/flumph-icon.png"},
-            "footer": {"text": "The Afterdark \u{00b7} the ugly thing may save you"}
-        }]})
+        let mut inner = vec![
+            json!({"type": 9,
+                "accessory": {"type": 11, "media": {"url": FLUMPH_ICON}},
+                "components": [
+                    {"type": 10, "content": format!("## {emoji} {title}")},
+                    {"type": 10, "content": format!("-# {subtitle}")}
+                ]}),
+            json!({"type": 14, "divider": true, "spacing": 1}),
+            json!({"type": 10, "content": body}),
+        ];
+        if let Some(img) = image {
+            inner.push(json!({"type": 12, "items": [{"media": {"url": img}, "description": title}]}));
+        }
+        inner.push(json!({"type": 14, "divider": true, "spacing": 1}));
+        inner.push(json!({"type": 10,
+            "content": format!("-# [The Afterdark \u{2197}](<{url}>) \u{00b7} the ugly thing may save you")}));
+        json!({
+            "flags": V2,
+            "components": [{"type": 17, "accent_color": 0x77dd77, "components": inner}]
+        })
     } else {
         // Markdown card: ### header + -# subtext render in Discord messages.
         json!({"content": format!(
@@ -317,8 +335,8 @@ fn spell_reply(query: &str, rich: bool) -> Value {
         s["duration"].as_str().unwrap_or("?"),
         s["components"].as_str().unwrap_or("?"));
     let body = format!("{stats}\n{}", s["summary"].as_str().unwrap_or(""));
-    render(rich, school_emoji(s["school"].as_str().unwrap_or("")),
-        s["name"].as_str().unwrap_or("?"), subtitle, &body, s["url"].as_str().unwrap_or(""))
+    render_card(rich, school_emoji(s["school"].as_str().unwrap_or("")),
+        s["name"].as_str().unwrap_or("?"), subtitle, &body, s["url"].as_str().unwrap_or(""), None)
 }
 
 fn lore_reply(query: &str, rich: bool) -> Value {
@@ -326,8 +344,8 @@ fn lore_reply(query: &str, rich: bool) -> Value {
     let (hit, alts) = find(terms, query);
     let Some(t) = hit else { return miss("lore entry", 'l', query, &alts) };
     let subtitle = t["category"].as_str().unwrap_or("lore").to_string();
-    render(rich, "\u{1f4d6}", t["name"].as_str().unwrap_or("?"), subtitle,
-        t["summary"].as_str().unwrap_or(""), t["url"].as_str().unwrap_or(""))
+    render_card(rich, "\u{1f4d6}", t["name"].as_str().unwrap_or("?"), subtitle,
+        t["summary"].as_str().unwrap_or(""), t["url"].as_str().unwrap_or(""), None)
 }
 
 fn entity_reply(query: &str, rich: bool) -> Value {
@@ -341,8 +359,9 @@ fn entity_reply(query: &str, rich: bool) -> Value {
         "location" => "\u{1f5fa}\u{fe0f}",
         _ => "\u{2728}",
     };
-    render(rich, emoji, e["name"].as_str().unwrap_or("?"), kind.to_string(),
-        e["summary"].as_str().unwrap_or(""), e["url"].as_str().unwrap_or(""))
+    render_card(rich, emoji, e["name"].as_str().unwrap_or("?"), kind.to_string(),
+        e["summary"].as_str().unwrap_or(""), e["url"].as_str().unwrap_or(""),
+        e["portrait"].as_str())
 }
 
 // ---------- register (local, one-time per command change) ----------
@@ -423,13 +442,26 @@ mod tests {
     }
 
     #[test]
-    fn guild_context_gets_the_rich_embed() {
+    fn guild_context_gets_a_components_v2_card() {
         let r = spell_reply("acid splash", true);
-        let e = &r["embeds"][0];
-        assert!(e["title"].as_str().unwrap().contains("Acid Splash"));
-        assert_eq!(e["color"], 0x77dd77);
-        assert!(e["thumbnail"]["url"].as_str().unwrap().ends_with("flumph-icon.png"));
-        assert!(r.get("content").is_none());
+        assert_eq!(r["flags"], 1u64 << 15, "IS_COMPONENTS_V2 flag required");
+        assert!(r.get("content").is_none() && r.get("embeds").is_none(),
+            "v2 messages must not carry content/embeds");
+        let container = &r["components"][0];
+        assert_eq!(container["type"], 17);
+        assert_eq!(container["accent_color"], 0x77dd77);
+        let section = &container["components"][0];
+        assert_eq!(section["type"], 9);
+        assert_eq!(section["accessory"]["type"], 11);
+        assert!(section["components"][0]["content"].as_str().unwrap().contains("Acid Splash"));
+    }
+
+    #[test]
+    fn character_card_carries_the_portrait_gallery() {
+        let r = entity_reply("Radek", true);
+        let comps = r["components"][0]["components"].as_array().unwrap();
+        let gallery = comps.iter().find(|c| c["type"] == 12).expect("media gallery");
+        assert!(gallery["items"][0]["media"]["url"].as_str().unwrap().contains("/img/"));
     }
 
     #[test]
