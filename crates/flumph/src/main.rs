@@ -73,6 +73,9 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "spell" => spell_reply(query, rich),
                 "lore" => lore_reply(query, rich),
                 "entity" => entity_reply(query, rich),
+                "char" => char_reply(query, rich).await,
+                "inventory" => inventory_reply(query, rich).await,
+                "loot" => loot_reply(&interaction, rich).await,
                 _ => json!({"content": "The flumph tilts, puzzled. Unknown command."}),
             };
             respond(200, json!({"type": 4, "data": reply}))
@@ -94,10 +97,16 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         Some(4) => {
             let name = interaction["data"]["name"].as_str().unwrap_or("");
             let query = focused_value(&interaction);
+            let owned: Vec<Value>;
             let items = match name {
-                "spell" => content()["spells"].as_array().unwrap(),
-                "lore" => content()["glossary"].as_array().unwrap(),
-                "entity" => content()["entities"].as_array().unwrap(),
+                "spell" => content()["spells"].as_array().unwrap().as_slice(),
+                "lore" => content()["glossary"].as_array().unwrap().as_slice(),
+                "entity" => content()["entities"].as_array().unwrap().as_slice(),
+                "char" | "inventory" => {
+                    owned = content()["entities"].as_array().unwrap().iter()
+                        .filter(|e| e["ddb_id"].is_u64()).cloned().collect();
+                    owned.as_slice()
+                }
                 _ => return respond(200, json!({"type": 8, "data": {"choices": []}})),
             };
             let choices: Vec<Value> = suggest(items, query, 25)
@@ -383,11 +392,34 @@ async fn register(args: &[String]) -> Result<(), Error> {
         "name": name, "description": desc, "options": opt(opt_desc),
         "integration_types": [0, 1], "contexts": [0, 1, 2],
     });
-    let commands = json!([
+    let coin_opts: Vec<Value> = ["pp", "gp", "sp", "cp"].iter().map(|c| json!({
+        "type": 4, "name": c, "description": format!("{c} delta (negative to spend)"), "required": false
+    })).collect();
+    let mut commands = json!([
         cmd("spell", "Look up a spell from the Afterdark reference", "Spell name"),
         cmd("lore", "Look up a rules/lore term from the glossary", "Term"),
         cmd("entity", "Who or what is that? Characters, factions, places", "Name"),
+        cmd("char", "A character, live from their D&D Beyond sheet", "Character"),
+        cmd("inventory", "What a character is carrying, live from D&D Beyond", "Character"),
+        {
+            "name": "loot", "description": "The party stash \u{2014} shared coins and items",
+            "integration_types": [0, 1], "contexts": [0, 1, 2],
+            "options": [
+                {"type": 1, "name": "view", "description": "Show the stash"},
+                {"type": 1, "name": "coins", "description": "Add or spend party coins", "options": coin_opts},
+                {"type": 1, "name": "add", "description": "Add an item to the stash", "options": [
+                    {"type": 3, "name": "name", "description": "Item name", "required": true},
+                    {"type": 4, "name": "qty", "description": "Quantity (default 1)", "required": false},
+                    {"type": 3, "name": "holder", "description": "Who carries it", "required": false}
+                ]},
+                {"type": 1, "name": "drop", "description": "Remove an item from the stash", "options": [
+                    {"type": 3, "name": "name", "description": "Item name", "required": true},
+                    {"type": 4, "name": "qty", "description": "Quantity (default 1)", "required": false}
+                ]}
+            ]
+        }
     ]);
+    let _ = &mut commands;
 
     let resp = reqwest::Client::new()
         .put(format!("https://discord.com/api/v10/applications/{app_id}/commands"))
@@ -498,5 +530,225 @@ mod tests {
         assert!(sug[0].to_lowercase().starts_with("fire"), "prefix band first: {sug:?}");
         let all = suggest(spells, "", 25);
         assert_eq!(all.len(), 25, "empty query lists the first page");
+    }
+}
+
+// ---------- the party treasury (/loot) ----------
+//
+// Writes go STRAIGHT to the state table with the same shared rules
+// (sheet_model::treasury::apply) and version locking the API uses — two
+// writers, one compiled rulebook. The bot's IAM role has Get/PutItem on
+// this one table; STATE_TABLE arrives via env.
+
+async fn dynamo() -> &'static aws_sdk_dynamodb::Client {
+    use tokio::sync::OnceCell;
+    static CLIENT: OnceCell<aws_sdk_dynamodb::Client> = OnceCell::const_new();
+    CLIENT.get_or_init(|| async {
+        let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
+        aws_sdk_dynamodb::Client::new(&cfg)
+    }).await
+}
+
+fn invoker(interaction: &Value) -> String {
+    let u = if interaction["member"]["user"].is_object() {
+        &interaction["member"]["user"]
+    } else {
+        &interaction["user"]
+    };
+    u["global_name"].as_str().or(u["username"].as_str()).unwrap_or("someone").to_string()
+}
+
+async fn loot_reply(interaction: &Value, rich: bool) -> Value {
+    use aws_sdk_dynamodb::types::AttributeValue;
+    use sheet_model::treasury::{Action as TAction, Treasury, apply as tapply};
+
+    let Ok(table) = std::env::var("STATE_TABLE") else {
+        return json!({"content": "The stash is not wired up yet (STATE_TABLE unset).", "flags": 64});
+    };
+    let sub = &interaction["data"]["options"][0];
+    let subname = sub["name"].as_str().unwrap_or("view");
+    let opt = |k: &str| sub["options"].as_array()
+        .and_then(|os| os.iter().find(|o| o["name"] == k))
+        .map(|o| o["value"].clone());
+    let int = |k: &str| opt(k).and_then(|v| v.as_i64()).unwrap_or(0);
+
+    let db = dynamo().await;
+    for _ in 0..3 {
+        let out = match db.get_item().table_name(&table)
+            .key("slug", AttributeValue::S("treasury".into())).send().await {
+            Ok(o) => o,
+            Err(e) => return json!({"content": format!("The stash is unreachable: {e}"), "flags": 64}),
+        };
+        let (state, version): (Treasury, u64) = out.item()
+            .and_then(|i| {
+                let st = serde_json::from_str(i.get("state")?.as_s().ok()?).ok()?;
+                let v = i.get("version").and_then(|v| v.as_n().ok()).and_then(|n| n.parse().ok()).unwrap_or(0);
+                Some((st, v))
+            })
+            .unwrap_or_default();
+
+        let action = match subname {
+            "coins" => Some(TAction::AdjustCoins {
+                pp: int("pp"), gp: int("gp"), sp: int("sp"), cp: int("cp"),
+            }),
+            "add" => Some(TAction::AddItem {
+                name: opt("name").and_then(|v| v.as_str().map(String::from)).unwrap_or_default(),
+                qty: int("qty").max(1) as u32,
+                holder: opt("holder").and_then(|v| v.as_str().map(String::from)),
+            }),
+            "drop" => {
+                let name = opt("name").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+                let needle = norm(&name);
+                match state.items.iter().position(|i| norm(&i.name).contains(&needle)) {
+                    Some(index) => Some(TAction::RemoveItem { index, qty: int("qty").max(1) as u32 }),
+                    None => return json!({"content": format!("No \u{201c}{name}\u{201d} in the stash."), "flags": 64}),
+                }
+            }
+            _ => None, // view
+        };
+
+        let next = match action.clone() {
+            Some(a) => tapply(state.clone(), a),
+            None => state.clone(),
+        };
+
+        if action.is_some() {
+            let mut put = db.put_item().table_name(&table)
+                .item("slug", AttributeValue::S("treasury".into()))
+                .item("state", AttributeValue::S(serde_json::to_string(&next).unwrap()))
+                .item("version", AttributeValue::N((version + 1).to_string()))
+                .item("updated_by", AttributeValue::S(format!("discord:{}", invoker(interaction))));
+            put = if version == 0 {
+                put.condition_expression("attribute_not_exists(version)")
+            } else {
+                put.condition_expression("version = :v")
+                    .expression_attribute_values(":v", AttributeValue::N(version.to_string()))
+            };
+            match put.send().await {
+                Ok(_) => {}
+                Err(e) if format!("{e:?}").contains("ConditionalCheckFailed") => continue,
+                Err(e) => return json!({"content": format!("The stash resisted: {e}"), "flags": 64}),
+            }
+        }
+        return treasury_card(&next, rich);
+    }
+    json!({"content": "The stash is busy \u{2014} try again.", "flags": 64})
+}
+
+fn treasury_card(t: &sheet_model::treasury::Treasury, rich: bool) -> Value {
+    let coins = [("pp", t.pp), ("gp", t.gp), ("sp", t.sp), ("cp", t.cp)]
+        .iter().filter(|(_, v)| *v > 0)
+        .map(|(k, v)| format!("**{v}** {k}"))
+        .collect::<Vec<_>>().join(" \u{00b7} ");
+    let coins = if coins.is_empty() { "an empty purse".to_string() } else { coins };
+    let items = if t.items.is_empty() {
+        String::new()
+    } else {
+        let mut lines: Vec<String> = t.items.iter().take(20).map(|i| {
+            format!("\u{2022} {}{}{}", i.name,
+                if i.qty > 1 { format!(" \u{00d7}{}", i.qty) } else { String::new() },
+                i.holder.as_ref().map(|h| format!(" \u{2014} {h}")).unwrap_or_default())
+        }).collect();
+        if t.items.len() > 20 { lines.push(format!("\u{2026}and {} more", t.items.len() - 20)); }
+        format!("\n{}", lines.join("\n"))
+    };
+    render_card(rich, "\u{1fa99}", "The Party Stash",
+        format!("{:.0} gp total value", t.total_gp()),
+        &format!("{coins}{items}"),
+        "https://ondergang.eternaltuesday.com/table", None)
+}
+
+// ---------- live D&D Beyond reads (/char, /inventory) ----------
+//
+// The sheet of record for upgrades and personal loot is each player's DDB
+// sheet; these commands read it AT QUERY TIME (public character endpoint,
+// the one ddb-import uses) with a short warm-container cache.
+
+async fn beyond_fetch(id: u64) -> Result<Value, String> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(u64, Instant, Value)>> = Mutex::new(None);
+    if let Some((cid, at, v)) = CACHE.lock().unwrap().as_ref() {
+        if *cid == id && at.elapsed() < Duration::from_secs(120) {
+            return Ok(v.clone());
+        }
+    }
+    let url = format!("https://character-service.dndbeyond.com/character/v5/character/{id}");
+    let resp = reqwest::Client::new().get(&url)
+        .timeout(std::time::Duration::from_secs(2))
+        .send().await.map_err(|e| e.to_string())?;
+    let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+    if body["success"] == false || body["data"].is_null() {
+        return Err("sheet is not public or not found".into());
+    }
+    let data = body["data"].clone();
+    *CACHE.lock().unwrap() = Some((id, Instant::now(), data.clone()));
+    Ok(data)
+}
+
+fn beyond_summary(d: &Value) -> (String, String) {
+    let race = d["race"]["fullName"].as_str()
+        .or(d["race"]["baseRaceName"].as_str()).unwrap_or("");
+    let classes: Vec<String> = d["classes"].as_array().map(|cs| cs.iter().map(|c| {
+        format!("{} {}", c["definition"]["name"].as_str().unwrap_or("?"), c["level"].as_u64().unwrap_or(0))
+    }).collect()).unwrap_or_default();
+    let coins = ["pp", "gp", "ep", "sp", "cp"].iter()
+        .filter_map(|k| {
+            let v = d["currencies"][k].as_u64().unwrap_or(0);
+            (v > 0).then(|| format!("**{v}** {k}"))
+        })
+        .collect::<Vec<_>>().join(" \u{00b7} ");
+    (format!("{race} {}", classes.join(" / ")).trim().to_string(),
+     if coins.is_empty() { "no coin".into() } else { coins })
+}
+
+/// Resolve an /entity-style query to (name, ddb_id, portrait).
+fn resolve_ddb(query: &str) -> Result<(String, u64, Option<String>), Value> {
+    let entities = content()["entities"].as_array().unwrap();
+    let (hit, alts) = find(entities, query);
+    let Some(e) = hit else { return Err(miss("one", 'e', query, &alts)) };
+    let name = e["name"].as_str().unwrap_or("?").to_string();
+    match e["ddb_id"].as_u64() {
+        Some(id) => Ok((name, id, e["portrait"].as_str().map(String::from))),
+        None => Err(json!({"content": format!("{name} has no D&D Beyond sheet linked."), "flags": 64})),
+    }
+}
+
+async fn char_reply(query: &str, rich: bool) -> Value {
+    let (name, id, portrait) = match resolve_ddb(query) { Ok(v) => v, Err(r) => return r };
+    match beyond_fetch(id).await {
+        Ok(d) => {
+            let (line, coins) = beyond_summary(&d);
+            let hp = d["baseHitPoints"].as_u64().unwrap_or(0);
+            let body = format!("\u{1fa99} {coins}\n\u{2764}\u{fe0f} base HP {hp} \u{00b7} live from D&D Beyond");
+            render_card(rich, "\u{1f4dc}", &name, line, &body,
+                &format!("https://www.dndbeyond.com/characters/{id}"), portrait.as_deref())
+        }
+        Err(e) => json!({"content": format!("D&D Beyond will not answer for {name}: {e}"), "flags": 64}),
+    }
+}
+
+async fn inventory_reply(query: &str, rich: bool) -> Value {
+    let (name, id, _) = match resolve_ddb(query) { Ok(v) => v, Err(r) => return r };
+    match beyond_fetch(id).await {
+        Ok(d) => {
+            let (line, coins) = beyond_summary(&d);
+            let mut items: Vec<String> = d["inventory"].as_array().map(|inv| inv.iter().filter_map(|it| {
+                let n = it["definition"]["name"].as_str()?;
+                let q = it["quantity"].as_u64().unwrap_or(1);
+                let eq = it["equipped"].as_bool().unwrap_or(false);
+                Some(format!("\u{2022} {n}{}{}",
+                    if q > 1 { format!(" \u{00d7}{q}") } else { String::new() },
+                    if eq { " \u{2694}\u{fe0f}" } else { "" }))
+            }).collect()).unwrap_or_default();
+            let total = items.len();
+            items.truncate(25);
+            let mut body = format!("\u{1fa99} {coins}\n{}", items.join("\n"));
+            if total > 25 { body.push_str(&format!("\n\u{2026}and {} more", total - 25)); }
+            if total == 0 { body = format!("\u{1fa99} {coins}\nCarrying nothing at all. Brave."); }
+            render_card(rich, "\u{1f392}", &format!("{name}\u{2019}s Pack"), line, &body,
+                &format!("https://www.dndbeyond.com/characters/{id}"), None)
+        }
+        Err(e) => json!({"content": format!("D&D Beyond will not answer for {name}: {e}"), "flags": 64}),
     }
 }

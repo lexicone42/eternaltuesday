@@ -12,5 +12,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ed25519-dalek = "2"
 hex = "0.4"
-# register subcommand only (runs locally, never in the Lambda hot path)
+sheet-model = { path = "../sheet-model" }
+aws-config = "1"
+aws-sdk-dynamodb = "1"
+# also used by /char & /inventory live D&D Beyond reads
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }

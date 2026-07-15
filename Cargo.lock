@@ -1960,12 +1960,15 @@ dependencies = [
 name = "flumph"
 version = "0.1.0"
 dependencies = [
+ "aws-config",
+ "aws-sdk-dynamodb",
  "ed25519-dalek",
  "hex",
  "lambda_http",
  "reqwest",
  "serde",
  "serde_json",
+ "sheet-model",
  "tokio",
 ]
 

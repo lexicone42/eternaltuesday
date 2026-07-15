@@ -851,7 +851,20 @@ pub fn bot_stack(b: &BotParams) -> Value {
                         "Version": "2012-10-17",
                         "Statement": [{ "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }]
                     },
-                    "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
+                    "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],
+                    // /loot writes the party stash straight to the live table
+                    // with the same shared rules + version lock as the API.
+                    "Policies": [{
+                        "PolicyName": "treasury",
+                        "PolicyDocument": {
+                            "Version": "2012-10-17",
+                            "Statement": [{
+                                "Effect": "Allow",
+                                "Action": ["dynamodb:GetItem", "dynamodb:PutItem"],
+                                "Resource": { "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/AfterdarkApiStack-character-state" }
+                            }]
+                        }
+                    }]
                 }
             },
             "BotHandler": {
@@ -867,6 +880,7 @@ pub fn bot_stack(b: &BotParams) -> Value {
                     "Code": { "S3Bucket": b.lambda_s3_bucket, "S3Key": b.lambda_s3_key },
                     "Environment": { "Variables": {
                         "DISCORD_PUBLIC_KEY": b.discord_public_key,
+                        "STATE_TABLE": "AfterdarkApiStack-character-state",
                         "RUST_LOG": "info"
                     }}
                 }
