@@ -13,4 +13,8 @@ Nobody at the table has met Clawd. That is not quite the same as saying nobody a
 
 What is known fits in a claw: the pact predates the party. The terms are not discussed. The interest compounds.
 
+![The arrangement, as Radek describes it](/img/clawd-pastoral.png)
+
+*The arrangement, as Radek describes it to anyone who asks: a sunny hillside, a fair exchange, a reasonable gentleman. The weather in his account is always lovely.*
+
 *More will be revealed. He is very patient about it.*
