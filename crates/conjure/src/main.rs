@@ -19,6 +19,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const STYLES: &[(&str, &str)] = &[
     ("afterdark", "Dark fantasy oil painting, deep blacks, crimson candlelight and red rim lighting, gothic architecture receding into darkness, painterly, dramatic chiaroscuro, rich detail. The mood of a campaign called The Afterdark."),
+    ("eclipse", "1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics."),
     ("pastoral", "Sunlit storybook painting in the style of a gentle animated film: rolling green hills, soft clouds, warm light, wildflowers — an incongruously lovely retelling."),
     ("venice", "Sun-bleached comic illustration of a modern boardwalk by the sea, palm trees, pastel storefronts, detailed linework, one impossible fantasy element treated as completely normal."),
 ];
