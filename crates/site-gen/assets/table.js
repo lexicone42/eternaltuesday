@@ -39,6 +39,6 @@
     })
     .catch(function () {
       out.innerHTML = '<p class="who__line">You are not signed in.</p>';
-      actions.innerHTML = '<a class="btn-link" href="/auth/login">Enter the dark &rarr;</a>';
+      actions.innerHTML = '<a class="btn-link" href="/login">Enter the dark &rarr;</a>';
     });
 })();
