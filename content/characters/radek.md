@@ -129,8 +129,8 @@ Radek went up the mountain to be alone with a question, and did not come down al
 
 He does not talk about the winter he spent up there, or what he agreed to in order to survive it. He is quiet, watchful, and unfailingly polite to things other people cannot see. When the pact wants something, his eyes go somewhere else for a moment — and then he is back, and the eldritch light is already gathering at his fingertips.
 
-![The terms of the arrangement](/img/clawd-orb.png)
+![Leaving the arrangement](/img/radek-walking-away.png)
 
-*The terms of the arrangement. Radek maintains he read them carefully.*
+*Leaving. The orb came with him. The terms did too.*
 
 *More of his story will be told as the campaign unfolds.*
