@@ -133,4 +133,8 @@ He does not talk about the winter he spent up there, or what he agreed to in ord
 
 *Leaving. The orb came with him. The terms did too.*
 
+![Reading the fine print](/img/radek-gaze-orb.png)
+
+*Some nights he studies it. Some nights it studies back.*
+
 *More of his story will be told as the campaign unfolds.*
