@@ -836,6 +836,12 @@ pub struct BotParams {
     pub lambda_s3_key: String,
     /// The Discord application's public key (hex, from the developer portal).
     pub discord_public_key: String,
+    /// OpenAI key for /conjure (read from the operator's env, never CLI args).
+    pub openai_api_key: String,
+    /// Shared secret gating the self-invoked /internal/conjure worker path.
+    pub internal_token: String,
+    /// Comma-separated Discord user ids allowed to /conjure (DM only for now).
+    pub conjure_allow: String,
 }
 
 pub fn bot_stack(b: &BotParams) -> Value {
@@ -862,6 +868,19 @@ pub fn bot_stack(b: &BotParams) -> Value {
                                 "Effect": "Allow",
                                 "Action": ["dynamodb:GetItem", "dynamodb:PutItem"],
                                 "Resource": { "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/AfterdarkApiStack-character-state" }
+                            },
+                            // /conjure: defer -> self-invoke the worker leg.
+                            {
+                                "Effect": "Allow",
+                                "Action": "lambda:InvokeFunction",
+                                "Resource": { "Fn::Sub": "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-flumph" }
+                            },
+                            // /conjure: archive dreams under conjured/ (the
+                            // site sync never deletes that prefix).
+                            {
+                                "Effect": "Allow",
+                                "Action": "s3:PutObject",
+                                "Resource": format!("arn:aws:s3:::{}/conjured/*", b.lambda_s3_bucket)
                             }]
                         }
                     }]
@@ -874,13 +893,17 @@ pub fn bot_stack(b: &BotParams) -> Value {
                     "Runtime": "provided.al2023",
                     "Architectures": ["arm64"],
                     "Handler": "bootstrap",
-                    "MemorySize": 128,
-                    "Timeout": 10,
+                    "MemorySize": 256,
+                    "Timeout": 120,
                     "Role": { "Fn::GetAtt": ["BotRole", "Arn"] },
                     "Code": { "S3Bucket": b.lambda_s3_bucket, "S3Key": b.lambda_s3_key },
                     "Environment": { "Variables": {
                         "DISCORD_PUBLIC_KEY": b.discord_public_key,
                         "STATE_TABLE": "AfterdarkApiStack-character-state",
+                        "OPENAI_API_KEY": b.openai_api_key,
+                        "INTERNAL_TOKEN": b.internal_token,
+                        "CONJURE_ALLOW": b.conjure_allow,
+                        "SITE_BUCKET": b.lambda_s3_bucket,
                         "RUST_LOG": "info"
                     }}
                 }

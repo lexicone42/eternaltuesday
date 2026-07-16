@@ -45,6 +45,25 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         Body::Empty => Vec::new(),
     };
 
+    // Internal worker invocations (self-invoke) bypass Discord signatures but
+    // carry INTERNAL_TOKEN — unknowable externally, checked before anything.
+    if req.uri().path().ends_with("/internal/conjure") {
+        let ok = req.headers().get("x-internal-token").and_then(|v| v.to_str().ok())
+            .zip(std::env::var("INTERNAL_TOKEN").ok())
+            .map(|(a, b)| !b.is_empty() && a == b)
+            .unwrap_or(false);
+        if !ok {
+            return respond(401, json!({"error": "no"}));
+        }
+        match serde_json::from_slice::<Value>(&body) {
+            Ok(job) => {
+                conjure_worker(job).await;
+                return respond(200, json!({"ok": true}));
+            }
+            Err(_) => return respond(400, json!({"error": "bad job"})),
+        }
+    }
+
     if !verify_signature(&req, &body) {
         return respond(401, json!({"error": "invalid request signature"}));
     }
@@ -78,6 +97,14 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "loot" => loot_reply(&interaction, rich).await,
                 "roll" => roll_reply(&interaction),
                 "darkness" => darkness_reply(rich).await,
+                "conjure" => {
+                    let r = conjure_dispatch(&interaction).await;
+                    if r.get("__defer").is_some() {
+                        // Type 5: "flumph is thinking…" — the worker PATCHes it.
+                        return respond(200, json!({"type": 5}));
+                    }
+                    r
+                }
                 _ => json!({"content": "The flumph tilts, puzzled. Unknown command."}),
             };
             respond(200, json!({"type": 4, "data": reply}))
@@ -104,7 +131,7 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "spell" => content()["spells"].as_array().unwrap().as_slice(),
                 "lore" => content()["glossary"].as_array().unwrap().as_slice(),
                 "entity" => content()["entities"].as_array().unwrap().as_slice(),
-                "char" | "inventory" => {
+                "char" | "inventory" | "conjure" => {
                     owned = content()["entities"].as_array().unwrap().iter()
                         .filter(|e| e["ddb_id"].is_u64()).cloned().collect();
                     owned.as_slice()
@@ -415,6 +442,20 @@ async fn register(args: &[String]) -> Result<(), Error> {
         {
             "name": "darkness", "description": "How much light is left \u{2014} the Darkness Clock",
             "integration_types": [0, 1], "contexts": [0, 1, 2]
+        },
+        {
+            "name": "conjure", "description": "The flumph dreams an image (DM only)",
+            "integration_types": [0, 1], "contexts": [0, 1, 2],
+            "options": [
+                {"type": 3, "name": "prompt", "description": "Describe the scene", "required": true},
+                {"type": 3, "name": "style", "description": "House style", "required": false, "choices": [
+                    {"name": "afterdark (dark oil painting)", "value": "afterdark"},
+                    {"name": "eclipse (90s dark anime cel)", "value": "eclipse"},
+                    {"name": "pastoral (as Radek tells it)", "value": "pastoral"},
+                    {"name": "venice (Sydney's AU)", "value": "venice"}
+                ]},
+                {"type": 3, "name": "character", "description": "Ground on a character (uses their portrait)", "required": false, "autocomplete": true}
+            ]
         },
         {
             "name": "loot", "description": "The party stash \u{2014} shared coins and items",
@@ -878,4 +919,201 @@ async fn darkness_reply(rich: bool) -> Value {
         if level == 0 { "\n\nThe dark is patient." } else { "" });
     render_card(rich, emoji, word, "the Darkness Clock".to_string(), &body,
         "https://ondergang.eternaltuesday.com/darkness", None)
+}
+
+// ---------- /conjure — the flumph dreams (deferred + self-invoke) ----------
+//
+// Image generation blows Discord's 3-second budget, so this is the bot's
+// first DEFERRED interaction: reply type 5 instantly, async-invoke THIS
+// function with the job (a synthetic Function-URL event on /internal/conjure,
+// gated by INTERNAL_TOKEN), and the worker invocation PATCHes the follow-up
+// webhook with the finished image — and archives it to S3 under conjured/
+// (a prefix the site sync never deletes) for a permanent URL.
+
+const APP_ID: &str = "1526753531670036521";
+
+const STYLES: &[(&str, &str)] = &[
+    ("afterdark", "Dark fantasy oil painting, deep blacks, crimson candlelight and red rim lighting, gothic architecture receding into darkness, painterly, dramatic chiaroscuro, rich detail. The mood of a campaign called The Afterdark."),
+    ("eclipse", "1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics."),
+    ("pastoral", "Sunlit storybook painting in the style of a gentle animated film: rolling green hills, soft clouds, warm light, wildflowers — an incongruously lovely retelling."),
+    ("venice", "Sun-bleached comic illustration of a modern boardwalk by the sea, palm trees, pastel storefronts, detailed linework, one impossible fantasy element treated as completely normal."),
+];
+
+fn invoker_id(interaction: &Value) -> String {
+    let u = if interaction["member"]["user"].is_object() { &interaction["member"]["user"] } else { &interaction["user"] };
+    u["id"].as_str().unwrap_or("").to_string()
+}
+
+/// /conjure command: authorize, assemble the job, defer, self-invoke.
+async fn conjure_dispatch(interaction: &Value) -> Value {
+    let allow = std::env::var("CONJURE_ALLOW").unwrap_or_default();
+    let who = invoker_id(interaction);
+    if !allow.split(',').any(|id| id.trim() == who) {
+        return json!({"content": "The flumph does not dream on command for you. (Ask the DM.)", "flags": 64});
+    }
+    let opts = interaction["data"]["options"].as_array().cloned().unwrap_or_default();
+    let get = |k: &str| opts.iter().find(|o| o["name"] == k).and_then(|o| o["value"].as_str()).map(String::from);
+    let Some(scene) = get("prompt") else {
+        return json!({"content": "Describe the dream.", "flags": 64});
+    };
+    let style_name = get("style").unwrap_or_else(|| "afterdark".into());
+    let style = STYLES.iter().find(|(n, _)| *n == style_name).map(|(_, s)| *s).unwrap_or(STYLES[0].1);
+
+    // Optional character grounding from the baked pack (+ portrait as ref).
+    let mut preamble = String::new();
+    let mut ref_urls: Vec<String> = vec![];
+    if let Some(cq) = get("character") {
+        let entities = content()["entities"].as_array().unwrap();
+        if let (Some(e), _) = find(entities, &cq) {
+            preamble = format!("{} ({}): {}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or(""), e["summary"].as_str().unwrap_or(""));
+            if let Some(p) = e["portrait"].as_str() {
+                ref_urls.push(p.to_string());
+            }
+        }
+    }
+    let ref_note = if ref_urls.is_empty() { "" } else { "Match the character's appearance to the reference image provided. " };
+    let prompt = format!("{preamble}Scene: {scene}\n{ref_note}Style: {style}");
+
+    let job = json!({
+        "token": interaction["token"],
+        "prompt": prompt,
+        "scene": scene,
+        "style": style_name,
+        "refs": ref_urls,
+        "who": invoker(interaction),
+    });
+
+    // Self-invoke as an Event (fire and forget), synthetic Function-URL shape.
+    let event = json!({
+        "version": "2.0",
+        "routeKey": "$default",
+        "rawPath": "/internal/conjure",
+        "rawQueryString": "",
+        "headers": {
+            "content-type": "application/json",
+            "x-internal-token": std::env::var("INTERNAL_TOKEN").unwrap_or_default()
+        },
+        "requestContext": {
+            "accountId": "internal", "apiId": "internal",
+            "domainName": "internal", "domainPrefix": "internal",
+            "http": {"method": "POST", "path": "/internal/conjure", "protocol": "HTTP/1.1", "sourceIp": "127.0.0.1", "userAgent": "flumph-internal"},
+            "requestId": "internal", "routeKey": "$default", "stage": "$default",
+            "time": "01/Jan/2026:00:00:00 +0000", "timeEpoch": 0
+        },
+        "body": job.to_string(),
+        "isBase64Encoded": false
+    });
+    let fname = std::env::var("AWS_LAMBDA_FUNCTION_NAME").unwrap_or_default();
+    let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
+    let lam = aws_sdk_lambda::Client::new(&cfg);
+    match lam.invoke()
+        .function_name(&fname)
+        .invocation_type(aws_sdk_lambda::types::InvocationType::Event)
+        .payload(aws_sdk_lambda::primitives::Blob::new(event.to_string().into_bytes()))
+        .send().await
+    {
+        Ok(_) => json!({"__defer": true}),
+        Err(e) => json!({"content": format!("The dream would not start: {e}"), "flags": 64}),
+    }
+}
+
+/// The worker invocation: generate, archive to S3, PATCH the follow-up.
+async fn conjure_worker(job: Value) {
+    let token = job["token"].as_str().unwrap_or_default().to_string();
+    let followup = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
+    let http = reqwest::Client::new();
+
+    let fail = |http: reqwest::Client, followup: String, msg: String| async move {
+        let _ = http.patch(&followup).json(&json!({"content": format!("The dream dissolved: {msg}")})).send().await;
+    };
+
+    let Ok(key) = std::env::var("OPENAI_API_KEY") else {
+        fail(http, followup, "no OPENAI_API_KEY on the Lambda".into()).await;
+        return;
+    };
+    let prompt = job["prompt"].as_str().unwrap_or_default();
+
+    // Fetch reference images (site URLs from the pack).
+    let mut refs: Vec<(String, Vec<u8>)> = vec![];
+    for u in job["refs"].as_array().cloned().unwrap_or_default() {
+        if let Some(url) = u.as_str() {
+            if let Ok(r) = http.get(url).send().await {
+                if let Ok(b) = r.bytes().await {
+                    let name = url.rsplit('/').next().unwrap_or("ref.png").to_string();
+                    refs.push((name, b.to_vec()));
+                }
+            }
+        }
+    }
+
+    let resp: std::result::Result<Value, String> = async {
+        if refs.is_empty() {
+            http.post("https://api.openai.com/v1/images/generations")
+                .bearer_auth(&key)
+                .json(&json!({"model": "gpt-image-2", "prompt": prompt, "size": "1024x1024", "quality": "medium"}))
+                .send().await.map_err(|e| e.to_string())?
+                .json::<Value>().await.map_err(|e| e.to_string())
+        } else {
+            let mut form = reqwest::multipart::Form::new()
+                .text("model", "gpt-image-2")
+                .text("prompt", prompt.to_string())
+                .text("size", "1024x1024")
+                .text("quality", "medium");
+            for (name, bytes) in &refs {
+                let mime = if name.ends_with(".png") { "image/png" } else { "image/jpeg" };
+                form = form.part("image[]", reqwest::multipart::Part::bytes(bytes.clone())
+                    .file_name(name.clone()).mime_str(mime).unwrap());
+            }
+            http.post("https://api.openai.com/v1/images/edits")
+                .bearer_auth(&key).multipart(form)
+                .send().await.map_err(|e| e.to_string())?
+                .json::<Value>().await.map_err(|e| e.to_string())
+        }
+    }.await;
+
+    let resp = match resp {
+        Ok(v) => v,
+        Err(e) => { fail(http, followup, e).await; return; }
+    };
+    if let Some(err) = resp.get("error") {
+        fail(http, followup, err["message"].as_str().unwrap_or("?").to_string()).await;
+        return;
+    }
+    let Some(b64) = resp["data"][0]["b64_json"].as_str() else {
+        fail(http, followup, "no image in response".into()).await;
+        return;
+    };
+    use base64::Engine;
+    let png = match base64::engine::general_purpose::STANDARD.decode(b64) {
+        Ok(b) => b,
+        Err(e) => { fail(http, followup, e.to_string()).await; return; }
+    };
+
+    // Archive to S3 -> permanent URL on the site.
+    let mut permanent = String::new();
+    if let Ok(bucket) = std::env::var("SITE_BUCKET") {
+        use rand::Rng;
+        let id: String = rand::rng().sample_iter(rand::distr::Alphanumeric).take(10).map(char::from).collect();
+        let s3key = format!("conjured/{}-{}.png", job["style"].as_str().unwrap_or("x"), id.to_lowercase());
+        let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
+        let s3 = aws_sdk_s3::Client::new(&cfg);
+        if s3.put_object().bucket(&bucket).key(&s3key)
+            .body(aws_sdk_s3::primitives::ByteStream::from(png.clone()))
+            .content_type("image/png")
+            .cache_control("public, max-age=31536000, immutable")
+            .send().await.is_ok()
+        {
+            permanent = format!("\n<https://ondergang.eternaltuesday.com/{s3key}>");
+        }
+    }
+
+    // PATCH the deferred message with the image attached.
+    let caption = format!("\u{1f52e} *{}* \u{2014} style **{}**, dreamt for {}{}",
+        job["scene"].as_str().unwrap_or(""), job["style"].as_str().unwrap_or(""),
+        job["who"].as_str().unwrap_or("someone"), permanent);
+    let form = reqwest::multipart::Form::new()
+        .text("payload_json", json!({"content": caption}).to_string())
+        .part("files[0]", reqwest::multipart::Part::bytes(png)
+            .file_name("conjured.png").mime_str("image/png").unwrap());
+    let _ = http.patch(&followup).multipart(form).send().await;
 }

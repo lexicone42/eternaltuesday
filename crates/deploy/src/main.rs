@@ -393,7 +393,7 @@ async fn sync(config: &aws_config::SdkConfig, dist: &Path, bucket: &str) -> Resu
     // and tiny; leaving them is cheaper than the race.
     let mut deleted = 0;
     for key in remote.keys() {
-        if !local.contains_key(key) && !key.starts_with("_lambda/") {
+        if !local.contains_key(key) && !key.starts_with("_lambda/") && !key.starts_with("conjured/") {
             client.delete_object().bucket(bucket).key(key).send().await?;
             deleted += 1;
         }
@@ -736,7 +736,18 @@ async fn bot_bootstrap(args: &[String]) -> Result<()> {
     s3c.put_object().bucket(&bucket).key(&key).body(bytes.into()).send().await?;
     eprintln!("staged bot bootstrap: s3://{bucket}/{key}");
 
-    let params = template::BotParams { lambda_s3_bucket: bucket, lambda_s3_key: key, discord_public_key: public_key };
+    // /conjure config: the OpenAI key comes from the OPERATOR'S env (never a
+    // CLI arg — keeps it out of shell history); worker gate token is random.
+    let openai_api_key = std::env::var("OPENAI_API_KEY").unwrap_or_else(|_| {
+        eprintln!("WARNING: OPENAI_API_KEY not in env — /conjure will be dark until re-bootstrap");
+        String::new()
+    });
+    let internal_token = temp_password()?;
+    let conjure_allow = arg(args, "--conjure-allow").unwrap_or_else(|| "740308797888921600".into());
+    let params = template::BotParams {
+        lambda_s3_bucket: bucket, lambda_s3_key: key, discord_public_key: public_key,
+        openai_api_key, internal_token, conjure_allow,
+    };
     let body = serde_json::to_string(&template::bot_stack(&params))?;
 
     if stack_status(&client, &stack).await.as_deref() == Some("ROLLBACK_COMPLETE") {
