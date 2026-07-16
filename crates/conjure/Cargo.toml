@@ -1,0 +1,12 @@
+[package]
+name = "conjure"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Summon campaign art from gpt-image-2, grounded in the content model with portrait references"
+
+[dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart"] }
+serde_json = "1"
+base64 = "0.22"

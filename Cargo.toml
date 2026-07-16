@@ -3,7 +3,8 @@ resolver = "3"
 members = ["crates/site-gen", "crates/ddb-import", "crates/deploy", "crates/sheet", "crates/srd-import", "crates/darkness",
     "crates/darkness-model",
     "crates/doctor",
-    "crates/flumph", "crates/token-handler", "crates/sheet-model", "crates/api"]
+    "crates/flumph",
+    "crates/conjure", "crates/token-handler", "crates/sheet-model", "crates/api"]
 
 [workspace.package]
 edition = "2024"
