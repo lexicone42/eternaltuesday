@@ -131,7 +131,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "spell" => content()["spells"].as_array().unwrap().as_slice(),
                 "lore" => content()["glossary"].as_array().unwrap().as_slice(),
                 "entity" => content()["entities"].as_array().unwrap().as_slice(),
-                "char" | "inventory" | "conjure" => {
+                "conjure" => content()["entities"].as_array().unwrap().as_slice(),
+                "char" | "inventory" => {
                     owned = content()["entities"].as_array().unwrap().iter()
                         .filter(|e| e["ddb_id"].is_u64()).cloned().collect();
                     owned.as_slice()
@@ -454,7 +455,9 @@ async fn register(args: &[String]) -> Result<(), Error> {
                     {"name": "pastoral (as Radek tells it)", "value": "pastoral"},
                     {"name": "venice (Sydney's AU)", "value": "venice"}
                 ]},
-                {"type": 3, "name": "character", "description": "Ground on a character (uses their portrait)", "required": false, "autocomplete": true}
+                {"type": 3, "name": "character", "description": "Ground on a character (uses their portrait)", "required": false, "autocomplete": true},
+                {"type": 3, "name": "character2", "description": "A second character in the scene", "required": false, "autocomplete": true},
+                {"type": 3, "name": "character3", "description": "A third character in the scene", "required": false, "autocomplete": true}
             ]
         },
         {
@@ -962,16 +965,17 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
     // Optional character grounding from the baked pack (+ portrait as ref).
     let mut preamble = String::new();
     let mut ref_urls: Vec<String> = vec![];
-    if let Some(cq) = get("character") {
+    for key in ["character", "character2", "character3"] {
+        let Some(cq) = get(key) else { continue };
         let entities = content()["entities"].as_array().unwrap();
         if let (Some(e), _) = find(entities, &cq) {
-            preamble = format!("{} ({}): {}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or(""), e["summary"].as_str().unwrap_or(""));
+            preamble.push_str(&format!("{} ({}): {}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or(""), e["summary"].as_str().unwrap_or("")));
             if let Some(p) = e["portrait"].as_str() {
                 ref_urls.push(p.to_string());
             }
         }
     }
-    let ref_note = if ref_urls.is_empty() { "" } else { "Match the character's appearance to the reference image provided. " };
+    let ref_note = if ref_urls.is_empty() { "" } else { "Match each character's appearance to the reference images provided. " };
     let prompt = format!("{preamble}Scene: {scene}\n{ref_note}Style: {style}");
 
     let job = json!({
