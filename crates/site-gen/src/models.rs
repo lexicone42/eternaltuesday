@@ -266,6 +266,10 @@ pub struct Character {
     /// D&D Beyond character id — the sheet of record for upgrades/loot.
     #[serde(default)]
     pub ddb_id: Option<u64>,
+    /// Literal physical description for image generation (age, build, hair,
+    /// dress). Lore text drifts ("hermit" reads as old); this field wins.
+    #[serde(default)]
+    pub appearance: Option<String>,
     #[serde(default)]
     pub race: Option<String>,
     #[serde(default)]

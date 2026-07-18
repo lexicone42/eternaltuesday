@@ -47,7 +47,7 @@ fn load_character(repo: &Path, slug: &str) -> Result<CharacterRef> {
             bits.push(v);
         }
     }
-    let desc = field("description").unwrap_or_default();
+    let desc = field("appearance").or_else(|| field("description")).unwrap_or_default();
     let portrait = field("portrait")
         .map(|p| repo.join("public").join(p.trim_start_matches('/')))
         .filter(|p| p.exists());

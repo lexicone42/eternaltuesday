@@ -3,6 +3,7 @@ name: Radek
 type: character
 subtype: pc
 ddbId: 165387941
+appearance: A man of about twenty-seven, tousled black hair, sharp tired eyes, clean-shaven; dark hooded robes with worn gold trim; carries a glowing red crackled orb.
 status: active
 player: bryan_e42
 description: A hermit who came back down the mountain with a voice in his ear and a bargain already struck.

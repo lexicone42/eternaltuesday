@@ -969,7 +969,8 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
         let Some(cq) = get(key) else { continue };
         let entities = content()["entities"].as_array().unwrap();
         if let (Some(e), _) = find(entities, &cq) {
-            preamble.push_str(&format!("{} ({}): {}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or(""), e["summary"].as_str().unwrap_or("")));
+            let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("");
+            preamble.push_str(&format!("{} ({}): {look}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or("")));
             if let Some(p) = e["portrait"].as_str() {
                 ref_urls.push(p.to_string());
             }
