@@ -1109,6 +1109,27 @@ async fn conjure_worker(job: Value) {
             .send().await.is_ok()
         {
             permanent = format!("\n<https://ondergang.eternaltuesday.com/{s3key}>");
+            // Append to the dream journal manifest (best-effort; conjures are
+            // DM-only and serial, so read-modify-write is race-safe enough).
+            let mkey = "conjured/manifest.json";
+            let mut entries: Vec<Value> = match s3.get_object().bucket(&bucket).key(mkey).send().await {
+                Ok(o) => o.body.collect().await.ok()
+                    .and_then(|b| serde_json::from_slice(&b.into_bytes()).ok())
+                    .unwrap_or_default(),
+                Err(_) => Vec::new(),
+            };
+            entries.push(json!({
+                "key": s3key,
+                "scene": job["scene"],
+                "style": job["style"],
+                "who": job["who"],
+                "at": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
+            }));
+            let _ = s3.put_object().bucket(&bucket).key(mkey)
+                .body(aws_sdk_s3::primitives::ByteStream::from(serde_json::to_vec(&entries).unwrap()))
+                .content_type("application/json")
+                .cache_control("no-cache")
+                .send().await;
         }
     }
 

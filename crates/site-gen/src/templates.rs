@@ -22,6 +22,7 @@ const SEARCH_JS: &str = include_str!("../assets/search.js");
 const TABLE_JS: &str = include_str!("../assets/table.js");
 const DM_JS: &str = include_str!("../assets/dm.js");
 const SCREEN_JS: &str = include_str!("../assets/screen.js");
+const DREAMS_JS: &str = include_str!("../assets/dreams.js");
 const LOGIN_JS: &str = include_str!("../assets/login.js");
 const PASSKEYS_JS: &str = include_str!("../assets/passkeys.js");
 
@@ -35,6 +36,15 @@ fn sigil(name: &str) -> String {
 
 /// Base layout: the port of BaseLayout.astro.
 pub fn base(title: &str, description: &str, body: Markup) -> Markup {
+    base_inner(title, description, body, false)
+}
+
+/// base() plus robots-noindex — for hidden/unlisted pages (the dream journal).
+pub fn base_hidden(title: &str, description: &str, body: Markup) -> Markup {
+    base_inner(title, description, body, true)
+}
+
+fn base_inner(title: &str, description: &str, body: Markup, noindex: bool) -> Markup {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -43,6 +53,7 @@ pub fn base(title: &str, description: &str, body: Markup) -> Markup {
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { (title) }
                 meta name="description" content=(description);
+                @if noindex { meta name="robots" content="noindex"; }
                 meta name="theme-color" content="#07070c";
                 link rel="icon" href="/favicon.svg" type="image/svg+xml";
                 meta property="og:type" content="website";
@@ -1407,6 +1418,24 @@ pub fn passkeys_page() -> Markup {
         script type="module" { (PreEscaped(PASSKEYS_JS)) }
     };
     base("Passkeys · The Afterdark", "Manage your Afterdark passkeys.", body)
+}
+
+/// The Flumph's Dream Journal — HIDDEN gallery of every /conjure image
+/// (unlisted, noindex; the hidden-door tradition). Renders the S3 manifest
+/// client-side so dreams appear without a site rebuild.
+pub fn dreams_page() -> Markup {
+    let body = html! {
+        div class="page" {
+            header class="phead" {
+                h1 class="ptitle" { "The Dream Journal" }
+                p class="psub" { "Everything the flumph has dreamt. It does not explain them. It simply keeps them." }
+            }
+            div id="dreams" class="dreams" { p class="note" { "Leafing through\u{2026}" } }
+            footer class="pfoot" { a class="back" href="/flumph" { "\u{2190} the dreamer" } }
+        }
+        script { (PreEscaped(DREAMS_JS)) }
+    };
+    base_hidden("Dream Journal \u{00b7} The Afterdark", "The flumph's dream journal.", body)
 }
 
 /// The Table Screen — a TV or spare laptop at the physical table. Read-only,

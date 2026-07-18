@@ -879,7 +879,7 @@ pub fn bot_stack(b: &BotParams) -> Value {
                             // site sync never deletes that prefix).
                             {
                                 "Effect": "Allow",
-                                "Action": "s3:PutObject",
+                                "Action": ["s3:PutObject", "s3:GetObject"],
                                 "Resource": format!("arn:aws:s3:::{}/conjured/*", b.lambda_s3_bucket)
                             }]
                         }

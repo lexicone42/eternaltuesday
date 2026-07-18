@@ -644,3 +644,12 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .tscreen__treasury { font-size: clamp(1rem, 2vw, 1.4rem); }
 .tscreen__ticker { display: flex; gap: 1.4rem; overflow: hidden; white-space: nowrap; color: var(--color-text-muted); font-size: clamp(0.85rem, 1.6vw, 1.1rem); }
 .tick em { color: var(--color-text-muted); font-size: 0.85em; }
+
+/* ---- Dream Journal (hidden) ---- */
+.dreams { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: var(--space-lg); }
+.dream { margin: 0; background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; }
+.dream img { width: 100%; display: block; aspect-ratio: 1; object-fit: cover; transition: transform 0.4s; }
+.dream:hover img { transform: scale(1.03); }
+.dream__cap { padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: 0.15rem; }
+.dream__scene { font-size: var(--text-sm); color: var(--color-text-secondary); font-style: italic; }
+.dream__meta { font-size: var(--text-xs); color: var(--color-text-muted); }
