@@ -1118,11 +1118,13 @@ async fn conjure_worker(job: Value) {
                     .unwrap_or_default(),
                 Err(_) => Vec::new(),
             };
+            // NB: no `who` here — the manifest is world-readable, and Discord
+            // display names are not ours to publish (the Discord caption keeps
+            // the attribution where consent is obvious).
             entries.push(json!({
                 "key": s3key,
                 "scene": job["scene"],
                 "style": job["style"],
-                "who": job["who"],
                 "at": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
             }));
             let _ = s3.put_object().bucket(&bucket).key(mkey)

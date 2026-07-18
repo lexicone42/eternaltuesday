@@ -18,7 +18,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
       <a href="/${esc(e.key)}"><img loading="lazy" src="/${esc(e.key)}" alt="${esc(e.scene)}"></a>
       <figcaption class="dream__cap">
         <span class="dream__scene">${esc(e.scene)}</span>
-        <span class="dream__meta">${esc(e.style)} · dreamt for ${esc((e.who||'').split('@')[0])}${when ? ' · ' + when : ''}</span>
+        <span class="dream__meta">${esc(e.style)}${when ? ' · ' + when : ''}</span>
       </figcaption>
     </figure>`;
   }).join('');
