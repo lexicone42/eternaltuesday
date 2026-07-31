@@ -59,6 +59,22 @@
       .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid var(--border); }
       .foot a { color: var(--accent); text-decoration: none; }
       .foot .note { font-size: 0.75rem; font-style: italic; color: var(--muted); }
+      .glance-strip { display: flex; gap: 0.4rem; flex-wrap: wrap; padding: 0.9rem 1rem; }
+      .gtile { flex: 1 1 4.2rem; text-align: center; background: var(--bg3); border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.4rem 0.3rem; display: flex; flex-direction: column; gap: 0.1rem; }
+      .gtile__k { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+      .gtile__v { font-size: 1.25rem; font-weight: 700; }
+      .abil-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.4rem; margin-bottom: 0.7rem; }
+      .abil { text-align: center; background: var(--bg3); border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.35rem 0.1rem; display: flex; flex-direction: column; }
+      .abil__k { font-size: 0.62rem; color: var(--muted); letter-spacing: 0.05em; }
+      .abil__m { font-size: 1.15rem; font-weight: 700; }
+      .abil__s { font-size: 0.7rem; color: var(--text2); }
+      .saves-line { margin: 0 0 0.5rem; font-size: 0.88rem; color: var(--text2); }
+      .saves-line strong { color: var(--accent); }
+      .gdetails { border-top: 1px solid var(--border); padding: 0.45rem 0; }
+      .gdetails summary { cursor: pointer; color: var(--text2); font-size: 0.92rem; }
+      .skill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 1rem; padding: 0.5rem 0 0.2rem; font-size: 0.88rem; color: var(--text2); }
+      .skill strong { color: var(--text); }
+      .spell-line { margin: 0.4rem 0 0; font-size: 0.85rem; color: var(--text2); }
       .sync { font-size: 0.7rem; letter-spacing: 0.04em; color: var(--muted); }
       .sync--online { color: var(--success); } .sync--syncing { color: var(--warning); } .sync--offline { color: var(--error); }
     </style>
@@ -86,6 +102,11 @@
         if (!slug) {
           document.body.innerHTML = '<main class="sheet-app"><p class="foot note">No character is assigned to your account. <a href="/table">Back to the table →</a></p></main>';
         } else {
+          window.sheetGlance = () => localStorage.getItem('afterdark-glance-' + slug);
+          fetch('/sheet-content/' + slug + '.json')
+            .then((r) => (r.ok ? r.text() : null))
+            .then((t) => { if (t) localStorage.setItem('afterdark-glance-' + slug, t); })
+            .catch(() => {});
           const resp = await getState(slug);
           latest = resp;
           document.title = resp.state.name + ' · The Afterdark';

@@ -21,12 +21,14 @@ export function sheet_boot() { return window.sheetBoot ? window.sheetBoot() : nu
 export function sheet_latest() { return window.sheetLatest ? window.sheetLatest() : null; }
 export function sheet_enqueue(j) { if (window.sheetEnqueue) window.sheetEnqueue(j); }
 export function sheet_pending() { return window.sheetPending ? window.sheetPending() : false; }
+export function sheet_glance() { return window.sheetGlance ? window.sheetGlance() : null; }
 "#)]
 extern "C" {
     fn sheet_boot() -> Option<String>;
     fn sheet_latest() -> Option<String>;
     fn sheet_enqueue(action_json: &str);
     fn sheet_pending() -> bool;
+    fn sheet_glance() -> Option<String>;
 }
 
 const CONDITIONS: [&str; 15] = [
@@ -60,10 +62,22 @@ fn App() -> impl IntoView {
     // Radek if the page is opened standalone (no auth/API).
     let sheet = RwSignal::new(boot_state().unwrap_or_else(SheetState::radek));
 
+    // The read layer: static per-character reference JSON (AC, saves, skills,
+    // spells, gear) built from the imported sheets — cache-first via the
+    // bridge, adopted here once it appears.
+    let glance = RwSignal::new(Option::<serde_json::Value>::None);
+
     // If boot wasn't ready at mount, adopt it once it arrives; then keep
     // reconciling to the server's authoritative state (DM edits show up live).
     Effect::new(move |_| {
         let handle = gloo_timers::callback::Interval::new(1500, move || {
+            if glance.get_untracked().is_none() {
+                if let Some(txt) = sheet_glance() {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
+                        glance.set(Some(v));
+                    }
+                }
+            }
             // Never revert an in-flight optimistic edit — reconcile only when
             // our action queue is empty (so external/DM changes still land).
             if sheet_pending() { return; }
@@ -102,12 +116,14 @@ fn App() -> impl IntoView {
                     " " <span id="sync" class="sync">"○"</span></p>
             </header>
 
+            <GlanceStrip glance />
             <HpPanel sheet dispatch />
             <SlotsPanel sheet dispatch />
             <ConcentrationPanel sheet dispatch />
             <ConditionsPanel sheet dispatch />
             <DeathPanel sheet dispatch />
             <RestPanel dispatch />
+            <GlanceDetails glance />
 
             <footer class="foot">
                 <a href="/">"← back to the dark"</a>
@@ -378,5 +394,117 @@ fn DeathPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Se
                 }.into_any()
             }}
         </section>
+    }
+}
+
+// ---------- the glance layer (read-only reference from the imported sheet) ----------
+
+fn fmt_mod(n: i64) -> String {
+    if n >= 0 { format!("+{n}") } else { format!("\u{2212}{}", -n) }
+}
+
+fn jstr(v: &serde_json::Value) -> String {
+    v.as_str().unwrap_or("\u{2014}").to_string()
+}
+
+fn jnum(v: &serde_json::Value) -> String {
+    v.as_i64().map(|n| n.to_string()).unwrap_or_else(|| "\u{2014}".into())
+}
+
+/// The answers to the table's most-asked questions, one glance, zero scrolls.
+#[component]
+fn GlanceStrip(glance: RwSignal<Option<serde_json::Value>>) -> impl IntoView {
+    view! {
+        {move || glance.get().map(|g| {
+            let dc = g["spell"]["dc"].as_i64();
+            view! {
+                <section class="panel glance-strip">
+                    <div class="gtile"><span class="gtile__k">"AC"</span><span class="gtile__v">{jnum(&g["ac"])}</span></div>
+                    <div class="gtile"><span class="gtile__k">"Init"</span><span class="gtile__v">{g["initiative"].as_i64().map(fmt_mod).unwrap_or_else(|| "\u{2014}".into())}</span></div>
+                    <div class="gtile"><span class="gtile__k">"Speed"</span><span class="gtile__v">{jnum(&g["speed"])}</span></div>
+                    <div class="gtile"><span class="gtile__k">"Pass. Perc."</span><span class="gtile__v">{jnum(&g["passive_perception"])}</span></div>
+                    {dc.map(|d| view! { <div class="gtile"><span class="gtile__k">"Spell DC"</span><span class="gtile__v">{d}</span></div> })}
+                    <div class="gtile"><span class="gtile__k">"Prof"</span><span class="gtile__v">{g["proficiency"].as_i64().map(fmt_mod).unwrap_or_default()}</span></div>
+                </section>
+            }
+        })}
+    }
+}
+
+/// The rest of the imported sheet, folded until needed.
+#[component]
+fn GlanceDetails(glance: RwSignal<Option<serde_json::Value>>) -> impl IntoView {
+    view! {
+        {move || glance.get().map(|g| {
+            let abilities: Vec<_> = g["abilities"].as_array().cloned().unwrap_or_default();
+            let saves: Vec<_> = g["saves"].as_array().cloned().unwrap_or_default();
+            let skills: Vec<_> = g["skills"].as_array().cloned().unwrap_or_default();
+            let spell = g["spell"].clone();
+            let gear: Vec<_> = g["gear"].as_array().cloned().unwrap_or_default();
+            let coin = g["coin"].clone();
+            let imported = jstr(&g["imported"]);
+            view! {
+                <section class="panel">
+                    <h2>"Reference"</h2>
+                    <div class="abil-grid">
+                        {abilities.iter().map(|a| view! {
+                            <div class="abil">
+                                <span class="abil__k">{jstr(&a["key"])}</span>
+                                <span class="abil__m">{a["mod"].as_i64().map(fmt_mod).unwrap_or_default()}</span>
+                                <span class="abil__s">{jnum(&a["score"])}</span>
+                            </div>
+                        }).collect_view()}
+                    </div>
+                    <p class="saves-line">
+                        "Saves: "
+                        {saves.iter().map(|s| {
+                            let strong = s["proficient"].as_bool().unwrap_or(false);
+                            let txt = format!("{} {}", jstr(&s["key"]), s["bonus"].as_i64().map(fmt_mod).unwrap_or_default());
+                            if strong { view! { <strong>{txt}" \u{00b7} "</strong> }.into_any() }
+                            else { view! { <span>{txt}" \u{00b7} "</span> }.into_any() }
+                        }).collect_view()}
+                    </p>
+                    <details class="gdetails">
+                        <summary>"Skills (" {skills.len()} ")"</summary>
+                        <div class="skill-grid">
+                            {skills.iter().map(|s| view! {
+                                <span class="skill">
+                                    {jstr(&s["name"])}
+                                    {if s["expertise"].as_bool().unwrap_or(false) { " \u{2605} " } else { " " }}
+                                    <strong>{s["bonus"].as_i64().map(fmt_mod).unwrap_or_default()}</strong>
+                                </span>
+                            }).collect_view()}
+                        </div>
+                    </details>
+                    {(!spell.is_null()).then(|| {
+                        let lists: Vec<(String, Vec<String>)> = [
+                            ("Cantrips", &spell["cantrips"]), ("Prepared", &spell["prepared"]), ("Known", &spell["known"]),
+                        ].iter().map(|(t, v)| (t.to_string(),
+                            v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
+                        )).filter(|(_, l): &(String, Vec<String>)| !l.is_empty()).collect();
+                        view! {
+                            <details class="gdetails">
+                                <summary>"Spells"
+                                    {spell["attack"].as_i64().map(|a| format!(" \u{00b7} atk {}", fmt_mod(a)))}
+                                </summary>
+                                {lists.into_iter().map(|(title, list)| view! {
+                                    <p class="spell-line"><strong>{title}": "</strong>{list.join(" \u{00b7} ")}</p>
+                                }).collect_view()}
+                            </details>
+                        }
+                    })}
+                    <details class="gdetails">
+                        <summary>"Gear (" {gear.len()} ")"
+                            {(!coin.is_null()).then(|| format!(" \u{00b7} {} gp", coin["gp"].as_u64().unwrap_or(0)))}
+                        </summary>
+                        <p class="spell-line">{gear.iter().map(|i| {
+                            let q = i["qty"].as_u64().unwrap_or(1);
+                            if q > 1 { format!("{} \u{00d7}{q}", jstr(&i["name"])) } else { jstr(&i["name"]) }
+                        }).collect::<Vec<_>>().join(" \u{00b7} ")}</p>
+                    </details>
+                    <p class="hint">"from the imported sheet \u{00b7} " {imported}</p>
+                </section>
+            }
+        })}
     }
 }

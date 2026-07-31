@@ -3,6 +3,10 @@
 import { initAuth, getAll, getDarkness, getTreasury, poll } from '/js/livetable.js';
 
 const $ = (id) => document.getElementById(id);
+const glance = {};
+fetch('/sheet-content/index.json').then(r=>r.json()).then(slugs=>
+  slugs.forEach(sl=>fetch('/sheet-content/'+sl+'.json').then(r=>r.json()).then(g=>{glance[sl]=g;}).catch(()=>{}))
+).catch(()=>{});
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function hpColor(f){return f<=0.25?'var(--color-error)':f<=0.5?'var(--color-warning)':'var(--color-success)';}
 function fmtMin(m){return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m';}
@@ -46,7 +50,7 @@ function renderParty(entries){
     const f=s.max_hp>0?Math.max(0,Math.min(1,s.hp/s.max_hp)):0;
     const dead=s.death_failures>=3, down=s.hp===0;
     return `<div class="scard${down?' scard--down':''}">
-      <div class="scard__name">${esc(s.name)}</div>
+      <div class="scard__name">${esc(s.name)}${glance[s.slug]?` <span class="scard__ref">AC ${glance[s.slug].ac??'—'} · PP ${glance[s.slug].passive_perception??'—'}</span>`:''}</div>
       <div class="scard__hp" style="color:${hpColor(f)}">${s.hp}<span class="scard__max">/${s.max_hp}</span>${s.temp_hp>0?`<span class="scard__temp">+${s.temp_hp}</span>`:''}</div>
       <div class="bar bar--big"><div class="bar__fill" style="width:${f*100}%;background:${hpColor(f)}"></div></div>
       <div class="scard__tags">${dead?'<span class="rtag rtag--r">DEAD</span>':down?`<span class="rtag rtag--r">DOWN ${s.death_successes}✓/${s.death_failures}✗</span>`:''}

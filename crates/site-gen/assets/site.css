@@ -653,3 +653,11 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .dream__cap { padding: var(--space-sm) var(--space-md); display: flex; flex-direction: column; gap: 0.15rem; }
 .dream__scene { font-size: var(--text-sm); color: var(--color-text-secondary); font-style: italic; }
 .dream__meta { font-size: var(--text-xs); color: var(--color-text-muted); }
+.gref { font-size: var(--text-xs); color: var(--color-text-muted); letter-spacing: 0.03em; }
+.scard__ref { font-size: 0.45em; color: var(--color-text-muted); font-family: var(--font-body); letter-spacing: 0.04em; }
+
+/* ---- the fine print (Clawd) ---- */
+.fineprint { overflow: hidden; white-space: nowrap; border-top: 1px solid var(--color-border); margin-top: var(--space-xl); padding-top: var(--space-sm); display: flex; }
+.fineprint span { flex-shrink: 0; font-size: 0.68rem; letter-spacing: 0.02em; color: var(--color-text-muted); opacity: 0.7; font-style: italic; padding-right: 2rem; animation: fineprint-scroll 90s linear infinite; }
+@keyframes fineprint-scroll { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) { .fineprint span { animation: none; } }

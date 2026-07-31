@@ -264,6 +264,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "dm", templates::dm_page())?;
     write_page(&out, "screen", templates::screen_page())?;
     write_page(&out, "dreams", templates::dreams_page())?;
+    write_glance_content(&out, &pcs)?;
     pages += 11;
     fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;
 
@@ -306,5 +307,101 @@ fn main() -> Result<(), Box<dyn Error>> {
         monsters.len(),
         magic_items.len(),
     );
+    Ok(())
+}
+
+/// Epoch seconds -> "YYYY-MM-DD" (Howard Hinnant's civil-date algorithm).
+fn build_date() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let z = secs / 86_400 + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// The glance card: per-PC combat-reference JSON emitted into the site
+/// (docs/design-sheets-v2.md wave b). Static by design — regenerates on every
+/// deploy, cacheable offline, no wire or seed coupling.
+fn write_glance_content(
+    out: &std::path::Path,
+    pcs: &[&Entry<Character>],
+) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = out.join("sheet-content");
+    std::fs::create_dir_all(&dir)?;
+    let stamp = build_date();
+    let modifier = |score: Option<u8>| score.map(|s| (s as i64 - 10).div_euclid(2));
+    let mut slugs: Vec<&str> = Vec::new();
+
+    for e in pcs {
+        let c = &e.meta;
+        let Some(ab) = &c.ability_scores else { continue };
+        slugs.push(&e.slug);
+        let prof = c.combat.as_ref().and_then(|x| x.proficiency_bonus).unwrap_or(2) as i64;
+        let abilities: Vec<serde_json::Value> = [
+            ("STR", ab.str), ("DEX", ab.dex), ("CON", ab.con),
+            ("INT", ab.int), ("WIS", ab.wis), ("CHA", ab.cha),
+        ].iter().map(|(k, v)| serde_json::json!({
+            "key": k, "score": v, "mod": modifier(*v),
+        })).collect();
+        let saves: Vec<serde_json::Value> = {
+            let st = c.saving_throws.clone().unwrap_or_default();
+            [
+                ("STR", ab.str, st.str), ("DEX", ab.dex, st.dex), ("CON", ab.con, st.con),
+                ("INT", ab.int, st.int), ("WIS", ab.wis, st.wis), ("CHA", ab.cha, st.cha),
+            ].iter().map(|(k, score, p)| serde_json::json!({
+                "key": k,
+                "bonus": modifier(*score).map(|m| m + if *p { prof } else { 0 }),
+                "proficient": p,
+            })).collect()
+        };
+        let class_line = [c.race.clone(), c.class.clone(), c.level.map(|l| format!("Lvl {l}"))]
+            .into_iter().flatten().collect::<Vec<_>>().join(" ");
+        let glance = serde_json::json!({
+            "slug": e.slug,
+            "name": c.name,
+            "class_line": class_line,
+            "ac": c.combat.as_ref().and_then(|x| x.ac),
+            "speed": c.combat.as_ref().and_then(|x| x.speed),
+            "initiative": c.combat.as_ref().and_then(|x| x.initiative),
+            "proficiency": prof,
+            "hit_dice": c.combat.as_ref().and_then(|x| x.hit_dice.clone()),
+            "abilities": abilities,
+            "saves": saves,
+            "skills": c.skills.iter().map(|s| serde_json::json!({
+                "name": s.name, "bonus": s.bonus, "expertise": s.expertise,
+            })).collect::<Vec<_>>(),
+            "passive_perception": c.senses.as_ref().and_then(|s| s.passive_perception),
+            "darkvision": c.senses.as_ref().and_then(|s| s.darkvision),
+            "spell": c.spellcasting.as_ref().map(|sc| serde_json::json!({
+                "ability": sc.ability,
+                "dc": sc.spell_save_dc,
+                "attack": sc.spell_attack_bonus,
+                "cantrips": sc.cantrips,
+                "prepared": sc.prepared_spells,
+                "known": sc.known_spells,
+            })),
+            "coin": c.equipment.as_ref().map(|eq| {
+                let cur = eq.currency.clone().unwrap_or_default();
+                serde_json::json!({ "pp": cur.pp, "gp": cur.gp, "sp": cur.sp, "cp": cur.cp })
+            }),
+            "gear": c.equipment.as_ref().map(|eq| eq.mundane.iter().map(|i| serde_json::json!({
+                "name": i.name, "qty": i.quantity,
+            })).collect::<Vec<_>>()).unwrap_or_default(),
+            "imported": stamp,
+        });
+        std::fs::write(dir.join(format!("{}.json", e.slug)), serde_json::to_vec(&glance)?)?;
+    }
+    std::fs::write(dir.join("index.json"), serde_json::to_vec(&slugs)?)?;
+    eprintln!("glance content -> {} sheets", slugs.len());
     Ok(())
 }

@@ -5,6 +5,10 @@ const CONDITIONS = ['Blinded','Charmed','Frightened','Grappled','Incapacitated',
 const grid = document.getElementById('grid');
 const pip = document.getElementById('sync');
 const local = {}; // slug -> latest state (optimistic + reconciled)
+const glance = {}; // slug -> static reference json (AC, PP, speed)
+fetch('/sheet-content/index.json').then(r=>r.json()).then(slugs=>
+  slugs.forEach(sl=>fetch('/sheet-content/'+sl+'.json').then(r=>r.json()).then(g=>{glance[sl]=g;}).catch(()=>{}))
+).catch(()=>{});
 let feed = [];    // merged recent actions, newest first (server truth)
 
 function actText(a){
@@ -48,6 +52,7 @@ function card(s){
       <span class="dmcard__class">${esc(s.class_line)}</span>
       ${statusTag(s)}
     </div>
+    ${glance[s.slug]?`<div class="gref">AC ${glance[s.slug].ac??'—'} · PP ${glance[s.slug].passive_perception??'—'} · ${glance[s.slug].speed??'—'}ft</div>`:''}
     <div class="hp-row"><span class="hp-num">${s.hp}</span><span class="hp-sep">/</span><span class="hp-max">${s.max_hp}</span>${s.temp_hp>0?'<span class="hp-temp">+'+s.temp_hp+'</span>':''}</div>
     <div class="bar"><div class="bar__fill" style="width:${f*100}%;background:${hpColor(f)}"></div></div>
     <div class="btn-row">
