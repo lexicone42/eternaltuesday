@@ -5,10 +5,113 @@ subtype: pc
 status: active
 player: kippenwolf
 description: A halfling druid with three names and at least as many shapes.
+appearance: A small halfling man with sandy-blond hair tied in a topknot, bushy sideburns, warm weathered features, and a serene half-smile; often playing a wooden flute; simple traveling robes, staff on his back.
+portrait: /img/hiram.jpeg
 egg: /audio/keep-it-mellow.mp3
+ddbId: 165387981
 race: Halfling
 class: Druid
 level: 2
+background: Sage
+alignment: Chaotic Neutral
+
+abilityScores:
+  str: 8
+  dex: 13
+  con: 11
+  int: 15
+  wis: 16
+  cha: 12
+
+combat:
+  ac: 14
+  hp: 13
+  maxHp: 13
+  speed: 30
+  initiative: 1
+  proficiencyBonus: 2
+
+savingThrows:
+  int: true
+  wis: true
+
+skills:
+  - name: Arcana
+    proficient: true
+    bonus: 4
+  - name: History
+    proficient: true
+    bonus: 4
+  - name: Nature
+    proficient: true
+    bonus: 4
+  - name: Perception
+    proficient: true
+    bonus: 5
+
+senses:
+  passivePerception: 15
+
+spellcasting:
+  ability: wis
+  spellSaveDC: 13
+  spellAttackBonus: 5
+  spellSlots:
+    - level: 1
+      total: 2
+  cantrips:
+    - Elementalism
+    - Fire Bolt
+    - True Strike
+  preparedSpells:
+    - Speak with Animals
+  knownSpells:
+    - Find Familiar
+    - Magic Missile
+
+equipment:
+  currency:
+    gp: 17
+  mundane:
+    - name: Potion of Healing
+      quantity: 1
+    - name: Shield
+      quantity: 1
+    - name: Leather
+      quantity: 1
+    - name: Quarterstaff
+      quantity: 1
+    - name: Sickle
+      quantity: 1
+    - name: Parchment
+      quantity: 8
+    - name: Backpack
+      quantity: 1
+    - name: Calligrapher's Supplies
+      quantity: 1
+    - name: Robe
+      quantity: 1
+    - name: Book
+      quantity: 1
+    - name: Herbalism Kit
+      quantity: 1
+    - name: Staff
+      quantity: 1
+    - name: Oil
+      quantity: 2
+    - name: Rations
+      quantity: 10
+    - name: Rope
+      quantity: 1
+    - name: Bedroll
+      quantity: 1
+    - name: Tinderbox
+      quantity: 1
+    - name: Torch
+      quantity: 10
+    - name: Waterskin
+      quantity: 1
+
 tags:
   - party
   - the-afterdark
@@ -16,4 +119,4 @@ tags:
 
 Hiram is small, cheerful, and occasionally something with far too many teeth. The wild answers when he calls, though it does not always answer politely.
 
-*His sheet will be unsealed soon.*
+He carries a flute, ten torches, and a book he will not summarize. Of his three names, he answers most readily to the first, and the sage's robes have never quite covered the wolf in him.
