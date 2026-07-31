@@ -1138,9 +1138,9 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
             section class="section" {
                 h2 class="section__title" { "The Concentration Problem" }
-                p class="prose-p" { "ALL FIVE want to concentrate now — Bless (Doom), Hex (Radek), Hunter's Mark (Gloomy), and Faerie Fire / Spike Growth (Hiram). One spell per caster, so the fix is coordination:" }
+                p class="prose-p" { "Most of the casters want to concentrate — Bless (Doom), Hex (Radek), Hunter's Mark (Gloomy), plus whatever Hiram prepared at dawn (druids re-choose daily; today's list is concentration-free, which is its own kind of coordination). Rhylfryn will add a cleric's voice to this negotiation. One spell per caster, so the fix is coordination:" }
                 ul class="bullets" {
-                    li { strong { "Pick ONE team buff per fight" } " — Doom's Bless or Hiram's Faerie Fire, not both from one caster's turn-one action; decide by whether the party needs saves (Bless) or advantage (Faerie Fire)." }
+                    li { strong { "Pick ONE team buff per fight" } " — and remember the familiar's Help action costs no concentration at all: when advantage is the goal, the flying snake is free." }
                     li { strong { "Radek and Gloomy split the single-target riders" } " — put Hex and Hunter's Mark on " em { "different" } " enemies so they never stack redundantly on one head." }
                     li { strong { "Doom's smite doesn't concentrate" } " — Divine Smite lands regardless; his concentration slot is purely Bless-or-nothing." }
                 }
