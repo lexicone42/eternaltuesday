@@ -124,6 +124,14 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
     match action {
         Action::Damage(n) => {
             let n = n.max(0);
+            // RAW: damage while already at 0 HP is a death-save failure and
+            // breaks stability. (Dropping TO 0 this instant is just "down".)
+            if s.hp == 0 && n > 0 && !s.is_dead() {
+                if s.is_stable() {
+                    s.death_successes = 0;
+                }
+                s.death_failures = (s.death_failures + 1).min(3);
+            }
             let absorbed = n.min(s.temp_hp);
             s.temp_hp -= absorbed;
             s.hp = (s.hp - (n - absorbed)).max(0);
@@ -132,6 +140,11 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             }
         }
         Action::Heal(n) => {
+            // The dead stay dead: only Revive (GM-adjudicated resurrection
+            // magic) brings someone back past three failures.
+            if s.is_dead() {
+                return s;
+            }
             let n = n.max(0);
             if s.hp == 0 && n > 0 {
                 s.death_successes = 0;
@@ -158,6 +171,10 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             }
         }
         Action::LongRest => {
+            // A long rest does many things; raising the dead is not one.
+            if s.is_dead() {
+                return s;
+            }
             s.slots_expended = 0;
             s.hp = s.max_hp;
             s.temp_hp = 0;
@@ -232,6 +249,10 @@ mod tests {
                 prop_assert!(s.slots_expended <= s.slots_total);
                 prop_assert!(s.death_successes <= 3 && s.death_failures <= 3);
                 prop_assert!(!(s.hp == 0 && s.concentration.is_some()));
+                // Once dead, hp stays 0 until a Revive (checked via: dead => hp 0).
+                if s.is_dead() {
+                    prop_assert_eq!(s.hp, 0, "the dead do not walk");
+                }
                 // No duplicate conditions (case-insensitive).
                 for i in 0..s.conditions.len() {
                     for j in (i + 1)..s.conditions.len() {
@@ -261,6 +282,48 @@ mod tests {
                 prop_assert_eq!(s.hp, hp_before);
             }
         }
+    }
+
+    #[test]
+    fn damage_while_down_ticks_a_death_failure() {
+        let mut s = SheetState::radek();
+        s = apply(s, Action::Damage(100)); // drops to 0 — no failure yet
+        assert_eq!(s.death_failures, 0, "dropping to 0 is just down");
+        s = apply(s, Action::Damage(3));
+        assert_eq!(s.death_failures, 1);
+        s = apply(s, Action::Damage(3));
+        s = apply(s, Action::Damage(3));
+        assert!(s.is_dead(), "three hits while down kill");
+    }
+
+    #[test]
+    fn damage_breaks_stability() {
+        let mut s = SheetState::radek();
+        s = apply(s, Action::Damage(100));
+        for _ in 0..3 {
+            s = apply(s, Action::DeathSuccess);
+        }
+        assert!(s.is_stable());
+        s = apply(s, Action::Damage(1));
+        assert!(!s.is_stable(), "damage restarts the dying");
+        assert_eq!((s.death_successes, s.death_failures), (0, 1));
+    }
+
+    #[test]
+    fn the_dead_stay_dead() {
+        let mut s = SheetState::radek();
+        s = apply(s, Action::Damage(100));
+        for _ in 0..3 {
+            s = apply(s, Action::DeathFailure);
+        }
+        assert!(s.is_dead());
+        let dead = s.clone();
+        s = apply(s, Action::Heal(100));
+        assert_eq!(s, dead, "Heal must not resurrect");
+        s = apply(s, Action::LongRest);
+        assert_eq!(s, dead, "sleep does not cure death");
+        s = apply(s, Action::Revive);
+        assert!(!s.is_dead() && s.hp > 0, "only Revive brings them back");
     }
 
     #[test]

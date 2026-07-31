@@ -172,6 +172,16 @@ struct PatchBody {
     action: Action,
 }
 
+/// Per-ACTION authorization, layered on top of per-CHARACTER ownership.
+/// The hook every gated action (future SetMaxHp, slot totals) goes through.
+fn action_allowed(claims: &auth::Claims, action: &Action) -> Result<(), &'static str> {
+    match action {
+        // Resurrection is table adjudication, not a button on your own sheet.
+        Action::Revive if !claims.is_gm() => Err("the DM decides who returns"),
+        _ => Ok(()),
+    }
+}
+
 async fn patch_one(
     State(app): State<Arc<App>>,
     Path(slug): Path<String>,
@@ -181,6 +191,9 @@ async fn patch_one(
     let claims = authenticate(&app, &headers).await?;
     if !claims.may_touch(&slug) {
         return Err(err(StatusCode::FORBIDDEN, "not your character"));
+    }
+    if let Err(why) = action_allowed(&claims, &body.action) {
+        return Err(err(StatusCode::FORBIDDEN, why));
     }
 
     // Read-modify-write with optimistic version locking; retry a lost race.
