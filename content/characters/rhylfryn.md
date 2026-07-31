@@ -3,6 +3,7 @@ name: Rhylfryn Baenrret
 type: character
 subtype: pc
 status: active
+player: newly seated
 description: An elf cleric newly come to the table, called down into the dark by something that does not explain itself. The party has questions about the surname. So does he.
 appearance: A tall elf with slate-blue skin, white hair swept up and back, golden eyes, and pale ritual markings across his face; chain shirt under a dark mantle, warhammer and holy symbol at his belt.
 portrait: /img/rhylfryn.jpeg

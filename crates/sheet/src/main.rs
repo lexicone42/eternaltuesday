@@ -29,8 +29,10 @@ extern "C" {
     fn sheet_pending() -> bool;
 }
 
-const CONDITIONS: [&str; 8] = [
-    "Blinded", "Charmed", "Frightened", "Grappled", "Poisoned", "Prone", "Restrained", "Stunned",
+const CONDITIONS: [&str; 15] = [
+    "Blinded", "Charmed", "Deafened", "Exhaustion", "Frightened", "Grappled",
+    "Incapacitated", "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone",
+    "Restrained", "Stunned", "Unconscious",
 ];
 
 fn main() {
@@ -105,6 +107,7 @@ fn App() -> impl IntoView {
             <ConcentrationPanel sheet dispatch />
             <ConditionsPanel sheet dispatch />
             <DeathPanel sheet dispatch />
+            <RestPanel dispatch />
 
             <footer class="foot">
                 <a href="/">"← back to the dark"</a>
@@ -123,6 +126,20 @@ fn HpPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Send 
     let color = move || {
         let p = pct();
         if p <= 25.0 { "var(--error)" } else if p <= 50.0 { "var(--warning)" } else { "var(--success)" }
+    };
+
+    let amount = RwSignal::new(String::new());
+    // The most-forgotten rule in live 5e, nudged: damage while concentrating
+    // means a CON save, DC max(10, damage/2). Computed from the PRE-damage
+    // state so breaking-at-0 doesn't hide the prompt.
+    let nudge = RwSignal::new(Option::<String>::None);
+    let deal = move |n: i32| {
+        if let Some(spell) = sheet.get_untracked().concentration.clone() {
+            nudge.set(Some(format!("CON save DC {} to keep {spell}", 10.max(n / 2))));
+        } else {
+            nudge.set(None);
+        }
+        dispatch(Action::Damage(n));
     };
 
     view! {
@@ -144,15 +161,44 @@ fn HpPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Send 
                     style:background=color
                 ></div>
             </div>
+            {move || nudge.get().map(|n| view! { <p class="nudge">"⚡ " {n}</p> })}
             <div class="btn-row">
-                <button class="btn btn--dmg" on:click=move |_| dispatch(Action::Damage(5))>"−5"</button>
-                <button class="btn btn--dmg" on:click=move |_| dispatch(Action::Damage(1))>"−1"</button>
-                <button class="btn btn--heal" on:click=move |_| dispatch(Action::Heal(1))>"+1"</button>
-                <button class="btn btn--heal" on:click=move |_| dispatch(Action::Heal(5))>"+5"</button>
-                <button class="btn" on:click=move |_| dispatch(Action::AddTemp(5))>"+5 temp"</button>
+                <input
+                    class="amt"
+                    type="number"
+                    inputmode="numeric"
+                    min="1"
+                    placeholder="amount"
+                    prop:value=move || amount.get()
+                    on:input=move |ev| amount.set(event_target_value(&ev))
+                />
+                <button class="btn btn--dmg" on:click=move |_| {
+                    if let Some(n) = take_amount(amount) { deal(n); }
+                }>"damage"</button>
+                <button class="btn btn--heal" on:click=move |_| {
+                    if let Some(n) = take_amount(amount) { nudge.set(None); dispatch(Action::Heal(n)); }
+                }>"heal"</button>
+                <button class="btn" on:click=move |_| {
+                    if let Some(n) = take_amount(amount) { nudge.set(None); dispatch(Action::AddTemp(n)); }
+                }>"temp"</button>
+            </div>
+            <div class="btn-row">
+                <button class="btn btn--sm btn--dmg" on:click=move |_| deal(1)>"−1"</button>
+                <button class="btn btn--sm btn--dmg" on:click=move |_| deal(5)>"−5"</button>
+                <button class="btn btn--sm btn--heal" on:click=move |_| { nudge.set(None); dispatch(Action::Heal(1)) }>"+1"</button>
+                <button class="btn btn--sm btn--heal" on:click=move |_| { nudge.set(None); dispatch(Action::Heal(5)) }>"+5"</button>
             </div>
         </section>
     }
+}
+
+/// Parse-and-clear the amount box (None on empty/invalid/nonpositive).
+fn take_amount(amount: RwSignal<String>) -> Option<i32> {
+    let n = amount.get_untracked().trim().parse::<i32>().ok().filter(|n| *n > 0);
+    if n.is_some() {
+        amount.set(String::new());
+    }
+    n
 }
 
 #[component]
@@ -188,6 +234,7 @@ fn SlotsPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Se
 
 #[component]
 fn ConcentrationPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Send + Sync + 'static) -> impl IntoView {
+    let conc_input = RwSignal::new(String::new());
     view! {
         <section class="panel">
             <h2>"Concentration"</h2>
@@ -200,8 +247,20 @@ fn ConcentrationPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + C
                 }.into_any(),
                 None => view! {
                     <p class="conc">
-                        "Not concentrating — "
-                        <button class="btn btn--sm" on:click=move |_| dispatch(Action::SetConcentration(Some("Hex".into())))>"cast Hex"</button>
+                        <input
+                            class="amt amt--wide"
+                            type="text"
+                            placeholder="spell name"
+                            prop:value=move || conc_input.get()
+                            on:input=move |ev| conc_input.set(event_target_value(&ev))
+                        />
+                        <button class="btn btn--sm" on:click=move |_| {
+                            let name = conc_input.get_untracked().trim().to_string();
+                            if !name.is_empty() {
+                                conc_input.set(String::new());
+                                dispatch(Action::SetConcentration(Some(name)));
+                            }
+                        }>"concentrate"</button>
                     </p>
                 }.into_any(),
             }}
@@ -228,11 +287,53 @@ fn ConditionsPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy
                     }).collect_view()
                 }}
             </div>
-            <div class="btn-row btn-row--wrap">
-                {CONDITIONS.map(|c| view! {
-                    <button class="btn btn--sm" on:click=move |_| dispatch(Action::AddCondition(c.to_string()))>{c}</button>
-                })}
+            <div class="btn-row">
+                <select
+                    class="amt amt--wide"
+                    on:change=move |ev| {
+                        let c = event_target_value(&ev);
+                        if !c.is_empty() {
+                            dispatch(Action::AddCondition(c));
+                        }
+                    }
+                    prop:value=""
+                >
+                    <option value="">"+ condition…"</option>
+                    {CONDITIONS.map(|c| view! { <option value=c>{c}</option> })}
+                </select>
             </div>
+        </section>
+    }
+}
+
+#[component]
+fn RestPanel(dispatch: impl Fn(Action) + Copy + Send + Sync + 'static) -> impl IntoView {
+    // Long Rest restores everything — one accidental tap shouldn't. Arm, then
+    // confirm; disarm quietly after a few seconds.
+    let armed = RwSignal::new(false);
+    view! {
+        <section class="panel">
+            <h2>"Rest"</h2>
+            <div class="btn-row">
+                {move || if armed.get() {
+                    view! {
+                        <button class="btn btn--heal" on:click=move |_| {
+                            armed.set(false);
+                            dispatch(Action::LongRest);
+                        }>"confirm long rest ✓"</button>
+                        <button class="btn btn--sm" on:click=move |_| armed.set(false)>"cancel"</button>
+                    }.into_any()
+                } else {
+                    view! {
+                        <button class="btn" on:click=move |_| {
+                            armed.set(true);
+                            let armed = armed;
+                            gloo_timers::callback::Timeout::new(4000, move || armed.set(false)).forget();
+                        }>"Long Rest 🌙"</button>
+                    }.into_any()
+                }}
+            </div>
+            <p class="hint">"restores all HP and slots, clears death saves — the end of every session"</p>
         </section>
     }
 }

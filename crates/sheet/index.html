@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Radek · Interactive Sheet · The Afterdark</title>
+    <title>The Sheet · The Afterdark</title>
     <meta name="robots" content="noindex" />
     <link data-trunk rel="rust" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int" />
     <style>
@@ -88,6 +88,7 @@
         } else {
           const resp = await getState(slug);
           latest = resp;
+          document.title = resp.state.name + ' · The Afterdark';
           onServerState((s, r) => { if (s === slug) latest = r; });
           onSyncStatus((st) => {
             const pip = document.getElementById('sync');
