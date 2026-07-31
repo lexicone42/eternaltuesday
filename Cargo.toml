@@ -15,3 +15,8 @@ license = "Apache-2.0"
 [profile.release]
 lto = true
 strip = true
+
+# CI: no debuginfo in test builds — faster compiles, much smaller cache
+# blob (test backtraces keep names, lose line numbers; fine for a gate).
+[profile.dev]
+debug = 0

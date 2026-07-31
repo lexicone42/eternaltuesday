@@ -1,0 +1,22 @@
+name: Cache Keepalive
+
+# GitHub evicts Actions caches 7 days after LAST ACCESS. A quiet fortnight at
+# the table cost a 33-minute cold run (measured: 30648532627) that also
+# head-of-line-blocked every push behind it. This restore-only cron touches
+# the cache twice a week so the eviction clock never runs out.
+on:
+  schedule:
+    - cron: '0 6 * * 1,4' # Mon + Thu — two touches inside the 7-day window
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    if: github.repository == 'lexicone42/eternaltuesday'
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark
+          save-if: 'false' # read-only: the restore itself resets eviction

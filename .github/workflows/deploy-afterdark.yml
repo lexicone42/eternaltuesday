@@ -44,16 +44,34 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
 
-      # Cold cargo compiles were ~25 min/run; the deploy itself is ~35s.
+      # Cold cargo compiles are ~25 min/run; the keepalive cron plus this
+      # shared key keeps the cache warm across quiet weeks (docs/design-ci-v2.md).
       - name: Cargo cache
         uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark
+          cache-on-failure: true
 
-      # Deploy gate: property tests + content-integrity tests. A typo'd spell
-      # name, dead relationship link, or missing egg audio BLOCKS the deploy.
+      # wasm-bindgen/wasm-opt live in ~/.cache/trunk, outside rust-cache.
+      - name: Trunk tool cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/trunk
+          key: trunk-tools-${{ runner.os }}-v0.21.14
+
+      # Deploy gate, two tiers: the content/rules gate first (a typo'd spell
+      # name or dead link blocks the deploy fast), then the full workspace
+      # (which keeps e.g. flumph's player-safety test gating bot pushes).
       - name: Test (content integrity + properties)
-        run: cargo test
+        run: cargo test -p site-gen -p sheet-model -p darkness-model
+
+      - name: Test (full workspace)
+        run: cargo test --workspace
 
       - name: Build site
         run: |
@@ -62,7 +80,6 @@ jobs:
 
       - name: Build interactive sheet (Leptos -> WASM)
         run: |
-          rustup target add wasm32-unknown-unknown
           TRUNK_VERSION=v0.21.14
           curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
             | tar -xz -C /usr/local/bin trunk
@@ -76,10 +93,17 @@ jobs:
           mkdir -p dist-rusty/ambience
           cp -R crates/ambience/dist/. dist-rusty/ambience/
 
+      # cargo-lambda as a prebuilt binary (pip cost ~40s/run); the musl
+      # binary does NOT bundle zig, so zig is set up alongside (arm64 cross).
+      - name: Zig (cargo-lambda arm64 cross-compile)
+        uses: mlugg/setup-zig@v2
+
       # The l42 token handler (vendored v0.22.0) — arm64 Lambda bootstrap.
       - name: Build Lambdas (cargo-lambda)
         run: |
-          pip3 install cargo-lambda==1.9.1
+          CL_VERSION=v1.9.1
+          curl -fsSL "https://github.com/cargo-lambda/cargo-lambda/releases/download/${CL_VERSION}/cargo-lambda-${CL_VERSION}.x86_64-unknown-linux-musl.tar.gz" \
+            | tar -xz -C /usr/local/bin cargo-lambda
           cargo lambda build --release --arm64 -p l42-token-handler -p api
           (cd target/lambda/l42-token-handler && zip -q bootstrap.zip bootstrap)
           (cd target/lambda/api && zip -q bootstrap.zip bootstrap)
