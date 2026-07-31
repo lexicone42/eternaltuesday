@@ -1032,8 +1032,8 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
     struct Combo { title: &'static str, who: &'static str, body: &'static str }
     const COMBOS: &[Combo] = &[
-        Combo { title: "Faerie Fire → Smite crit-fishing", who: "Hiram + Doom", body: "Hiram outlines a target: everyone attacking it has advantage. Advantage is how Doom fishes for the crit that doubles his Divine Smite dice. The party's signature opener." },
-        Combo { title: "Repelling Blast + Spike Growth", who: "Radek + Hiram", body: "If Radek takes the Repelling Blast invocation, Eldritch Blast shoves an enemy 10 ft — back through Hiram's Spike Growth for 2d4 per 5 ft of forced movement. Pinball." },
+        Combo { title: "Familiar's Help → Smite crit-fishing", who: "Hiram + Doom", body: "Hiram's familiar (Find Familiar is on the sheet — a ritual, so it costs nothing but ten minutes) darts in and takes the Help action: Doom attacks with advantage, fishing for the crit that doubles his Divine Smite dice. On the sheet, at the table, today." },
+        Combo { title: "Oil + Fire Bolt", who: "Hiram + the quartermasters", body: "The party hauls fourteen flasks of oil between them. A doused target plus Hiram's Fire Bolt is five extra fire damage and something beautifully on-theme: in the Afterdark, light itself is the weapon." },
         Combo { title: "Hex + focus fire", who: "Radek + the martials", body: "Radek hexes the priority target; Grozz and Doom delete it while Hex's disadvantage-on-checks kneecaps any escape — brutal against something Grozz has already grabbed." },
         Combo { title: "Aura of Protection (level 6)", who: "Doom + everyone", body: "Down the road, Doom's aura hands the whole cluster +CHA to every saving throw. It rewards fighting close together — which this melee-heavy party already wants to do." },
     ];
