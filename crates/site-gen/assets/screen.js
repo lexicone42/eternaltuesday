@@ -34,7 +34,7 @@ function renderDarkness(d){
   $('darkness').dataset.mood = mood;
   $('dark-word').textContent = mood==='dark'?'DARKNESS':mood==='dim'?'DIM LIGHT':'LIT';
   $('dark-detail').textContent = level===0
-    ? 'Nothing burns. Doom and Gloomy can see. The other three cannot.'
+    ? 'Nothing burns. Doom, Gloomy, and Rhylfryn can see. The other three cannot.'
     : names.join(' · ')+'  —  '+fmtMin(runway)+' of mundane light in reserve';
 }
 

@@ -1001,7 +1001,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
         Plan { class: "fighter", role: "Anvil · Sustained · Archer", func: "Stands where the enemy wants to go, and does not move. As subtle as a closing door — with a longbow and seventy arrows for the doors that keep themselves.", subclass: "Battle Master (or Eldritch Knight)", why: "Trip and Push maneuvers control the field. But the sheet revealed INT 15 with Arcana proficiency — Eldritch Knight is suddenly a very live alternative." },
         Plan { class: "druid", role: "Control · Flex", func: "Bends the battlefield, then becomes something with far too many teeth.", subclass: "Circle of the Moon", why: "\"Occasionally something with far too many teeth\" is basically a Moon druid mission statement — combat wildshape." },
         Plan { class: "warlock", role: "Blaster · Utility", func: "Eldritch Blast on tap; Hex, a familiar, and a pact best left unexamined.", subclass: "Archfey Patron", why: "An Unseelie archfey fits \"something answered from the dark\" — and wires Radek straight into the Gloaming Court and the Ondergang." },
-        Plan { class: "cleric", role: "Healer · Anchor", func: "Keeps the line standing. The dark takes; he gives back — and the party finally has someone to pick them up off the floor.", subclass: "Domain TBD", why: "A brand-new light in the roster — the scars say the party needs one. Which power answers his prayers this far down is a question the campaign intends to ask." },
+        Plan { class: "cleric", role: "Healer · Anchor", func: "Keeps the line standing. Healing Word is on the sheet — the party finally has someone to pick them up off the floor from thirty feet away, on a bonus action.", subclass: "Domain TBD", why: "AC 16, 14 HP at level one, and the party's first at-will Light cantrip — the roster's new brightest object. Which power answers his prayers this far down is a question the campaign intends to ask." },
     ];
     let plan_for = |class: Option<&str>| -> Option<&Plan> {
         class.and_then(|c| PLANS.iter().find(|p| p.class == c.to_lowercase()))
@@ -1091,7 +1091,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                     li { strong { "Grozz is secretly a scholar" } " — INT 15 with Arcana and Nature proficiency, plus a longbow and seventy arrows. He's the second lore-checker and a real archer when the door holds itself." }
                     li { strong { "The party face is the hermit" } " — Radek's CHA 17 and Deception +5 beat everyone. Doom adds Intimidation +4, so the party can lie or threaten — but " em { "nobody has Persuasion" } ". Diplomacy will be improvised." }
                     li { strong { "Gloomy is the whole scouting department" } " — Perception +6 with expertise (passive 16), Stealth +5, Sleight of Hand +5, and thieves' tools. Locks, traps, watches, ambushes: his." }
-                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — and Hiram's unsealing added Find Familiar and Fire Bolt to the arsenal. Only Rhylfryn remains a mystery." }
+                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — and the last two unsealings finished the set: Hiram brought Find Familiar and Fire Bolt; Rhylfryn brought Bless, Healing Word, and the party's first at-will Light. All six sheets are fact now." }
                 }
             }
 
@@ -1138,7 +1138,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
             section class="section" {
                 h2 class="section__title" { "The Concentration Problem" }
-                p class="prose-p" { "Most of the casters want to concentrate — Bless (Doom), Hex (Radek), Hunter's Mark (Gloomy), plus whatever Hiram prepared at dawn (druids re-choose daily; today's list is concentration-free, which is its own kind of coordination). Rhylfryn will add a cleric's voice to this negotiation. One spell per caster, so the fix is coordination:" }
+                p class="prose-p" { "Most of the casters want to concentrate — Bless (Doom), Hex (Radek), Hunter's Mark (Gloomy), plus whatever Hiram prepared at dawn (druids re-choose daily; today's list is concentration-free, which is its own kind of coordination). Rhylfryn arrives with Bless prepared too — two Bless casters means the party can keep the buff alive when one concentration breaks, not stack it twice. One spell per caster, so the fix is coordination:" }
                 ul class="bullets" {
                     li { strong { "Pick ONE team buff per fight" } " — and remember the familiar's Help action costs no concentration at all: when advantage is the goal, the flying snake is free." }
                     li { strong { "Radek and Gloomy split the single-target riders" } " — put Hex and Hunter's Mark on " em { "different" } " enemies so they never stack redundantly on one head." }

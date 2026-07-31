@@ -916,7 +916,7 @@ async fn darkness_reply(rich: bool) -> Value {
     }).collect();
     let runway = state.runway();
     let body = format!("{}\nReserves: {} torches, {} oil flasks \u{2014} {}h {:02}m of mundane light left\nElapsed: {}h {:02}m{}",
-        if burning.is_empty() { "Nothing burns. Doom and Gloomy can see. The other three cannot.".to_string() } else { burning.join("\n") },
+        if burning.is_empty() { "Nothing burns. Doom, Gloomy, and Rhylfryn can see. The other three cannot.".to_string() } else { burning.join("\n") },
         state.torches, state.oil, runway / 60, runway % 60,
         state.elapsed / 60, state.elapsed % 60,
         if level == 0 { "\n\nThe dark is patient." } else { "" });

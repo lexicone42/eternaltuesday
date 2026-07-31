@@ -142,7 +142,7 @@ fn App() -> impl IntoView {
                         view! {
                             <p class="dark-line">
                                 "Nothing burns. "
-                                <strong>"Doom and Gloomy can see. The other three cannot."</strong>
+                                <strong>"Doom, Gloomy, and Rhylfryn can see. The other three cannot."</strong>
                             </p>
                         }.into_any()
                     } else {
