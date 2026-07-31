@@ -32,6 +32,8 @@ function renderDarkness(d){
   const names = burning.map(b=>b.kind==='DancingLights'?'✨ Dancing Lights':b.kind==='Lamp'?'\u{1f3ee} the lamp':'\u{1f525} a torch');
   const runway = s.torches*60 + s.oil*360 + burning.filter(b=>b.kind!=='DancingLights').reduce((a,b)=>a+b.remaining,0);
   $('darkness').dataset.mood = mood;
+  // The TV's embers thin as the party's light runs out.
+  window.__ambienceDensity = level === 0 ? 0.12 : level === 1 ? 0.5 : 1.0;
   $('dark-word').textContent = mood==='dark'?'DARKNESS':mood==='dim'?'DIM LIGHT':'LIT';
   $('dark-detail').textContent = level===0
     ? 'Nothing burns. Doom, Gloomy, and Rhylfryn can see. The other three cannot.'

@@ -72,6 +72,9 @@ jobs:
           (cd crates/darkness && trunk build --release --public-url /darkness/)
           mkdir -p dist-rusty/darkness
           cp -R crates/darkness/dist/. dist-rusty/darkness/
+          (cd crates/ambience && trunk build --release --public-url /ambience/)
+          mkdir -p dist-rusty/ambience
+          cp -R crates/ambience/dist/. dist-rusty/ambience/
 
       # The l42 token handler (vendored v0.22.0) — arm64 Lambda bootstrap.
       - name: Build Lambdas (cargo-lambda)

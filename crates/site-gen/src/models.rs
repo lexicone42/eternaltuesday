@@ -270,6 +270,9 @@ pub struct Character {
     /// dress). Lore text drifts ("hermit" reads as old); this field wins.
     #[serde(default)]
     pub appearance: Option<String>,
+    /// Optional ambience mood for this character's page (embers|motes|pact).
+    #[serde(default)]
+    pub ambience: Option<String>,
     #[serde(default)]
     pub race: Option<String>,
     #[serde(default)]

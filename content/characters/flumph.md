@@ -4,6 +4,7 @@ type: character
 subtype: npc
 status: active
 visibility: public
+ambience: motes
 portrait: /img/flumph-icon.png
 description: A lawful good psychic jellyfish. Deeply ugly. Possibly your only friend down there.
 race: Flumph

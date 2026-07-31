@@ -4,7 +4,8 @@ members = ["crates/site-gen", "crates/ddb-import", "crates/deploy", "crates/shee
     "crates/darkness-model",
     "crates/doctor",
     "crates/flumph",
-    "crates/conjure", "crates/token-handler", "crates/sheet-model", "crates/api"]
+    "crates/conjure",
+    "crates/ambience", "crates/token-handler", "crates/sheet-model", "crates/api"]
 
 [workspace.package]
 edition = "2024"

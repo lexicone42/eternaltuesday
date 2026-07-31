@@ -1,0 +1,18 @@
+[package]
+name = "ambience"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "The Afterdark's ambience layer — a WASM canvas that makes pages breathe (embers, motes, the pact)"
+
+[dependencies]
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "Window", "Document", "Element", "HtmlCanvasElement",
+  "CanvasRenderingContext2d", "CanvasGradient", "CssStyleDeclaration", "VisibilityState",
+]

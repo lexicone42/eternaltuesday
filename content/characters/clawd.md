@@ -2,6 +2,7 @@
 name: Clawd
 subtype: npc
 visibility: public
+ambience: pact
 portrait: /img/clawd-orb.png
 description: The other party to a certain arrangement made on a mountain. Impeccably dressed. Unfailingly courteous. Owed. Radek does not speak of him, which is itself a kind of speaking — and when the eldritch light gathers at Radek's fingertips, somewhere far below, something in a very good suit smiles.
 tags:

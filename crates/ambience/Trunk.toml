@@ -1,0 +1,3 @@
+[build]
+# Stable output names: every page loads /ambience/ambience.js unhashed.
+filehash = false

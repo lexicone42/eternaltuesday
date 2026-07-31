@@ -7,6 +7,7 @@ appearance: A man of about twenty-seven, tousled black hair, sharp tired eyes, c
 status: active
 player: bryan_e42
 description: A hermit who came back down the mountain with a voice in his ear and a bargain already struck.
+ambience: pact
 portrait: /img/radek.jpeg
 egg: /audio/brother-radek.mp3
 

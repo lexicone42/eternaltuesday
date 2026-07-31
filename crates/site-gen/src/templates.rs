@@ -35,6 +35,14 @@ fn sigil(name: &str) -> String {
 }
 
 /// Base layout: the port of BaseLayout.astro.
+/// Mount the WASM ambience layer (crates/ambience) with the given mood.
+fn ambience(mood: &str) -> Markup {
+    html! {
+        div data-ambience=(mood) aria-hidden="true" {}
+        script type="module" { (PreEscaped("import init from '/ambience/ambience.js'; init();")) }
+    }
+}
+
 pub fn base(title: &str, description: &str, body: Markup) -> Markup {
     base_inner(title, description, body, false)
 }
@@ -469,6 +477,11 @@ pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &H
         @if let Some(egg) = &c.egg {
             audio id="egg-audio" src=(egg) preload="none" {}
             script { (PreEscaped(EGG_JS)) }
+        }
+        // Content-driven atmosphere: `ambience: pact` in frontmatter and the
+        // page starts breathing (Clawd's contract-red, the dreamer's motes…).
+        @if let Some(mood) = c.ambience.as_deref() {
+            (ambience(mood))
         }
     };
     base(
@@ -1434,6 +1447,7 @@ pub fn dreams_page() -> Markup {
             div id="dreams" class="dreams" { p class="note" { "Leafing through\u{2026}" } }
             footer class="pfoot" { a class="back" href="/flumph" { "\u{2190} the dreamer" } }
         }
+        (ambience("motes"))
         script { (PreEscaped(DREAMS_JS)) }
     };
     base_hidden("Dream Journal \u{00b7} The Afterdark", "The flumph's dream journal.", body)
@@ -1454,6 +1468,7 @@ pub fn screen_page() -> Markup {
                 div id="ticker" class="tscreen__ticker" {}
             }
         }
+        (ambience("embers"))
         script type="module" { (PreEscaped(SCREEN_JS)) }
     };
     base("Table Screen \u{00b7} The Afterdark", "The live war-room display for the table.", body)
