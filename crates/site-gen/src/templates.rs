@@ -1086,12 +1086,12 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 p class="lede" { "Corrections from the unsealed sheets (" (sheeted) " of " (pcs.len()) " imported) — the fiction and the math don't always agree." }
                 ul class="bullets" {
                     li { strong { "Doom is the true anvil" } " — AC 18 (chain mail + shield), STR 17, Athletics +5, Divine Smite prepared. The wall the party stands behind now has math." }
-                    li { strong { "The oath was taken against orders" } " — Doom is a " em { "Soldier" } " who came out " em { "chaotic" } " good: a man who learned exactly which orders deserve following. He also carries the party treasury (78 gp) and two healing potions." }
-                    li { strong { "The sturdiest of the five is still Gloomy" } " — 20 HP to Doom's and Grozz's 18 and Radek's 17. Don't spend the ranger like he's fragile." }
+                    li { strong { "The oath was taken against orders" } " — Doom is a " em { "Soldier" } " who came out " em { "chaotic" } " good: a man who learned exactly which orders deserve following. He also carries the party's two healing potions — the shared coin lives in the live treasury these days." }
+                    li { strong { "The sturdiest is still Gloomy" } " — 20 HP to Doom's and Grozz's 18, Radek's 17, and Hiram's 13. Don't spend the ranger like he's fragile." }
                     li { strong { "Grozz is secretly a scholar" } " — INT 15 with Arcana and Nature proficiency, plus a longbow and seventy arrows. He's the second lore-checker and a real archer when the door holds itself." }
                     li { strong { "The party face is the hermit" } " — Radek's CHA 17 and Deception +5 beat everyone. Doom adds Intimidation +4, so the party can lie or threaten — but " em { "nobody has Persuasion" } ". Diplomacy will be improvised." }
                     li { strong { "Gloomy is the whole scouting department" } " — Perception +6 with expertise (passive 16), Stealth +5, Sleight of Hand +5, and thieves' tools. Locks, traps, watches, ambushes: his." }
-                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — the combos below graduated from theory to sheet-fact. Only Hiram's half remains unsealed." }
+                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — and Hiram's unsealing added Find Familiar and Fire Bolt to the arsenal. Only Rhylfryn remains a mystery." }
                 }
             }
 
@@ -1131,7 +1131,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                         }
                     }
                     @if !uncovered.is_empty() {
-                        p class="lede" { "\u{2605} expertise. Nobody yet proficient: " (uncovered.join(", ")) " — the gaps are where the dice get scary. (Doom and Hiram may yet cover some.)" }
+                        p class="lede" { "\u{2605} expertise. Nobody yet proficient: " (uncovered.join(", ")) " — the gaps are where the dice get scary. (Rhylfryn may yet cover some.)" }
                     }
                 }
             }
