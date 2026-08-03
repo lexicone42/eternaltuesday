@@ -25,6 +25,7 @@ function actText(a){
     case 'remove_condition': return 'shed a condition';
     case 'set_concentration': return a.value ? 'is concentrating on '+a.value : 'dropped concentration';
     case 'revive': return 'was revived';
+    case 'roll': return 'rolled '+a.value.total+' ('+a.value.name+', '+a.value.detail+')';
     default: return a.kind;
   }
 }

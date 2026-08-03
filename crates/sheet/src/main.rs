@@ -399,6 +399,25 @@ fn DeathPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Se
 
 // ---------- the glance layer (read-only reference from the imported sheet) ----------
 
+/// One die, client-side: instant, offline, honest enough for a table
+/// that announces every result to the log anyway.
+fn roll_die(sides: i32) -> i32 {
+    (js_sys::Math::random() * sides as f64) as i32 % sides + 1
+}
+
+/// "1d10 force" / "1d4+1 piercing" -> (n, sides, flat modifier).
+fn parse_dice(s: &str) -> Option<(i32, i32, i32)> {
+    let tok = s.split_whitespace().next()?;
+    let (n, rest) = tok.split_once('d')?;
+    let n: i32 = if n.is_empty() { 1 } else { n.parse().ok()? };
+    let (sides, k) = if let Some(i) = rest.find(['+', '-']) {
+        (rest[..i].parse().ok()?, rest[i..].parse().ok()?)
+    } else {
+        (rest.parse().ok()?, 0)
+    };
+    ((1..=40).contains(&n) && (2..=100).contains(&sides)).then_some((n, sides, k))
+}
+
 fn fmt_mod(n: i64) -> String {
     if n >= 0 { format!("+{n}") } else { format!("\u{2212}{}", -n) }
 }
@@ -443,9 +462,59 @@ fn GlanceDetails(glance: RwSignal<Option<serde_json::Value>>, dispatch: impl Fn(
             let gear: Vec<_> = g["gear"].as_array().cloned().unwrap_or_default();
             let coin = g["coin"].clone();
             let imported = jstr(&g["imported"]);
+            let last_roll = RwSignal::new(Option::<(String, bool)>::None);
+            let attacks: Vec<_> = g["attacks"].as_array().cloned().unwrap_or_default();
             view! {
                 <section class="panel">
                     <h2>"Reference"</h2>
+                    {(!attacks.is_empty()).then(|| view! {
+                        <div class="atk-block">
+                            {move || last_roll.get().map(|(txt, crit)| view! {
+                                <p class=if crit { "roll-banner roll-banner--crit" } else { "roll-banner" }>{txt}</p>
+                            })}
+                            {attacks.iter().map(|a| {
+                                let name = a["name"].as_str().unwrap_or("?").to_string();
+                                let bonus = a["bonus"].as_i64().unwrap_or(0) as i32;
+                                let damage = jstr(&a["damage"]);
+                                let rn = name.clone();
+                                let roll_atk = move |_| {
+                                    let die = roll_die(20);
+                                    let total = die + bonus;
+                                    let crit = die == 20;
+                                    let flair = if crit { " \u{2014} the dark approves" }
+                                        else if die == 1 { " \u{2014} the ugly thing looks away" } else { "" };
+                                    last_roll.set(Some((format!("{rn}: {total} (d20 {die} {})", fmt_mod(bonus as i64)), crit)));
+                                    dispatch(Action::Roll {
+                                        name: rn.clone(), total,
+                                        detail: format!("d20 {die} {}{flair}", fmt_mod(bonus as i64)),
+                                    });
+                                };
+                                let dmg_parsed = parse_dice(&damage);
+                                let (dn, dd) = (name.clone(), damage.clone());
+                                let roll_dmg = move |_| {
+                                    if let Some((n, sides, k)) = dmg_parsed {
+                                        let rolls: Vec<i32> = (0..n).map(|_| roll_die(sides)).collect();
+                                        let total: i32 = rolls.iter().sum::<i32>() + k;
+                                        last_roll.set(Some((format!("{dn} damage: {total} ({dd})"), false)));
+                                        dispatch(Action::Roll {
+                                            name: format!("{dn} damage"), total,
+                                            detail: dd.clone(),
+                                        });
+                                    }
+                                };
+                                view! {
+                                    <div class="atk-row">
+                                        <span class="atk-row__name">{name.clone()}</span>
+                                        <span class="atk-row__math">{fmt_mod(bonus as i64)} " \u{00b7} " {damage.clone()}</span>
+                                        <button class="btn btn--sm" on:click=roll_atk>"\u{1f3b2} hit"</button>
+                                        {dmg_parsed.is_some().then(|| view! {
+                                            <button class="btn btn--sm btn--dmg" on:click=roll_dmg>"dmg"</button>
+                                        })}
+                                    </div>
+                                }
+                            }).collect_view()}
+                        </div>
+                    })}
                     <div class="abil-grid">
                         {abilities.iter().map(|a| view! {
                             <div class="abil">
