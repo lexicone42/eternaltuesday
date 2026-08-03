@@ -8,11 +8,11 @@ player: mzseal
 description: A drow who watches from the dark so his brother doesn't have to look back.
 egg: /audio/doom-and-gloom.mp3
 
-race: Drow
-class: Ranger
+race: "Elf"
+class: "Ranger"
 level: 2
-background: Criminal
-alignment: Neutral Good
+background: "Criminal"
+alignment: "Neutral Good"
 
 abilityScores:
   str: 10
@@ -35,23 +35,23 @@ savingThrows:
   dex: true
 
 skills:
-  - name: Insight
+  - name: "Insight"
     proficient: true
     bonus: 4
-  - name: Investigation
+  - name: "Investigation"
     proficient: true
     bonus: 1
-  - name: Perception
+  - name: "Perception"
     proficient: true
     expertise: true
     bonus: 6
-  - name: Sleight of Hand
+  - name: "Sleight of Hand"
     proficient: true
     bonus: 5
-  - name: Stealth
+  - name: "Stealth"
     proficient: true
     bonus: 5
-  - name: Survival
+  - name: "Survival"
     proficient: true
     bonus: 4
 
@@ -67,42 +67,144 @@ spellcasting:
       total: 2
       expended: 0
   cantrips:
-    - Dancing Lights
-    - Guidance
-    - Produce Flame
+    - "Dancing Lights"
+    - "Guidance"
+    - "Produce Flame"
   preparedSpells:
-    - Hunter's Mark
+    - "Hunter's Mark"
 
 equipment:
-  currency:
-    gp: 1
   mundane:
-    - name: Studded Leather
+    - name: "Studded Leather"
       quantity: 1
     - name: "Crossbow, Hand"
       quantity: 1
-    - name: Dagger
-      quantity: 2
-    - name: Scimitar
+    - name: "Dagger"
       quantity: 1
-    - name: Shortsword
+    - name: "Dagger"
       quantity: 1
-    - name: Longbow
+    - name: "Scimitar"
       quantity: 1
-    - name: Arrows
+    - name: "Shortsword"
+      quantity: 1
+    - name: "Longbow"
+      quantity: 1
+    - name: "Backpack"
+      quantity: 1
+    - name: "Pouch"
+      quantity: 1
+    - name: "Pouch"
+      quantity: 1
+    - name: "Quiver"
+      quantity: 1
+    - name: "Thieves' Tools"
+      quantity: 1
+    - name: "Crossbow Bolt Case"
+      quantity: 1
+    - name: "Arrows"
       quantity: 20
-    - name: Thieves' Tools
+    - name: "Sprig of Mistletoe"
       quantity: 1
-    - name: Crowbar
+    - name: "Crowbar"
       quantity: 1
-    - name: Sprig of Mistletoe
+    - name: "Traveler's Clothes"
       quantity: 1
-    - name: Adventuring kit (backpack, pouches, quiver, bolt case, bedroll, rope, tinderbox, rations, torches, oil, waterskin)
+    - name: "Oil"
+      quantity: 2
+    - name: "Rations"
+      quantity: 10
+    - name: "Rope"
+      quantity: 1
+    - name: "Bedroll"
+      quantity: 1
+    - name: "Tinderbox"
+      quantity: 1
+    - name: "Torch"
+      quantity: 10
+    - name: "Waterskin"
       quantity: 1
 
 relationships:
   - entity: doom
     type: brother
+
+attacks:
+  - name: "Crossbow, Hand"
+    bonus: 5
+    damage: "1d6+3 piercing"
+    notes: "ammunition, range, light, loading, vex"
+  - name: "Dagger"
+    bonus: 5
+    damage: "1d4+3 piercing"
+    notes: "finesse, light, thrown, nick"
+  - name: "Scimitar"
+    bonus: 5
+    damage: "1d6+3 slashing"
+    notes: "finesse, light, nick"
+  - name: "Shortsword"
+    bonus: 5
+    damage: "1d6+3 piercing"
+    notes: "finesse, light, vex"
+  - name: "Longbow"
+    bonus: 5
+    damage: "1d8+3 piercing"
+    notes: "ammunition, heavy, range, two-handed, slow"
+  - name: "Spell attack"
+    bonus: 4
+    damage: "by spell"
+
+languages:
+  - "Common"
+  - "Deep Speech"
+  - "Elvish"
+  - "Gnomish"
+  - "Undercommon"
+
+armorProficiencies:
+  - "Light Armor"
+  - "Medium Armor"
+  - "Shields"
+
+weaponProficiencies:
+  - "Martial Weapons"
+  - "Simple Weapons"
+
+toolProficiencies:
+  - "Thieves' Tools"
+
+features:
+  - name: "Core Ranger Traits"
+    source: "Ranger"
+  - name: "Spellcasting"
+    source: "Ranger"
+  - name: "Favored Enemy"
+    source: "Ranger"
+  - name: "Weapon Mastery"
+    source: "Ranger"
+  - name: "Deft Explorer"
+    source: "Ranger"
+  - name: "Fighting Style"
+    source: "Ranger"
+  - name: "Darkvision"
+    source: "Elf"
+  - name: "Elven Lineage"
+    source: "Elf"
+  - name: "Fey Ancestry"
+    source: "Elf"
+  - name: "Keen Senses"
+    source: "Elf"
+  - name: "Trance"
+    source: "Elf"
+  - name: "Elven Lineage Spells"
+    source: "Elf"
+  - name: "Alert"
+    source: "Feat"
+  - name: "Criminal Ability Score Improvements"
+    source: "Feat"
+  - name: "Weapon Mastery"
+    source: "Feat"
+  - name: "Dark Bargain"
+    source: "Feat"
 tags:
   - party
   - the-afterdark

@@ -9,11 +9,11 @@ description: A fighter who is exactly as subtle as a closing door.
 portrait: /img/grozz.jpeg
 egg: /audio/mighty-grozz.mp3
 
-race: Human
-class: Fighter
+race: "Human"
+class: "Fighter"
 level: 2
-background: Farmer
-alignment: Lawful Neutral
+background: "Farmer"
+alignment: "Lawful Neutral"
 
 abilityScores:
   str: 17
@@ -36,19 +36,19 @@ savingThrows:
   con: true
 
 skills:
-  - name: Animal Handling
+  - name: "Animal Handling"
     proficient: true
     bonus: 3
-  - name: Arcana
+  - name: "Arcana"
     proficient: true
     bonus: 4
-  - name: Athletics
+  - name: "Athletics"
     proficient: true
     bonus: 5
-  - name: Intimidation
+  - name: "Intimidation"
     proficient: true
     bonus: 1
-  - name: Nature
+  - name: "Nature"
     proficient: true
     bonus: 4
 
@@ -57,38 +57,145 @@ senses:
 
 equipment:
   currency:
-    gp: 16
+    gp: 20
+    sp: 5
   mundane:
-    - name: Potion of Healing
+    - name: "Potion of Healing"
       quantity: 1
-    - name: Cast-Off Chain Shirt
+    - name: "Cast-Off Chain Shirt"
       quantity: 1
-    - name: Studded Leather
+    - name: "Studded Leather"
       quantity: 1
-    - name: Light Hammer
+    - name: "Light Hammer"
       quantity: 1
-    - name: Sickle
+    - name: "Sickle"
       quantity: 1
-    - name: Scimitar
+    - name: "Scimitar"
       quantity: 1
-    - name: Shortsword
+    - name: "Shortsword"
       quantity: 1
-    - name: Longbow
+    - name: "Longbow"
       quantity: 1
-    - name: Arrows
-      quantity: 70
-    - name: Carpenter's Tools
+    - name: "Arrows"
+      quantity: 50
+    - name: "Backpack"
       quantity: 1
-    - name: Healer's Kit
+    - name: "Iron Pot"
       quantity: 1
-    - name: Caltrops
+    - name: "Quiver"
+      quantity: 1
+    - name: "Carpenter's Tools"
+      quantity: 1
+    - name: "Shovel"
+      quantity: 1
+    - name: "Arrows"
       quantity: 20
-    - name: Antitoxin
+    - name: "Healer's Kit"
       quantity: 1
-    - name: "Journal (book, ink, pen, parchment)"
+    - name: "Traveler's Clothes"
       quantity: 1
-    - name: Adventuring kit (backpack, iron pot, shovel, rope, tinderbox, rations, torches, oil, waterskin)
+    - name: "Book"
       quantity: 1
+    - name: "Ink (1 ounce bottle)"
+      quantity: 1
+    - name: "Ink Pen"
+      quantity: 1
+    - name: "Parchment (one sheet)"
+      quantity: 10
+    - name: "Little Bag of Sand"
+      quantity: 1
+    - name: "Small Knife"
+      quantity: 1
+    - name: "Oil"
+      quantity: 2
+    - name: "Rations"
+      quantity: 10
+    - name: "Rope"
+      quantity: 1
+    - name: "Tinderbox"
+      quantity: 1
+    - name: "Torch"
+      quantity: 10
+    - name: "Waterskin"
+      quantity: 1
+    - name: "Caltrops"
+      quantity: 20
+    - name: "Antitoxin"
+      quantity: 1
+    - name: "Crowbar"
+      quantity: 1
+
+attacks:
+  - name: "Light Hammer"
+    bonus: 5
+    damage: "1d4+3 bludgeoning"
+    notes: "light, thrown, nick"
+  - name: "Sickle"
+    bonus: 5
+    damage: "1d4+3 slashing"
+    notes: "light, nick"
+  - name: "Scimitar"
+    bonus: 5
+    damage: "1d6+3 slashing"
+    notes: "finesse, light, nick"
+  - name: "Shortsword"
+    bonus: 5
+    damage: "1d6+3 piercing"
+    notes: "finesse, light, vex"
+  - name: "Longbow"
+    bonus: 5
+    damage: "1d8+3 piercing"
+    notes: "ammunition, heavy, range, two-handed, slow"
+
+languages:
+  - "Common"
+  - "Draconic"
+  - "Goblin"
+
+armorProficiencies:
+  - "Heavy Armor"
+  - "Light Armor"
+  - "Medium Armor"
+  - "Shields"
+
+weaponProficiencies:
+  - "Martial Weapons"
+  - "Simple Weapons"
+
+toolProficiencies:
+  - "Carpenter's Tools"
+
+features:
+  - name: "Core Fighter Traits"
+    source: "Fighter"
+  - name: "Fighting Style"
+    source: "Fighter"
+  - name: "Second Wind"
+    source: "Fighter"
+  - name: "Weapon Mastery"
+    source: "Fighter"
+  - name: "Action Surge"
+    source: "Fighter"
+  - name: "Tactical Mind"
+    source: "Fighter"
+  - name: "Resourceful"
+    source: "Human"
+  - name: "Skillful"
+    source: "Human"
+  - name: "Versatile"
+    source: "Human"
+  - name: "Archery"
+    source: "Feat"
+  - name: "Farmer Ability Score Improvements"
+    source: "Feat"
+  - name: "Weapon Mastery"
+    source: "Feat"
+  - name: "Lucky"
+    source: "Feat"
+  - name: "Tough"
+    source: "Feat"
+  - name: "Dark Bargain"
+    source: "Feat"
 
 tags:
   - party

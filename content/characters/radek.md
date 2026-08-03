@@ -11,11 +11,11 @@ ambience: pact
 portrait: /img/radek.jpeg
 egg: /audio/brother-radek.mp3
 
-race: Human
-class: Warlock
+race: "Human"
+class: "Warlock"
 level: 2
-background: Hermit
-alignment: True Neutral
+background: "Hermit"
+alignment: "True Neutral"
 
 origin:
   species: Human
@@ -44,19 +44,19 @@ savingThrows:
   cha: true
 
 skills:
-  - name: Deception
+  - name: "Deception"
     proficient: true
     bonus: 5
-  - name: History
+  - name: "History"
     proficient: true
     bonus: 2
-  - name: Investigation
+  - name: "Investigation"
     proficient: true
     bonus: 2
-  - name: Medicine
+  - name: "Medicine"
     proficient: true
     bonus: 3
-  - name: Religion
+  - name: "Religion"
     proficient: true
     bonus: 2
 
@@ -64,35 +64,31 @@ senses:
   passivePerception: 11
 
 languages:
-  - Common
-  - Elvish
-  - Netherese
+  - "Common"
+  - "Elvish"
+  - "Netherese"
 
 armorProficiencies:
-  - Light Armor
+  - "Light Armor"
 
 weaponProficiencies:
-  - Simple Weapons
+  - "Simple Weapons"
 
 toolProficiencies:
-  - Herbalism Kit
+  - "Herbalism Kit"
 
 attacks:
-  - name: Eldritch Blast
-    bonus: 5
-    damage: 1d10 force
-    notes: cantrip, 120 ft
-  - name: Dagger
+  - name: "Dagger"
     bonus: 3
-    damage: 1d4+1 piercing
-    notes: finesse, light, thrown, nick
-  - name: Sickle
+    damage: "1d4+1 piercing"
+    notes: "finesse, light, thrown, nick"
+  - name: "Sickle"
     bonus: 1
-    damage: 1d4-1 slashing
-    notes: light, nick
-  - name: Spell attack
+    damage: "1d4-1 slashing"
+    notes: "light, nick"
+  - name: "Spell attack"
     bonus: 5
-    damage: by spell
+    damage: "by spell"
 
 spellcasting:
   ability: cha
@@ -103,13 +99,13 @@ spellcasting:
     total: 2
     expended: 0
   cantrips:
-    - Eldritch Blast
-    - Chill Touch
+    - "Chill Touch"
+    - "Eldritch Blast"
   knownSpells:
-    - Hex
-    - Hellish Rebuke
-    - Mage Armor
-    - Find Familiar
+    - "Find Familiar"
+    - "Hellish Rebuke"
+    - "Hex"
+    - "Mage Armor"
 
 features:
   - name: Otherworldly Patron
@@ -141,23 +137,42 @@ features:
   - name: Dark Bargain
     source: Feat
     description: The terms were agreed. The particulars are between the parties.
+  - name: "Eldritch Invocation Options"
+    source: "Warlock"
+  - name: "Hermit Ability Score Improvements"
+    source: "Feat"
 
 equipment:
-  equipped:
-    - slot: armor
-      item: leather-armor
-    - slot: main-hand
-      item: dagger
-    - slot: other
-      item: arcane-orb
   currency:
     gp: 65
   mundane:
-    - name: Dagger
-      quantity: 2
-    - name: Sickle
+    - name: "Leather"
       quantity: 1
-    - name: Scholar's pack (books, ink, parchment, lamp, oil, tinderbox)
+    - name: "Dagger"
+      quantity: 1
+    - name: "Dagger"
+      quantity: 1
+    - name: "Sickle"
+      quantity: 1
+    - name: "Backpack"
+      quantity: 1
+    - name: "Book"
+      quantity: 1
+    - name: "Orb"
+      quantity: 1
+    - name: "Oil"
+      quantity: 10
+    - name: "Parchment"
+      quantity: 10
+    - name: "Tinderbox"
+      quantity: 1
+    - name: "Book"
+      quantity: 1
+    - name: "Lamp"
+      quantity: 1
+    - name: "Ink Pen"
+      quantity: 1
+    - name: "Ink"
       quantity: 1
 
 tags:

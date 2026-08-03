@@ -9,11 +9,11 @@ appearance: A small halfling man with sandy-blond hair tied in a topknot, bushy 
 portrait: /img/hiram.jpeg
 egg: /audio/keep-it-mellow.mp3
 ddbId: 165387981
-race: Halfling
-class: Druid
+race: "Halfling"
+class: "Druid"
 level: 2
-background: Sage
-alignment: Chaotic Neutral
+background: "Sage"
+alignment: "Chaotic Neutral"
 
 abilityScores:
   str: 8
@@ -36,16 +36,16 @@ savingThrows:
   wis: true
 
 skills:
-  - name: Arcana
+  - name: "Arcana"
     proficient: true
     bonus: 4
-  - name: History
+  - name: "History"
     proficient: true
     bonus: 4
-  - name: Nature
+  - name: "Nature"
     proficient: true
     bonus: 4
-  - name: Perception
+  - name: "Perception"
     proficient: true
     bonus: 5
 
@@ -60,57 +60,115 @@ spellcasting:
     - level: 1
       total: 2
   cantrips:
-    - Elementalism
-    - Fire Bolt
-    - True Strike
+    - "Elementalism"
+    - "Fire Bolt"
+    - "True Strike"
   preparedSpells:
-    - Speak with Animals
+    - "Speak with Animals"
   knownSpells:
-    - Find Familiar
-    - Magic Missile
+    - "Find Familiar"
+    - "Magic Missile"
 
 equipment:
   currency:
-    gp: 17
+    gp: 16
   mundane:
-    - name: Potion of Healing
+    - name: "Potion of Healing"
       quantity: 1
-    - name: Shield
+    - name: "Shield"
       quantity: 1
-    - name: Leather
+    - name: "Leather"
       quantity: 1
-    - name: Quarterstaff
+    - name: "Quarterstaff"
       quantity: 1
-    - name: Sickle
+    - name: "Sickle"
       quantity: 1
-    - name: Parchment
+    - name: "Parchment"
       quantity: 8
-    - name: Backpack
+    - name: "Backpack"
       quantity: 1
-    - name: Calligrapher's Supplies
+    - name: "Calligrapher's Supplies"
       quantity: 1
-    - name: Robe
+    - name: "Robe"
       quantity: 1
-    - name: Book
+    - name: "Book"
       quantity: 1
-    - name: Herbalism Kit
+    - name: "Herbalism Kit"
       quantity: 1
-    - name: Staff
+    - name: "Staff"
       quantity: 1
-    - name: Oil
+    - name: "Oil"
       quantity: 2
-    - name: Rations
+    - name: "Rations"
       quantity: 10
-    - name: Rope
+    - name: "Rope"
       quantity: 1
-    - name: Bedroll
+    - name: "Bedroll"
       quantity: 1
-    - name: Tinderbox
+    - name: "Tinderbox"
       quantity: 1
-    - name: Torch
+    - name: "Torch"
       quantity: 10
-    - name: Waterskin
+    - name: "Waterskin"
       quantity: 1
+
+attacks:
+  - name: "Quarterstaff"
+    bonus: 1
+    damage: "1d6-1 bludgeoning"
+    notes: "versatile, topple"
+  - name: "Sickle"
+    bonus: 1
+    damage: "1d4-1 slashing"
+    notes: "light, nick"
+  - name: "Spell attack"
+    bonus: 5
+    damage: "by spell"
+
+languages:
+  - "Common"
+  - "Druidic"
+  - "Elvish"
+  - "Halfling"
+
+armorProficiencies:
+  - "Light Armor"
+  - "Shields"
+
+weaponProficiencies:
+  - "Simple Weapons"
+
+toolProficiencies:
+  - "Calligrapher's Supplies"
+  - "Herbalism Kit"
+
+features:
+  - name: "Core Druid Traits"
+    source: "Druid"
+  - name: "Spellcasting"
+    source: "Druid"
+  - name: "Druidic"
+    source: "Druid"
+  - name: "Primal Order"
+    source: "Druid"
+  - name: "Wild Shape"
+    source: "Druid"
+  - name: "Wild Companion"
+    source: "Druid"
+  - name: "Brave"
+    source: "Halfling"
+  - name: "Halfling Nimbleness"
+    source: "Halfling"
+  - name: "Luck"
+    source: "Halfling"
+  - name: "Naturally Stealthy"
+    source: "Halfling"
+  - name: "Magic Initiate (Wizard)"
+    source: "Feat"
+  - name: "Sage Ability Score Improvements"
+    source: "Feat"
+  - name: "Dark Bargain"
+    source: "Feat"
 
 tags:
   - party

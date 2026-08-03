@@ -9,6 +9,9 @@
 //!   ddb-import <id-or-url> --write    # write src/content/characters/<slug>.md
 //!   ddb-import <id-or-url> --slug bob # force the slug/filename
 //!   ddb-import --file resp.json       # map a saved API response (offline)
+//!   ddb-import --sync-all [--write]   # refresh every character with a ddbId:
+//!                                     # mechanical blocks re-imported, curation
+//!                                     # (player, portrait, prose, flavor) kept
 //!
 //! Honest about derivations: HP uses the standard formula; AC is best-effort
 //! and flagged "verify"; spell slots are left as a TODO (multiclass rules).
@@ -821,11 +824,307 @@ fn parse_id(arg: &str) -> Option<String> {
     best.or(if digits.len() >= 4 { Some(digits) } else { None })
 }
 
+// ---------- sync: re-import mechanics, keep the curation ----------
+
+/// Frontmatter blocks D&D Beyond is the source of truth for. Everything else
+/// (name, player, portrait, appearance, tags, the prose body...) is curation
+/// and survives a sync untouched. `features` is listed here but gets a
+/// name-level merge instead of a block replace — hand-written flavor on a
+/// feature outlives the sync, and hand-added features (a DM boon the DDB
+/// sheet doesn't know about) are kept.
+const DDB_OWNED: &[&str] = &[
+    "race",
+    "class",
+    "subclass",
+    "level",
+    "background",
+    "alignment",
+    "origin",
+    "abilityScores",
+    "combat",
+    "savingThrows",
+    "skills",
+    "senses",
+    "languages",
+    "armorProficiencies",
+    "weaponProficiencies",
+    "toolProficiencies",
+    "attacks",
+    "spellcasting",
+    "features",
+    "equipment",
+];
+
+/// A top-level frontmatter block: key, full text (key line + children), and
+/// whether a blank line preceded it in the source — curated files group
+/// related scalars (name/type/subtype run together) and the merge must not
+/// flatten that.
+struct Block {
+    key: String,
+    text: String,
+    gap: bool,
+}
+
+/// Split a character markdown file into ordered frontmatter blocks + body.
+/// A block is a top-level `key:` line plus every following line until the
+/// next top-level key — exactly the shape both the emitter and the curated
+/// files use. Returns None if there is no frontmatter fence.
+fn split_blocks(md: &str) -> Option<(Vec<Block>, String)> {
+    let rest = md.strip_prefix("---\n")?;
+    let end = rest.find("\n---\n")?;
+    let (front, body) = (&rest[..end], &rest[end + 5..]);
+    let mut blocks: Vec<Block> = Vec::new();
+    let mut gap = false;
+    for line in front.lines() {
+        let is_key = line
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+            && line.contains(':');
+        if is_key {
+            blocks.push(Block {
+                key: line.split(':').next().unwrap_or("").to_string(),
+                text: line.to_string(),
+                gap,
+            });
+            gap = false;
+        } else if line.trim().is_empty() {
+            gap = true;
+        } else if let Some(b) = blocks.last_mut() {
+            b.text.push('\n');
+            b.text.push_str(line);
+            gap = false;
+        }
+        // Leading comment/blank lines before the first key are dropped;
+        // neither the emitter nor the curated files produce them.
+    }
+    Some((blocks, body.to_string()))
+}
+
+/// Merge feature list blocks by feature name: the existing entry wins whole
+/// (curated description and all), fresh entries the file has never seen are
+/// appended, and hand-added features missing from DDB are kept.
+fn merge_features(existing: &str, fresh: &str) -> String {
+    let items = |block: &str| -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for line in block.lines().skip(1) {
+            if let Some(name) = line.strip_prefix("  - name: ") {
+                let name = name.trim().trim_matches('"').to_string();
+                out.push((name, line.to_string()));
+            } else if let Some((_, text)) = out.last_mut() {
+                text.push('\n');
+                text.push_str(line);
+            }
+        }
+        out
+    };
+    let old = items(existing);
+    let new = items(fresh);
+    let mut merged: Vec<String> = old.iter().map(|(_, text)| text.clone()).collect();
+    for (name, text) in &new {
+        if !old.iter().any(|(n, _)| n == name) {
+            merged.push(text.clone());
+        }
+    }
+    let mut out = String::from("features:");
+    for item in merged {
+        out.push('\n');
+        out.push_str(&item);
+    }
+    out
+}
+
+/// Merge `combat` at the sub-key level. The import's AC is best-effort
+/// ("derived — VERIFY"), so a verified curated `ac` outranks it; and curated
+/// sub-keys the import doesn't emit (`hitDice`) are kept.
+fn merge_combat(existing: &str, fresh: &str) -> String {
+    let find = |block: &str, key: &str| -> Option<String> {
+        block
+            .lines()
+            .skip(1)
+            .find(|l| l.trim_start().split(':').next() == Some(key))
+            .map(str::to_string)
+    };
+    let sub_key = |l: &str| l.trim_start().split(':').next().unwrap_or("").to_string();
+    let mut out: Vec<String> = vec!["combat:".into()];
+    for line in fresh.lines().skip(1) {
+        match (sub_key(line).as_str(), find(existing, &sub_key(line))) {
+            ("ac", Some(kept)) => out.push(kept),
+            _ => out.push(line.to_string()),
+        }
+    }
+    for line in existing.lines().skip(1) {
+        if find(fresh, &sub_key(line)).is_none() {
+            out.push(line.to_string());
+        }
+    }
+    out.join("\n")
+}
+
+/// The import can't derive spell slots (multiclass rules) and emits a TODO
+/// comment in their place — a curated `spellSlots:`/`pactSlots:` sub-block
+/// replaces that comment instead of dying to it.
+fn merge_spellcasting(existing: &str, fresh: &str) -> String {
+    let slots: Vec<&str> = {
+        let mut out = Vec::new();
+        let mut taking = false;
+        for line in existing.lines().skip(1) {
+            if line.starts_with("  spellSlots:") || line.starts_with("  pactSlots:") {
+                taking = true;
+            } else if taking && !line.starts_with("    ") {
+                taking = false;
+            }
+            if taking {
+                out.push(line);
+            }
+        }
+        out
+    };
+    fresh
+        .lines()
+        .map(|line| {
+            if line.trim_start().starts_with("# spellSlots: TODO") && !slots.is_empty() {
+                slots.join("\n")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Merge a fresh import into an existing curated file: DDB-owned blocks are
+/// replaced (features name-merged, combat sub-key-merged), everything else —
+/// and the body — is kept, along with the file's blank-line grouping.
+/// Owned blocks the file lacks are inserted before `tags` (or appended).
+/// Returns (merged markdown, names of blocks that changed).
+fn merge_character(existing_md: &str, fresh_md: &str) -> Option<(String, Vec<String>)> {
+    let (mut blocks, body) = split_blocks(existing_md)?;
+    let (fresh_blocks, _) = split_blocks(fresh_md)?;
+    let mut changed: Vec<String> = Vec::new();
+
+    for fresh in &fresh_blocks {
+        if !DDB_OWNED.contains(&fresh.key.as_str()) {
+            continue;
+        }
+        match blocks.iter_mut().find(|b| b.key == fresh.key) {
+            Some(b) => {
+                let next = match fresh.key.as_str() {
+                    "features" => merge_features(&b.text, &fresh.text),
+                    "combat" => merge_combat(&b.text, &fresh.text),
+                    "spellcasting" => merge_spellcasting(&b.text, &fresh.text),
+                    _ => fresh.text.clone(),
+                };
+                if b.text != next {
+                    changed.push(fresh.key.clone());
+                    b.text = next;
+                }
+            }
+            None => {
+                let at = blocks
+                    .iter()
+                    .position(|b| b.key == "tags")
+                    .unwrap_or(blocks.len());
+                blocks.insert(
+                    at,
+                    Block { key: fresh.key.clone(), text: fresh.text.clone(), gap: true },
+                );
+                changed.push(fresh.key.clone());
+            }
+        }
+    }
+
+    let mut out = String::from("---\n");
+    for (i, b) in blocks.iter().enumerate() {
+        if i > 0 && b.gap {
+            out.push('\n');
+        }
+        out.push_str(&b.text);
+        out.push('\n');
+    }
+    out.push_str("---\n");
+    out.push_str(&body);
+    Some((out, changed))
+}
+
+fn fetch_ddb(id: &str) -> Result<Ddb, String> {
+    let url = format!("https://character-service.dndbeyond.com/character/v5/character/{id}");
+    let mut res = ureq::get(&url)
+        .header("User-Agent", "Mozilla/5.0")
+        .header("Accept", "application/json")
+        .call()
+        .map_err(|e| format!("request failed ({e}) — sheet is probably private"))?;
+    let resp: ApiResponse = res.body_mut().read_json().map_err(|e| e.to_string())?;
+    if resp.success == Some(false) {
+        return Err("D&D Beyond returned an error".into());
+    }
+    resp.data.ok_or_else(|| "no data in response".into())
+}
+
+/// `--sync-all`: every character file carrying a ddbId gets its mechanical
+/// blocks refreshed from D&D Beyond. "Level there, play here" — this is the
+/// road back from a level-up night.
+fn sync_all(write: bool) -> Result<(), Box<dyn Error>> {
+    let dir = Path::new("content/characters");
+    let mut entries: Vec<_> = fs::read_dir(dir)?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .collect();
+    entries.sort();
+
+    let mut failures = 0usize;
+    for path in entries {
+        let raw = fs::read_to_string(&path)?;
+        let Some(id) = split_blocks(&raw)
+            .and_then(|(blocks, _)| blocks.into_iter().find(|b| b.key == "ddbId"))
+            .and_then(|b| b.text.strip_prefix("ddbId:").map(|v| v.trim().to_string()))
+        else {
+            continue;
+        };
+        let id = id.as_str();
+        let slug = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        match fetch_ddb(id) {
+            Ok(data) => {
+                let fresh = to_markdown(&data);
+                match merge_character(&raw, &fresh) {
+                    Some((merged, changed)) if !changed.is_empty() => {
+                        if write {
+                            fs::write(&path, &merged)?;
+                            eprintln!("✓ {slug}: updated {}", changed.join(", "));
+                        } else {
+                            eprintln!("~ {slug}: would update {} (pass --write)", changed.join(", "));
+                        }
+                    }
+                    Some(_) => eprintln!("= {slug}: already in sync"),
+                    None => {
+                        failures += 1;
+                        eprintln!("✗ {slug}: no frontmatter fence — skipped");
+                    }
+                }
+            }
+            Err(e) => {
+                failures += 1;
+                eprintln!("✗ {slug} (ddb {id}): {e}");
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(400));
+    }
+    if failures > 0 {
+        eprintln!("\n{failures} character(s) failed to sync — see above.");
+        exit(1);
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let flag = |n: &str| args.iter().any(|a| a == n);
     let opt = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
     let write = flag("--write");
+    if flag("--sync-all") {
+        return sync_all(write);
+    }
     let file = opt("--file");
     let forced_slug = opt("--slug");
     let positional = args
@@ -841,27 +1140,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         resp.data.ok_or("no data in file")?
     } else {
         let Some(id) = positional.as_deref().and_then(parse_id) else {
-            eprintln!("Usage: ddb-import <id-or-url> [--write] [--slug s] | --file resp.json");
+            eprintln!("Usage: ddb-import <id-or-url> [--write] [--slug s] | --file resp.json | --sync-all [--write]");
             exit(2);
         };
-        let url = format!("https://character-service.dndbeyond.com/character/v5/character/{id}");
-        let result = ureq::get(&url)
-            .header("User-Agent", "Mozilla/5.0")
-            .header("Accept", "application/json")
-            .call();
-        match result {
-            Ok(mut res) => {
-                let resp: ApiResponse = res.body_mut().read_json()?;
-                if resp.success == Some(false) || resp.data.is_none() {
-                    eprintln!("\n✗ D&D Beyond returned an error for character {id}.");
-                    exit(1);
-                }
-                resp.data.unwrap()
-            }
+        match fetch_ddb(&id) {
+            Ok(data) => data,
             Err(e) => {
-                eprintln!("\n✗ D&D Beyond request failed for character {id} ({e}).");
-                eprintln!("  The character is almost certainly private. Ask the player to open the");
-                eprintln!("  sheet → ⚙ gear → Character Privacy → Public, then re-run.\n");
+                eprintln!("\n✗ D&D Beyond request failed for character {id}: {e}.");
+                eprintln!("  If private: ask the player to open the sheet → ⚙ gear →");
+                eprintln!("  Character Privacy → Public, then re-run.\n");
                 exit(1);
             }
         }
@@ -886,6 +1173,53 @@ fn main() -> Result<(), Box<dyn Error>> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    const CURATED: &str = "---\nname: Radek\nplayer: bryan_e42\nportrait: /img/radek.jpeg\n\nlevel: 2\n\nabilityScores:\n  str: 8\n  cha: 17\n\ncombat:\n  ac: 12\n  maxHp: 17\n  hitDice: \"2d8\"\n\nspellcasting:\n  ability: cha\n  pactSlots:\n    level: 1\n    total: 2\n    expended: 0\n  cantrips:\n    - Eldritch Blast\n\nfeatures:\n  - name: Tough\n    source: Feat\n    description: The extra hit points are not luck. He simply refuses.\n  - name: Dark Bargain\n    source: Feat\n    description: The terms were agreed.\n\ntags:\n  - party\n---\n\nThe prose body stays.\n";
+
+    const FRESH: &str = "---\nname: Radek Voss\nlevel: 3\n\nabilityScores:\n  str: 8\n  cha: 18\n\ncombat:\n  ac: 11          # derived from DDB — VERIFY against the sheet\n  maxHp: 24\n\nspellcasting:\n  ability: cha\n  # spellSlots: TODO — add by hand (multiclass-aware; not derived)\n  cantrips:\n    - \"Chill Touch\"\n    - \"Eldritch Blast\"\n\nattacks:\n  - name: Eldritch Blast\n    bonus: 5\n    damage: 1d10 force\n\nfeatures:\n  - name: Tough\n    source: Feat\n  - name: Pact of the Chain\n    source: class\n---\n\nGenerated stub body is discarded.\n";
+
+    #[test]
+    fn sync_merge_keeps_curation_updates_mechanics() {
+        let (merged, changed) = merge_character(CURATED, FRESH).unwrap();
+        // Curation survives: name, player, portrait, tags, body.
+        assert!(merged.contains("name: Radek\n"));
+        assert!(!merged.contains("Radek Voss"));
+        assert!(merged.contains("player: bryan_e42"));
+        assert!(merged.contains("The prose body stays."));
+        assert!(!merged.contains("Generated stub"));
+        // Mechanics refresh: level, scores; new owned block inserted before tags.
+        assert!(merged.contains("level: 3"));
+        assert!(merged.contains("cha: 18"));
+        let atk = merged.find("attacks:").unwrap();
+        assert!(atk < merged.find("tags:").unwrap());
+        // Combat: verified AC and curated hitDice outrank the import; maxHp syncs.
+        assert!(merged.contains("ac: 12"));
+        assert!(merged.contains("maxHp: 24"));
+        assert!(merged.contains("hitDice: \"2d8\""));
+        // Spellcasting: curated pact slots outlive the import's TODO comment;
+        // the refreshed cantrip list still lands.
+        assert!(merged.contains("  pactSlots:\n    level: 1\n    total: 2\n    expended: 0"));
+        assert!(!merged.contains("spellSlots: TODO"));
+        assert!(merged.contains("\"Chill Touch\""));
+        // Features: curated description wins, hand-added kept, new appended.
+        assert!(merged.contains("He simply refuses."));
+        assert!(merged.contains("Dark Bargain"));
+        assert!(merged.contains("Pact of the Chain"));
+        // Curated grouping survives: name/player/portrait stay one run.
+        assert!(merged.contains("name: Radek\nplayer: bryan_e42\nportrait: /img/radek.jpeg\n\n"));
+        assert_eq!(
+            changed,
+            vec!["level", "abilityScores", "combat", "spellcasting", "attacks", "features"]
+        );
+    }
+
+    #[test]
+    fn sync_merge_is_idempotent() {
+        let (merged, _) = merge_character(CURATED, FRESH).unwrap();
+        let (again, changed) = merge_character(&merged, FRESH).unwrap();
+        assert_eq!(merged, again);
+        assert!(changed.is_empty());
+    }
 
     #[test]
     fn parse_id_variants() {

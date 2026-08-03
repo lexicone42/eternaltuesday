@@ -8,11 +8,11 @@ description: An elf cleric newly come to the table, called down into the dark by
 appearance: A tall elf with slate-blue skin, white hair swept up and back, golden eyes, and pale ritual markings across his face; chain shirt under a dark mantle, warhammer and holy symbol at his belt.
 portrait: /img/rhylfryn.jpeg
 ddbId: 168137599
-race: Elf
-class: Cleric
-level: 1
-background: Sage
-alignment: Neutral Good
+race: "Elf"
+class: "Cleric"
+level: 2
+background: "Sage"
+alignment: "Neutral Good"
 
 abilityScores:
   str: 11
@@ -24,8 +24,8 @@ abilityScores:
 
 combat:
   ac: 16
-  hp: 14
-  maxHp: 14
+  hp: 16
+  maxHp: 16
   speed: 30
   initiative: 1
   proficiencyBonus: 2
@@ -35,19 +35,19 @@ savingThrows:
   cha: true
 
 skills:
-  - name: Arcana
+  - name: "Arcana"
     proficient: true
     bonus: 2
-  - name: History
+  - name: "History"
     proficient: true
     bonus: 2
-  - name: Insight
+  - name: "Insight"
     proficient: true
     bonus: 5
-  - name: Perception
+  - name: "Perception"
     proficient: true
     bonus: 5
-  - name: Religion
+  - name: "Religion"
     proficient: true
     bonus: 2
 
@@ -62,47 +62,111 @@ spellcasting:
     - level: 1
       total: 2
   cantrips:
-    - Chill Touch
-    - Dancing Lights
-    - Guidance
-    - Light
-    - Minor Illusion
-    - Sacred Flame
-    - Spare the Dying
+    - "Chill Touch"
+    - "Dancing Lights"
+    - "Guidance"
+    - "Light"
+    - "Minor Illusion"
+    - "Sacred Flame"
+    - "Spare the Dying"
   preparedSpells:
-    - Bless
-    - Detect Magic
-    - Guiding Bolt
-    - Healing Word
+    - "Bless"
+    - "Command"
+    - "Detect Magic"
+    - "Guiding Bolt"
+    - "Healing Word"
   knownSpells:
-    - Shield
+    - "Shield"
 
 equipment:
   currency:
-    gp: 47
+    gp: 31
   mundane:
-    - name: Shield
+    - name: "Shield"
       quantity: 1
-    - name: Chain Shirt
+    - name: "Chain Shirt"
       quantity: 1
-    - name: Warhammer
+    - name: "Mace"
       quantity: 1
-    - name: Backpack
+    - name: "Warhammer"
       quantity: 1
-    - name: Holy Symbol
+    - name: "Backpack"
       quantity: 1
-    - name: Rations
-      quantity: 7
-    - name: Robe
+    - name: "Holy Symbol"
       quantity: 1
-    - name: Blanket
+    - name: "Rations"
+      quantity: 14
+    - name: "Robe"
       quantity: 1
-    - name: Tinderbox
+    - name: "Blanket"
       quantity: 1
-    - name: Lamp
+    - name: "Tinderbox"
       quantity: 1
-    - name: Holy Water
+    - name: "Lamp"
       quantity: 1
+    - name: "Holy Water"
+      quantity: 1
+
+attacks:
+  - name: "Mace"
+    bonus: 2
+    damage: "1d6 bludgeoning"
+    notes: "sap"
+  - name: "Warhammer"
+    bonus: 2
+    damage: "1d8 bludgeoning"
+    notes: "versatile, push"
+  - name: "Spell attack"
+    bonus: 5
+    damage: "by spell"
+
+languages:
+  - "Common"
+  - "Common Sign Language"
+  - "Elvish"
+
+armorProficiencies:
+  - "Light Armor"
+  - "Medium Armor"
+  - "Shields"
+
+weaponProficiencies:
+  - "Simple Weapons"
+
+toolProficiencies:
+  - "Calligrapher's Supplies"
+
+features:
+  - name: "Core Cleric Traits"
+    source: "Cleric"
+  - name: "Spellcasting"
+    source: "Cleric"
+  - name: "Divine Order"
+    source: "Cleric"
+  - name: "Channel Divinity"
+    source: "Cleric"
+  - name: "Darkvision"
+    source: "Elf"
+  - name: "Elven Lineage"
+    source: "Elf"
+  - name: "Fey Ancestry"
+    source: "Elf"
+  - name: "Keen Senses"
+    source: "Elf"
+  - name: "Trance"
+    source: "Elf"
+  - name: "Elven Lineage Spells"
+    source: "Elf"
+  - name: "Magic Initiate (Wizard)"
+    source: "Feat"
+  - name: "Sage Ability Score Improvements"
+    source: "Feat"
+  - name: "Dark Bargain"
+    source: "Feat"
+  - name: "Character Threads"
+    source: "Feat"
+  - name: "Runestones"
+    source: "Feat"
 
 tags:
   - party

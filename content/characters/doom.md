@@ -9,11 +9,11 @@ description: A drow who took an oath so that his brother wouldn't have to.
 portrait: /img/doom.jpeg
 egg: /audio/doom-and-gloom.mp3
 
-race: Drow
-class: Paladin
+race: "Elf"
+class: "Paladin"
 level: 2
-background: Soldier
-alignment: Chaotic Good
+background: "Soldier"
+alignment: "Chaotic Good"
 
 abilityScores:
   str: 17
@@ -37,19 +37,19 @@ savingThrows:
   cha: true
 
 skills:
-  - name: Athletics
+  - name: "Athletics"
     proficient: true
     bonus: 5
-  - name: Intimidation
+  - name: "Intimidation"
     proficient: true
     bonus: 4
-  - name: Medicine
+  - name: "Medicine"
     proficient: true
     bonus: 2
-  - name: Perception
+  - name: "Perception"
     proficient: true
     bonus: 2
-  - name: Survival
+  - name: "Survival"
     proficient: true
     bonus: 2
 
@@ -65,37 +65,107 @@ spellcasting:
       total: 2
       expended: 0
   cantrips:
-    - Dancing Lights
-    - Guidance
-    - Sacred Flame
+    - "Dancing Lights"
+    - "Guidance"
+    - "Sacred Flame"
   preparedSpells:
-    - Divine Smite
+    - "Divine Smite"
   knownSpells:
-    - Bless
+    - "Bless"
 
 equipment:
-  equipped:
-    - slot: armor
-      item: chain-mail
-    - slot: shield
-      item: shield
-    - slot: main-hand
-      item: longsword
+  currency:
+    gp: 78
   mundane:
-    - name: Dagger
-      quantity: 2
-    - name: Holy Symbol
+    - name: "Shield"
       quantity: 1
-    - name: Potion of Healing
+    - name: "Chain Mail"
+      quantity: 1
+    - name: "Dagger"
+      quantity: 1
+    - name: "Longsword"
+      quantity: 1
+    - name: "Backpack"
+      quantity: 1
+    - name: "Holy Symbol"
+      quantity: 1
+    - name: "Dagger"
+      quantity: 1
+    - name: "Potion of Healing"
       quantity: 2
-    - name: Rations
+    - name: "Net"
+      quantity: 0
+    - name: "Rations"
       quantity: 5
-    - name: Backpack
-      quantity: 1
 
 relationships:
   - entity: gloomy
     type: brother
+
+attacks:
+  - name: "Dagger"
+    bonus: 5
+    damage: "1d4+3 piercing"
+    notes: "finesse, light, thrown, nick"
+  - name: "Longsword"
+    bonus: 5
+    damage: "1d8+3 slashing"
+    notes: "versatile, sap"
+  - name: "Spell attack"
+    bonus: 4
+    damage: "by spell"
+
+languages:
+  - "Common"
+  - "Dwarvish"
+  - "Elvish"
+
+armorProficiencies:
+  - "Heavy Armor"
+  - "Light Armor"
+  - "Medium Armor"
+  - "Shields"
+
+weaponProficiencies:
+  - "Martial Weapons"
+  - "Simple Weapons"
+
+toolProficiencies:
+  - "Bowls"
+
+features:
+  - name: "Core Paladin Traits"
+    source: "Paladin"
+  - name: "Lay On Hands"
+    source: "Paladin"
+  - name: "Spellcasting"
+    source: "Paladin"
+  - name: "Weapon Mastery"
+    source: "Paladin"
+  - name: "Fighting Style"
+    source: "Paladin"
+  - name: "Paladin’s Smite"
+    source: "Paladin"
+  - name: "Darkvision"
+    source: "Elf"
+  - name: "Elven Lineage"
+    source: "Elf"
+  - name: "Fey Ancestry"
+    source: "Elf"
+  - name: "Keen Senses"
+    source: "Elf"
+  - name: "Trance"
+    source: "Elf"
+  - name: "Elven Lineage Spells"
+    source: "Elf"
+  - name: "Savage Attacker"
+    source: "Feat"
+  - name: "Soldier Ability Score Improvements"
+    source: "Feat"
+  - name: "Weapon Mastery"
+    source: "Feat"
+  - name: "Dark Bargain"
+    source: "Feat"
 tags:
   - party
   - the-afterdark
