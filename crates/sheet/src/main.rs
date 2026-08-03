@@ -123,7 +123,7 @@ fn App() -> impl IntoView {
             <ConditionsPanel sheet dispatch />
             <DeathPanel sheet dispatch />
             <RestPanel dispatch />
-            <GlanceDetails glance />
+            <GlanceDetails glance dispatch />
 
             <footer class="foot">
                 <a href="/">"← back to the dark"</a>
@@ -433,7 +433,7 @@ fn GlanceStrip(glance: RwSignal<Option<serde_json::Value>>) -> impl IntoView {
 
 /// The rest of the imported sheet, folded until needed.
 #[component]
-fn GlanceDetails(glance: RwSignal<Option<serde_json::Value>>) -> impl IntoView {
+fn GlanceDetails(glance: RwSignal<Option<serde_json::Value>>, dispatch: impl Fn(Action) + Copy + Send + Sync + 'static) -> impl IntoView {
     view! {
         {move || glance.get().map(|g| {
             let abilities: Vec<_> = g["abilities"].as_array().cloned().unwrap_or_default();
@@ -477,18 +477,48 @@ fn GlanceDetails(glance: RwSignal<Option<serde_json::Value>>) -> impl IntoView {
                         </div>
                     </details>
                     {(!spell.is_null()).then(|| {
-                        let lists: Vec<(String, Vec<String>)> = [
+                        let lists: Vec<(String, Vec<serde_json::Value>)> = [
                             ("Cantrips", &spell["cantrips"]), ("Prepared", &spell["prepared"]), ("Known", &spell["known"]),
-                        ].iter().map(|(t, v)| (t.to_string(),
-                            v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
-                        )).filter(|(_, l): &(String, Vec<String>)| !l.is_empty()).collect();
+                        ].iter().map(|(t, v)| (t.to_string(), v.as_array().cloned().unwrap_or_default()))
+                            .filter(|(_, l): &(String, Vec<serde_json::Value>)| !l.is_empty()).collect();
                         view! {
-                            <details class="gdetails">
+                            <details class="gdetails" open>
                                 <summary>"Spells"
                                     {spell["attack"].as_i64().map(|a| format!(" \u{00b7} atk {}", fmt_mod(a)))}
+                                    {spell["dc"].as_i64().map(|d| format!(" \u{00b7} DC {d}"))}
                                 </summary>
                                 {lists.into_iter().map(|(title, list)| view! {
-                                    <p class="spell-line"><strong>{title}": "</strong>{list.join(" \u{00b7} ")}</p>
+                                    <p class="spell-line"><strong>{title}</strong></p>
+                                    {list.into_iter().map(|v| {
+                                        let name = v["name"].as_str().unwrap_or("?").to_string();
+                                        let conc = v["concentration"].as_bool().unwrap_or(false);
+                                        let known = v["time"].is_string();
+                                        if known {
+                                            let line = format!("{} \u{00b7} {} \u{00b7} {}",
+                                                jstr(&v["time"]), jstr(&v["range"]), jstr(&v["duration"]));
+                                            let summary = jstr(&v["summary"]);
+                                            let slug = jstr(&v["slug"]);
+                                            let cname = name.clone();
+                                            view! {
+                                                <details class="spellrow">
+                                                    <summary>
+                                                        {name.clone()}
+                                                        {conc.then(|| view! { <span class="spellrow__conc">" \u{25ce}"</span> })}
+                                                        {v["ritual"].as_bool().unwrap_or(false).then(|| " (ritual)")}
+                                                    </summary>
+                                                    <p class="spell-mini">{line}</p>
+                                                    <p class="spell-mini">{summary} " " <a href=format!("/spells/{slug}") target="_blank">"full \u{2197}"</a></p>
+                                                    {conc.then(|| view! {
+                                                        <button class="btn btn--sm" on:click=move |_| dispatch(Action::SetConcentration(Some(cname.clone())))>
+                                                            "concentrate \u{25ce}"
+                                                        </button>
+                                                    })}
+                                                </details>
+                                            }.into_any()
+                                        } else {
+                                            view! { <p class="spell-mini spell-mini--unknown">{name}</p> }.into_any()
+                                        }
+                                    }).collect_view()}
                                 }).collect_view()}
                             </details>
                         }

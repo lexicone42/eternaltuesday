@@ -271,7 +271,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         write_page(&out, &format!("sessions/{}", e.slug), templates::session_page(e))?;
         pages += 1;
     }
-    write_glance_content(&out, &pcs)?;
+    write_glance_content(&out, &pcs, &spells)?;
     pages += 11;
     fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;
 
@@ -342,7 +342,29 @@ fn build_date() -> String {
 fn write_glance_content(
     out: &std::path::Path,
     pcs: &[&Entry<Character>],
+    spellbook: &[Entry<Spell>],
 ) -> Result<(), Box<dyn std::error::Error>> {
+    // Spell-name -> mini card, joined from the site's own spellbook so the
+    // sheet can answer "what does Hex do again?" without a page hop.
+    let norm = |s: &str| s.to_lowercase().replace(['\u{2019}', '\''], "");
+    let by_name: std::collections::HashMap<String, &Entry<Spell>> =
+        spellbook.iter().map(|e| (norm(&e.meta.name), e)).collect();
+    let mini = |name: &str| -> serde_json::Value {
+        match by_name.get(&norm(name)) {
+            Some(e) => {
+                let sp = &e.meta;
+                let mut summary: String = sp.description.chars().take(160).collect();
+                if sp.description.chars().count() > 160 { summary.push('\u{2026}'); }
+                serde_json::json!({
+                    "name": sp.name, "level": sp.level, "school": sp.school,
+                    "time": sp.casting_time, "range": sp.range, "duration": sp.duration,
+                    "concentration": sp.concentration, "ritual": sp.ritual,
+                    "slug": e.slug, "summary": summary,
+                })
+            }
+            None => serde_json::json!({ "name": name }),
+        }
+    };
     let dir = out.join("sheet-content");
     std::fs::create_dir_all(&dir)?;
     let stamp = build_date();
@@ -396,9 +418,9 @@ fn write_glance_content(
                 "ability": sc.ability,
                 "dc": sc.spell_save_dc,
                 "attack": sc.spell_attack_bonus,
-                "cantrips": sc.cantrips,
-                "prepared": sc.prepared_spells,
-                "known": sc.known_spells,
+                "cantrips": sc.cantrips.iter().map(|n| mini(n)).collect::<Vec<_>>(),
+                "prepared": sc.prepared_spells.iter().map(|n| mini(n)).collect::<Vec<_>>(),
+                "known": sc.known_spells.iter().map(|n| mini(n)).collect::<Vec<_>>(),
             })),
             "coin": c.equipment.as_ref().map(|eq| {
                 let cur = eq.currency.clone().unwrap_or_default();

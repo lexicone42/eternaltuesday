@@ -78,6 +78,10 @@ toolProficiencies:
   - Herbalism Kit
 
 attacks:
+  - name: Eldritch Blast
+    bonus: 5
+    damage: 1d10 force
+    notes: cantrip, 120 ft
   - name: Dagger
     bonus: 3
     damage: 1d4+1 piercing
