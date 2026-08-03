@@ -10,6 +10,56 @@
 
 use serde::{Deserialize, Serialize};
 
+/// One spell-slot level: "3 first-level slots, 1 expended".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SlotLevel {
+    pub level: u8, // 1..=9
+    pub total: u8,
+    #[serde(default)]
+    pub expended: u8, // invariant: expended <= total
+}
+
+/// Warlock pact magic: N slots, all one level, short-rest recharge.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PactSlots {
+    pub level: u8, // slot level (total stays 2, level 1->2 for Radek at L3)
+    pub total: u8,
+    #[serde(default)]
+    pub expended: u8,
+}
+
+/// When a counter's uses return. FROZEN once shipped: these serialize into
+/// per-item action logs via SetCounters, and parse_log silently wipes the
+/// DM feed on any deserialization failure. Extend only by APPENDING variants,
+/// and any extension is itself a server-first deploy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Recharge {
+    /// All uses on a long rest (Lay on Hands, Divine Smite, Magical Cunning).
+    #[default]
+    Long,
+    /// All uses on a short OR long rest (Action Surge, superiority dice).
+    ShortAll,
+    /// ONE use on a short rest, all on a long rest — the dominant 2024
+    /// pattern (Second Wind, Wild Shape, both Channel Divinities).
+    ShortOne,
+    /// Rests never refill: consumables (potions, holy water, ammo).
+    None,
+}
+
+/// A named use/point pool. `max` is uses for most, POINTS for Lay on Hands.
+/// Torches, oil, and lamps are deliberately NOT counters — the darkness
+/// clock singleton (crates/darkness-model) is the burn authority for those.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Counter {
+    pub name: String, // display + address key; case-insensitive unique
+    pub max: u8,
+    #[serde(default)]
+    pub used: u8, // invariant: used <= max
+    #[serde(default)]
+    pub recharge: Recharge,
+}
+
 /// Everything a live sheet tracks. The static maxes (max_hp, slots_total) ride
 /// with the mutable state so a persisted item is self-describing — the API
 /// needs no content lookup to validate an action.
@@ -42,6 +92,15 @@ pub struct SheetState {
     pub conditions: Vec<String>,
     #[serde(default)]
     pub concentration: Option<String>,
+    /// Typed per-level slots. Empty AND pact None = legacy sheet: the flat
+    /// fields above are authoritative and old code paths run unchanged.
+    #[serde(default)]
+    pub spell_slots: Vec<SlotLevel>,
+    #[serde(default)]
+    pub pact: Option<PactSlots>,
+    /// Generic feature/consumable counters (never torches/oil/lamps).
+    #[serde(default)]
+    pub counters: Vec<Counter>,
 }
 
 impl SheetState {
@@ -61,7 +120,16 @@ impl SheetState {
             death_failures: 0,
             conditions: Vec::new(),
             concentration: None,
+            spell_slots: Vec::new(),
+            pact: None,
+            counters: Vec::new(),
         }
+    }
+
+    /// A sheet with typed pools is "migrated"; the flat slot fields become a
+    /// read-only mirror of them. Legacy sheets keep the flat fields as truth.
+    pub fn is_migrated(&self) -> bool {
+        !self.spell_slots.is_empty() || self.pact.is_some()
     }
 
     /// The demo Radek (used by the standalone sheet spike + tests).
@@ -92,6 +160,31 @@ impl SheetState {
     }
 }
 
+/// Recompute the legacy flat slot fields from the typed pools. Exported so
+/// seed derivation (site-gen) and the API compute the mirror with the SAME
+/// code — never reimplement this. On a legacy sheet: no-op. On a migrated
+/// sheet: the flat fields become a pure function of the typed fields, so old
+/// cached WASM clients and doctor's "slots e/t" line keep rendering correct
+/// totals with zero changes.
+pub fn sync_legacy_mirror(s: &mut SheetState) {
+    if !s.is_migrated() {
+        return;
+    }
+    s.slots_total = s
+        .spell_slots
+        .iter()
+        .map(|l| l.total)
+        .chain(s.pact.iter().map(|p| p.total))
+        .fold(0u8, |a, b| a.saturating_add(b));
+    s.slots_expended = s
+        .spell_slots
+        .iter()
+        .map(|l| l.expended)
+        .chain(s.pact.iter().map(|p| p.expended))
+        .fold(0u8, |a, b| a.saturating_add(b));
+    s.short_rest_slots = s.pact.is_some() && s.spell_slots.is_empty();
+}
+
 /// Every mutation a player — or the DM, acting on them — can perform.
 /// Authorization (who may target which slug) lives in the API, not here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -116,6 +209,41 @@ pub enum Action {
     /// A dice roll announced to the table. Pure record: never mutates state —
     /// it exists so rolls enter the action log and reach the boards and TV.
     Roll { name: String, total: i32, detail: String },
+    /// Toggle pip `index` (0-based) within spell level `level`. Same
+    /// contiguous-fill idiom as ToggleSlot, scoped to one level's pool.
+    ToggleSlotLevel { level: u8, index: u8 },
+    /// Toggle pact-slot pip i (contiguous-fill over the pact pool).
+    TogglePactSlot(u8),
+    /// Spend n uses/points of the named counter (clamped at max).
+    /// Unknown name = silent no-op (never a 4xx; queued actions can't wedge).
+    SpendCounter {
+        name: String,
+        #[serde(default = "one_u8")]
+        n: u8,
+    },
+    /// Regain n uses/points (clamped at 0 used). Unknown name = no-op.
+    RestoreCounter {
+        name: String,
+        #[serde(default = "one_u8")]
+        n: u8,
+    },
+    /// GM-only (API-enforced): replace slot structure. Preserves current
+    /// expended per matching level (clamped to new total) — a mid-day
+    /// level-up must not refund slots.
+    SetSlots {
+        spell_slots: Vec<SlotLevel>,
+        #[serde(default)]
+        pact: Option<PactSlots>,
+    },
+    /// GM-only: replace the counter LIST. Merge-preserving: a counter whose
+    /// name case-insensitively matches an existing one KEEPS its current
+    /// `used` (clamped to new max) — a GM redefinition racing a player's
+    /// SpendCounter through the RMW retry loop cannot silently refund it.
+    SetCounters(Vec<Counter>),
+}
+
+fn one_u8() -> u8 {
+    1
 }
 
 /// The rules. 5e semantics:
@@ -159,22 +287,58 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             s.temp_hp = s.temp_hp.max(n.max(0));
         }
         Action::ToggleSlot(i) => {
-            if i < s.slots_total {
+            if !s.is_migrated() {
+                // Legacy flat pool — this math is FROZEN (see docs/design-
+                // counters-slots.md §8.2); cached clients depend on it.
+                if i < s.slots_total {
+                    let first_expended = s.slots_total - s.slots_expended;
+                    if i >= first_expended {
+                        s.slots_expended = s.slots_expended.saturating_sub(1);
+                    } else if s.slots_expended < s.slots_total {
+                        s.slots_expended += 1;
+                    }
+                }
+            } else if i < s.slots_total {
+                // Bridge: the EXACT legacy decision over the mirror view,
+                // acted out on the typed pools (lowest level first, pact
+                // last) — observationally identical through the flat fields,
+                // proven by the flat-equivalence proptest.
                 let first_expended = s.slots_total - s.slots_expended;
                 if i >= first_expended {
-                    s.slots_expended = s.slots_expended.saturating_sub(1);
+                    if let Some(l) = s.spell_slots.iter_mut().filter(|l| l.expended > 0).min_by_key(|l| l.level) {
+                        l.expended -= 1;
+                    } else if let Some(p) = &mut s.pact {
+                        p.expended = p.expended.saturating_sub(1);
+                    }
                 } else if s.slots_expended < s.slots_total {
-                    s.slots_expended += 1;
+                    if let Some(l) = s.spell_slots.iter_mut().filter(|l| l.expended < l.total).min_by_key(|l| l.level) {
+                        l.expended += 1;
+                    } else if let Some(p) = s.pact.as_mut().filter(|p| p.expended < p.total) {
+                        p.expended += 1;
+                    }
                 }
+                sync_legacy_mirror(&mut s);
             }
         }
         Action::ShortRest => {
-            if s.short_rest_slots {
+            if let Some(p) = &mut s.pact {
+                p.expended = 0;
+            }
+            if !s.is_migrated() && s.short_rest_slots {
                 s.slots_expended = 0;
             }
+            for c in &mut s.counters {
+                match c.recharge {
+                    Recharge::ShortAll => c.used = 0,
+                    Recharge::ShortOne => c.used = c.used.saturating_sub(1),
+                    Recharge::Long | Recharge::None => {}
+                }
+            }
+            sync_legacy_mirror(&mut s);
         }
         Action::LongRest => {
-            // A long rest does many things; raising the dead is not one.
+            // A long rest does many things; raising the dead is not one —
+            // and a corpse's counters do not recharge.
             if s.is_dead() {
                 return s;
             }
@@ -184,6 +348,18 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             s.death_successes = 0;
             s.death_failures = 0;
             s.concentration = None;
+            for l in &mut s.spell_slots {
+                l.expended = 0;
+            }
+            if let Some(p) = &mut s.pact {
+                p.expended = 0;
+            }
+            for c in &mut s.counters {
+                if c.recharge != Recharge::None {
+                    c.used = 0; // potions survive the night
+                }
+            }
+            sync_legacy_mirror(&mut s);
         }
         Action::DeathSuccess => {
             if s.is_down() && !s.is_dead() && !s.is_stable() {
@@ -216,6 +392,86 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
         }
         // Announcements change nothing; the log is their whole purpose.
         Action::Roll { .. } => {}
+        Action::ToggleSlotLevel { level, index } => {
+            if let Some(l) = s.spell_slots.iter_mut().find(|l| l.level == level) {
+                if index < l.total {
+                    let boundary = l.total - l.expended;
+                    if index >= boundary {
+                        l.expended = l.expended.saturating_sub(1);
+                    } else if l.expended < l.total {
+                        l.expended += 1;
+                    }
+                }
+            }
+            sync_legacy_mirror(&mut s);
+        }
+        Action::TogglePactSlot(i) => {
+            if let Some(p) = &mut s.pact {
+                if i < p.total {
+                    let boundary = p.total - p.expended;
+                    if i >= boundary {
+                        p.expended = p.expended.saturating_sub(1);
+                    } else if p.expended < p.total {
+                        p.expended += 1;
+                    }
+                }
+            }
+            sync_legacy_mirror(&mut s);
+        }
+        Action::SpendCounter { name, n } => {
+            if let Some(c) = s.counters.iter_mut().find(|c| c.name.eq_ignore_ascii_case(&name)) {
+                c.used = c.used.saturating_add(n).min(c.max);
+            }
+        }
+        Action::RestoreCounter { name, n } => {
+            if let Some(c) = s.counters.iter_mut().find(|c| c.name.eq_ignore_ascii_case(&name)) {
+                c.used = c.used.saturating_sub(n);
+            }
+        }
+        Action::SetSlots { spell_slots, pact } => {
+            let mut sorted = spell_slots;
+            sorted.sort_by_key(|l| l.level);
+            let mut next: Vec<SlotLevel> = Vec::new();
+            for mut l in sorted {
+                if l.total == 0 || next.iter().any(|x| x.level == l.level) {
+                    continue;
+                }
+                // A mid-day level-up must not refund slots: a level already
+                // on the sheet keeps its current expenditure (clamped).
+                if let Some(prior) = s.spell_slots.iter().find(|x| x.level == l.level) {
+                    l.expended = prior.expended;
+                }
+                l.expended = l.expended.min(l.total);
+                next.push(l);
+            }
+            s.spell_slots = next;
+            s.pact = pact.map(|mut p| {
+                if let Some(prior) = &s.pact {
+                    p.expended = prior.expended;
+                }
+                p.expended = p.expended.min(p.total);
+                p
+            });
+            sync_legacy_mirror(&mut s);
+        }
+        Action::SetCounters(counters) => {
+            let mut next: Vec<Counter> = Vec::new();
+            for mut c in counters {
+                c.name = c.name.trim().to_string();
+                if c.name.is_empty() || next.iter().any(|x| x.name.eq_ignore_ascii_case(&c.name)) {
+                    continue;
+                }
+                // Merge-preserve: a redefinition racing a player's spend
+                // through the RMW retry loop cannot silently refund it.
+                if let Some(prior) = s.counters.iter().find(|x| x.name.eq_ignore_ascii_case(&c.name)) {
+                    c.used = prior.used;
+                }
+                c.used = c.used.min(c.max);
+                next.push(c);
+            }
+            s.counters = next;
+            sync_legacy_mirror(&mut s);
+        }
     }
     s
 }
@@ -224,6 +480,15 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    fn arb_recharge() -> impl Strategy<Value = Recharge> {
+        prop_oneof![
+            Just(Recharge::Long),
+            Just(Recharge::ShortAll),
+            Just(Recharge::ShortOne),
+            Just(Recharge::None),
+        ]
+    }
 
     fn arb_action() -> impl Strategy<Value = Action> {
         prop_oneof![
@@ -239,7 +504,62 @@ mod tests {
             (1i32..30).prop_map(|t| Action::Roll { name: "Test".into(), total: t, detail: "d20".into() }),
             "[a-z]{1,10}".prop_map(Action::AddCondition),
             (0usize..5).prop_map(Action::RemoveCondition),
+            // Wave c: typed pools + counters. Small name/level alphabets so
+            // hits, misses, and duplicates all actually occur in sequences.
+            (0u8..4, 0u8..5).prop_map(|(level, index)| Action::ToggleSlotLevel { level, index }),
+            (0u8..4).prop_map(Action::TogglePactSlot),
+            ("[a-c]{1}| sw ", 0u8..13).prop_map(|(name, n)| Action::SpendCounter { name, n }),
+            ("[a-c]{1}", 0u8..13).prop_map(|(name, n)| Action::RestoreCounter { name, n }),
+            (
+                proptest::collection::vec(
+                    (0u8..4, 0u8..4, 0u8..6)
+                        .prop_map(|(level, total, expended)| SlotLevel { level, total, expended }),
+                    0..4,
+                ),
+                proptest::option::of(
+                    (1u8..3, 0u8..4, 0u8..5)
+                        .prop_map(|(level, total, expended)| PactSlots { level, total, expended }),
+                ),
+            )
+                .prop_map(|(spell_slots, pact)| Action::SetSlots { spell_slots, pact }),
+            proptest::collection::vec(
+                ("[a-c]{0,2}", 0u8..6, 0u8..8, arb_recharge())
+                    .prop_map(|(name, max, used, recharge)| Counter { name, max, used, recharge }),
+                0..4,
+            )
+            .prop_map(Action::SetCounters),
         ]
+    }
+
+    /// Every wave-c invariant, checked after one applied action.
+    fn assert_typed_invariants(s: &SheetState) -> Result<(), proptest::test_runner::TestCaseError> {
+        for l in &s.spell_slots {
+            prop_assert!(l.expended <= l.total, "level {} overspent", l.level);
+        }
+        if let Some(p) = &s.pact {
+            prop_assert!(p.expended <= p.total, "pact overspent");
+        }
+        for c in &s.counters {
+            prop_assert!(c.used <= c.max, "counter {} overspent", c.name);
+        }
+        for i in 0..s.counters.len() {
+            for j in (i + 1)..s.counters.len() {
+                prop_assert!(!s.counters[i].name.eq_ignore_ascii_case(&s.counters[j].name));
+            }
+        }
+        // Mirror consistency — the mirror's only guard; load-bearing.
+        if s.is_migrated() {
+            let t = s.spell_slots.iter().map(|l| l.total)
+                .chain(s.pact.iter().map(|p| p.total))
+                .fold(0u8, |a, b| a.saturating_add(b));
+            let e = s.spell_slots.iter().map(|l| l.expended)
+                .chain(s.pact.iter().map(|p| p.expended))
+                .fold(0u8, |a, b| a.saturating_add(b));
+            prop_assert_eq!(s.slots_total, t, "mirror total drifted");
+            prop_assert_eq!(s.slots_expended, e, "mirror expended drifted");
+            prop_assert_eq!(s.short_rest_slots, s.pact.is_some() && s.spell_slots.is_empty());
+        }
+        Ok(())
     }
 
     proptest! {
@@ -265,7 +585,78 @@ mod tests {
                         prop_assert!(!s.conditions[i].eq_ignore_ascii_case(&s.conditions[j]));
                     }
                 }
+                assert_typed_invariants(&s)?;
             }
+        }
+
+        /// Same invariants from a MIGRATED start (multi-level + pact +
+        /// counters) — the shape every live sheet has after wave c.
+        #[test]
+        fn invariants_hold_migrated(max in 1i32..40, actions in proptest::collection::vec(arb_action(), 0..300)) {
+            let mut s = SheetState::new("x", "X", max);
+            s.spell_slots = vec![
+                SlotLevel { level: 1, total: 4, expended: 1 },
+                SlotLevel { level: 2, total: 2, expended: 0 },
+            ];
+            s.pact = Some(PactSlots { level: 1, total: 2, expended: 1 });
+            s.counters = vec![
+                Counter { name: "a".into(), max: 2, used: 1, recharge: Recharge::ShortOne },
+                Counter { name: "b".into(), max: 1, used: 0, recharge: Recharge::ShortAll },
+                Counter { name: "c".into(), max: 10, used: 4, recharge: Recharge::None },
+            ];
+            sync_legacy_mirror(&mut s);
+            for a in actions {
+                s = apply(s, a);
+                prop_assert!(s.hp >= 0 && s.hp <= s.max_hp);
+                prop_assert!(s.slots_expended <= s.slots_total);
+                assert_typed_invariants(&s)?;
+            }
+        }
+
+        /// THE compat centerpiece: on a migrated sheet, legacy ToggleSlot
+        /// observed through the flat mirror is byte-identical to the legacy
+        /// flat-pool behavior. "ToggleSlot semantics must not mutate" as an
+        /// executable rule.
+        #[test]
+        fn toggle_slot_flat_equivalence(
+            mut pools in proptest::collection::vec(
+                (1u8..4, 1u8..4).prop_map(|(level, total)| SlotLevel { level, total, expended: 0 }),
+                0..3,
+            ),
+            pact_total in proptest::option::of(1u8..3),
+            taps in proptest::collection::vec(0u8..10, 0..40),
+        ) {
+            pools.sort_by_key(|l| l.level);
+            pools.dedup_by_key(|l| l.level);
+            prop_assume!(!pools.is_empty() || pact_total.is_some());
+            let mut typed = SheetState::new("x", "X", 10);
+            typed.spell_slots = pools;
+            typed.pact = pact_total.map(|t| PactSlots { level: 1, total: t, expended: 0 });
+            sync_legacy_mirror(&mut typed);
+            let mut flat = SheetState::new("x", "X", 10);
+            flat.slots_total = typed.slots_total;
+            for i in taps {
+                typed = apply(typed, Action::ToggleSlot(i));
+                flat = apply(flat, Action::ToggleSlot(i));
+                prop_assert_eq!(typed.slots_total, flat.slots_total);
+                prop_assert_eq!(typed.slots_expended, flat.slots_expended);
+            }
+        }
+
+        /// SetCounters can never refund a spend it races with: a name-matched
+        /// counter's available uses never increase across a redefinition.
+        #[test]
+        fn set_counters_never_refunds(
+            used in 0u8..6,
+            new_max in 0u8..8,
+        ) {
+            let mut s = SheetState::new("x", "X", 10);
+            s.counters = vec![Counter { name: "sw".into(), max: 6, used, recharge: Recharge::Long }];
+            let avail_before = 6u8.saturating_sub(used);
+            let s = apply(s, Action::SetCounters(vec![Counter { name: "SW".into(), max: new_max, used: 0, recharge: Recharge::Long }]));
+            let c = &s.counters[0];
+            prop_assert!(c.max.saturating_sub(c.used) <= avail_before.max(new_max.saturating_sub(used.min(new_max))));
+            prop_assert_eq!(c.used, used.min(new_max), "used must carry over, clamped");
         }
 
         /// Any state round-trips through JSON (the wire + storage format).
@@ -370,6 +761,229 @@ mod tests {
         fighter.slots_total = 0; // no slots anyway, but flag off
         let before = fighter.clone();
         assert_eq!(apply(fighter, Action::ShortRest), before);
+    }
+
+    // ---------- wave c: typed pools + counters ----------
+
+    fn migrated_cleric() -> SheetState {
+        let mut s = SheetState::new("rhylfryn", "Rhylfryn", 16);
+        s.spell_slots = vec![
+            SlotLevel { level: 1, total: 4, expended: 0 },
+            SlotLevel { level: 2, total: 2, expended: 0 },
+        ];
+        s.counters = vec![
+            Counter { name: "Second Wind".into(), max: 2, used: 0, recharge: Recharge::ShortOne },
+            Counter { name: "Action Surge".into(), max: 1, used: 0, recharge: Recharge::ShortAll },
+            Counter { name: "Potion of Healing".into(), max: 2, used: 0, recharge: Recharge::None },
+            Counter { name: "Lay on Hands".into(), max: 10, used: 0, recharge: Recharge::Long },
+        ];
+        sync_legacy_mirror(&mut s);
+        s
+    }
+
+    fn migrated_warlock() -> SheetState {
+        let mut s = SheetState::new("radek", "Radek", 17);
+        s.spell_slots = vec![SlotLevel { level: 1, total: 2, expended: 0 }];
+        s.pact = Some(PactSlots { level: 1, total: 2, expended: 0 });
+        sync_legacy_mirror(&mut s);
+        s
+    }
+
+    #[test]
+    fn short_rest_recharge_matrix() {
+        let mut s = migrated_cleric();
+        s = apply(s, Action::SpendCounter { name: "Second Wind".into(), n: 2 });
+        s = apply(s, Action::SpendCounter { name: "Action Surge".into(), n: 1 });
+        s = apply(s, Action::SpendCounter { name: "Potion of Healing".into(), n: 1 });
+        s = apply(s, Action::ToggleSlotLevel { level: 1, index: 0 });
+        s = apply(s, Action::ShortRest);
+        let get = |s: &SheetState, n: &str| s.counters.iter().find(|c| c.name == n).unwrap().used;
+        assert_eq!(get(&s, "Second Wind"), 1, "short_one regains exactly ONE");
+        assert_eq!(get(&s, "Action Surge"), 0, "short_all regains all");
+        assert_eq!(get(&s, "Potion of Healing"), 1, "consumables never recharge");
+        assert_eq!(s.spell_slots[0].expended, 1, "leveled slots do NOT return on short rest");
+    }
+
+    #[test]
+    fn short_rest_restores_pact_but_not_leveled_slots() {
+        let mut s = migrated_warlock();
+        s = apply(s, Action::TogglePactSlot(0));
+        s = apply(s, Action::ToggleSlotLevel { level: 1, index: 0 });
+        s = apply(s, Action::ShortRest);
+        assert_eq!(s.pact.as_ref().unwrap().expended, 0);
+        assert_eq!(s.spell_slots[0].expended, 1);
+    }
+
+    #[test]
+    fn long_rest_restores_typed_pools_but_not_consumables() {
+        let mut s = migrated_cleric();
+        s.pact = Some(PactSlots { level: 1, total: 2, expended: 2 });
+        sync_legacy_mirror(&mut s);
+        s = apply(s, Action::ToggleSlotLevel { level: 2, index: 0 });
+        s = apply(s, Action::SpendCounter { name: "Potion of Healing".into(), n: 2 });
+        s = apply(s, Action::SpendCounter { name: "Lay on Hands".into(), n: 7 });
+        s = apply(s, Action::LongRest);
+        assert!(s.spell_slots.iter().all(|l| l.expended == 0));
+        assert_eq!(s.pact.as_ref().unwrap().expended, 0);
+        let get = |s: &SheetState, n: &str| s.counters.iter().find(|c| c.name == n).unwrap().used;
+        assert_eq!(get(&s, "Lay on Hands"), 0);
+        assert_eq!(get(&s, "Potion of Healing"), 2, "potions survive the night");
+    }
+
+    #[test]
+    fn dead_counters_do_not_recharge() {
+        let mut s = migrated_cleric();
+        s = apply(s, Action::SpendCounter { name: "Second Wind".into(), n: 2 });
+        s = apply(s, Action::Damage(100));
+        for _ in 0..3 {
+            s = apply(s, Action::DeathFailure);
+        }
+        let dead = s.clone();
+        assert_eq!(apply(s, Action::LongRest), dead, "a corpse's counters stay spent");
+    }
+
+    #[test]
+    fn toggle_slot_bridge_expends_lowest_level_first_pact_last() {
+        let mut s = migrated_warlock(); // L1 x2 + pact x2, mirror total 4
+        s = apply(s, Action::ToggleSlot(0));
+        s = apply(s, Action::ToggleSlot(0));
+        assert_eq!(s.spell_slots[0].expended, 2, "leveled slots burn first");
+        assert_eq!(s.pact.as_ref().unwrap().expended, 0);
+        s = apply(s, Action::ToggleSlot(0));
+        assert_eq!(s.pact.as_ref().unwrap().expended, 1, "pact burns last");
+        // Recover tap (an expended pip): lowest expended level first.
+        s = apply(s, Action::ToggleSlot(3));
+        assert_eq!(s.spell_slots[0].expended, 1, "recovery returns the lowest level first");
+        assert_eq!(s.pact.as_ref().unwrap().expended, 1);
+    }
+
+    #[test]
+    fn set_slots_preserves_expended_clamped() {
+        let mut s = migrated_cleric();
+        s = apply(s, Action::ToggleSlotLevel { level: 1, index: 0 });
+        s = apply(s, Action::ToggleSlotLevel { level: 1, index: 1 });
+        // Mid-day level-up: 4x1st -> 4x1st + 3x2nd; expenditure carries.
+        s = apply(s, Action::SetSlots {
+            spell_slots: vec![
+                SlotLevel { level: 1, total: 4, expended: 0 },
+                SlotLevel { level: 2, total: 3, expended: 0 },
+            ],
+            pact: None,
+        });
+        assert_eq!(s.spell_slots[0].expended, 2, "a level-up must not refund slots");
+        // Shrink below expenditure: clamps.
+        let s = apply(s, Action::SetSlots {
+            spell_slots: vec![SlotLevel { level: 1, total: 1, expended: 0 }],
+            pact: None,
+        });
+        assert_eq!(s.spell_slots[0].expended, 1);
+        assert_eq!(s.slots_total, 1, "mirror follows");
+    }
+
+    #[test]
+    fn set_slots_drops_zero_and_duplicate_levels() {
+        let s = apply(SheetState::new("x", "X", 10), Action::SetSlots {
+            spell_slots: vec![
+                SlotLevel { level: 2, total: 2, expended: 0 },
+                SlotLevel { level: 1, total: 3, expended: 0 },
+                SlotLevel { level: 1, total: 9, expended: 0 },
+                SlotLevel { level: 3, total: 0, expended: 0 },
+            ],
+            pact: None,
+        });
+        let shape: Vec<(u8, u8)> = s.spell_slots.iter().map(|l| (l.level, l.total)).collect();
+        assert_eq!(shape, vec![(1, 3), (2, 2)], "sorted, deduped, zero-dropped");
+    }
+
+    #[test]
+    fn set_counters_preserves_used_by_name_case_insensitive() {
+        let mut s = migrated_cleric();
+        s = apply(s, Action::SpendCounter { name: "second wind".into(), n: 1 });
+        s = apply(s, Action::SetCounters(vec![
+            Counter { name: "SECOND WIND".into(), max: 3, used: 0, recharge: Recharge::ShortOne },
+            Counter { name: "Indomitable".into(), max: 1, used: 0, recharge: Recharge::Long },
+        ]));
+        assert_eq!(s.counters[0].used, 1, "redefinition keeps the spend");
+        assert_eq!(s.counters[1].name, "Indomitable");
+        assert_eq!(s.counters.len(), 2);
+    }
+
+    #[test]
+    fn spend_counter_unknown_name_is_noop_and_clamps() {
+        let s = migrated_cleric();
+        let before = s.clone();
+        let s = apply(s, Action::SpendCounter { name: "Rage".into(), n: 3 });
+        assert_eq!(s, before, "unknown counter names never wedge the queue");
+        // Lay on Hands point-spends clamp at max.
+        let mut s = s;
+        for _ in 0..3 {
+            s = apply(s, Action::SpendCounter { name: "Lay on Hands".into(), n: 4 });
+        }
+        assert_eq!(s.counters.iter().find(|c| c.name == "Lay on Hands").unwrap().used, 10);
+    }
+
+    /// Wire pins — the exact JSON each new action serializes to, and the old
+    /// kinds' literals. Logs store these forever; parse_log blanks the DM
+    /// feed on any failure, so these strings are contracts.
+    #[test]
+    fn action_wire_pins() {
+        let pins: Vec<(&str, Action)> = vec![
+            (r#"{"kind":"toggle_slot_level","value":{"level":1,"index":2}}"#,
+             Action::ToggleSlotLevel { level: 1, index: 2 }),
+            (r#"{"kind":"toggle_pact_slot","value":1}"#, Action::TogglePactSlot(1)),
+            (r#"{"kind":"spend_counter","value":{"name":"Second Wind","n":1}}"#,
+             Action::SpendCounter { name: "Second Wind".into(), n: 1 }),
+            (r#"{"kind":"restore_counter","value":{"name":"Wild Shape","n":1}}"#,
+             Action::RestoreCounter { name: "Wild Shape".into(), n: 1 }),
+            (r#"{"kind":"set_slots","value":{"spell_slots":[{"level":1,"total":4,"expended":0}],"pact":null}}"#,
+             Action::SetSlots { spell_slots: vec![SlotLevel { level: 1, total: 4, expended: 0 }], pact: None }),
+            (r#"{"kind":"set_counters","value":[{"name":"Second Wind","max":2,"used":0,"recharge":"short_one"}]}"#,
+             Action::SetCounters(vec![Counter { name: "Second Wind".into(), max: 2, used: 0, recharge: Recharge::ShortOne }])),
+            (r#"{"kind":"toggle_slot","value":2}"#, Action::ToggleSlot(2)),
+            (r#"{"kind":"short_rest"}"#, Action::ShortRest),
+            (r#"{"kind":"long_rest"}"#, Action::LongRest),
+        ];
+        for (json, action) in pins {
+            let parsed: Action = serde_json::from_str(json).unwrap_or_else(|e| panic!("{json}: {e}"));
+            assert_eq!(parsed, action, "wire pin drifted: {json}");
+        }
+        // n defaults to 1 when omitted (the common single-use tap).
+        let a: Action = serde_json::from_str(r#"{"kind":"spend_counter","value":{"name":"Second Wind"}}"#).unwrap();
+        assert_eq!(a, Action::SpendCounter { name: "Second Wind".into(), n: 1 });
+    }
+
+    /// A live pre-wave-c DynamoDB state (exact shape) still parses, reads as
+    /// legacy, and old actions behave byte-identically.
+    #[test]
+    fn old_shape_state_parses_and_behaves() {
+        let json = r#"{"slug":"radek","name":"Radek","class_line":"Human Warlock 2","hp":12,"max_hp":17,"temp_hp":0,"slots_total":2,"slots_expended":1,"short_rest_slots":true,"death_successes":0,"death_failures":0,"conditions":["Poisoned"],"concentration":"Hex"}"#;
+        let s: SheetState = serde_json::from_str(json).unwrap();
+        assert!(!s.is_migrated());
+        assert!(s.spell_slots.is_empty() && s.pact.is_none() && s.counters.is_empty());
+        let s2 = apply(s.clone(), Action::ToggleSlot(1));
+        assert_eq!(s2.slots_expended, 0, "legacy recover tap, exactly as before");
+        let s3 = apply(s, Action::ShortRest);
+        assert_eq!(s3.slots_expended, 0, "legacy pact short rest, exactly as before");
+    }
+
+    /// Old cached WASM clients (compiled before wave c) keep deserializing
+    /// NEW-shape server responses: unknown fields are ignored.
+    #[test]
+    fn old_clients_ignore_new_fields() {
+        #[derive(Deserialize)]
+        struct OldSheetState {
+            slug: String,
+            #[serde(default)]
+            slots_total: u8,
+            #[serde(default)]
+            slots_expended: u8,
+        }
+        let mut s = migrated_warlock();
+        s = apply(s, Action::TogglePactSlot(0));
+        let json = serde_json::to_string(&s).unwrap();
+        let old: OldSheetState = serde_json::from_str(&json).unwrap();
+        assert_eq!(old.slug, "radek");
+        assert_eq!((old.slots_total, old.slots_expended), (4, 1), "mirror serves old clients");
     }
 }
 

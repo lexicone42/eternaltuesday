@@ -38,6 +38,14 @@
       .btn--heal { border-color: rgba(111,174,126,0.5); } .btn--heal:hover { border-color: var(--success); }
       .btn--sm { font-size: 0.8rem; padding: 0.3rem 0.6rem; }
       .pips { display: flex; gap: 0.6rem; margin-bottom: 0.9rem; }
+      .slot-row { display: flex; align-items: center; gap: 0.8rem; padding: 0.25rem 0; flex-wrap: wrap; }
+      .slot-row .pips { margin-bottom: 0; }
+      .slot-row__label { min-width: 7.5rem; font-size: 0.9rem; color: var(--text2); }
+      .slot-row--pact .slot-row__label { color: var(--accent); }
+      .pip--pact { border-color: var(--accent); }
+      .pip--pact.pip--full { background: var(--accent); }
+      .slot-row--pool .slot-row__label { min-width: 0; flex: 1; }
+      .amt { width: 4.2rem; font-family: inherit; font-size: 0.95rem; color: var(--text); background: var(--bg3); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.4rem 0.5rem; }
       .pip { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ember); background: transparent; cursor: pointer; transition: transform 0.1s ease; }
       .pip--full { background: var(--ember); }
       .pip:hover { transform: scale(1.12); }

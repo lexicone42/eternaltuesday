@@ -58,7 +58,7 @@ spellcasting:
   spellAttackBonus: 5
   spellSlots:
     - level: 1
-      total: 2
+      total: 3
   cantrips:
     - "Elementalism"
     - "Fire Bolt"
@@ -141,6 +141,14 @@ weaponProficiencies:
 toolProficiencies:
   - "Calligrapher's Supplies"
   - "Herbalism Kit"
+
+counters:
+  - name: Wild Shape
+    max: 2
+    recharge: short_one
+  - name: Potion of Healing
+    max: 1
+    recharge: none
 
 features:
   - name: "Core Druid Traits"

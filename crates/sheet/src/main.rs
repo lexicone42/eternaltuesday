@@ -8,7 +8,7 @@
 mod state;
 
 use leptos::prelude::*;
-use state::{Action, SheetState, apply};
+use state::{Action, Recharge, SheetState, apply};
 use wasm_bindgen::prelude::*;
 
 // Bridge to the resilient JS client (assets/livetable.js, loaded by the page).
@@ -119,6 +119,7 @@ fn App() -> impl IntoView {
             <GlanceStrip glance />
             <HpPanel sheet dispatch />
             <SlotsPanel sheet dispatch />
+            <CountersPanel sheet dispatch />
             <ConcentrationPanel sheet dispatch />
             <ConditionsPanel sheet dispatch />
             <DeathPanel sheet dispatch />
@@ -217,32 +218,180 @@ fn take_amount(amount: RwSignal<String>) -> Option<i32> {
     n
 }
 
+fn ordinal(n: u8) -> String {
+    match n {
+        1 => "1st".into(),
+        2 => "2nd".into(),
+        3 => "3rd".into(),
+        _ => format!("{n}th"),
+    }
+}
+
 #[component]
 fn SlotsPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Send + Sync + 'static) -> impl IntoView {
     view! {
-        {move || (sheet.get().slots_total > 0).then(|| view! {
+        {move || {
+            let s = sheet.get();
+            (s.slots_total > 0 || s.is_migrated()).then(|| view! {
         <section class="panel">
             <h2>"Spell / Pact Slots"</h2>
-            <div class="pips">
-                {move || {
-                    let s = sheet.get();
-                    let first_expended = s.slots_total - s.slots_expended;
-                    (0..s.slots_total)
-                        .map(|i| {
-                            let full = i < first_expended;
+            {move || {
+                let s = sheet.get();
+                if s.is_migrated() {
+                    // Typed pools: one labeled pip row per level, pact distinct.
+                    view! {
+                        {s.spell_slots.iter().map(|l| {
+                            let (level, total, expended) = (l.level, l.total, l.expended);
+                            let boundary = total - expended;
                             view! {
-                                <button
-                                    class=if full { "pip pip--full" } else { "pip" }
-                                    title=if full { "expend" } else { "recover" }
-                                    on:click=move |_| dispatch(Action::ToggleSlot(i))
-                                ></button>
+                                <div class="slot-row">
+                                    <span class="slot-row__label">{ordinal(level)}</span>
+                                    <div class="pips">
+                                        {(0..total).map(|i| {
+                                            let full = i < boundary;
+                                            view! {
+                                                <button
+                                                    class=if full { "pip pip--full" } else { "pip" }
+                                                    title=if full { "expend" } else { "recover" }
+                                                    on:click=move |_| dispatch(Action::ToggleSlotLevel { level, index: i })
+                                                ></button>
+                                            }
+                                        }).collect_view()}
+                                    </div>
+                                </div>
                             }
-                        })
-                        .collect_view()
-                }}
-            </div>
-            <button class="btn" on:click=move |_| dispatch(Action::ShortRest)>"Short Rest ↻"</button>
+                        }).collect_view()}
+                        {s.pact.as_ref().map(|p| {
+                            let (total, expended) = (p.total, p.expended);
+                            let boundary = total - expended;
+                            let label = format!("Pact ({})", ordinal(p.level));
+                            view! {
+                                <div class="slot-row slot-row--pact">
+                                    <span class="slot-row__label">{label} " ↻"</span>
+                                    <div class="pips">
+                                        {(0..total).map(|i| {
+                                            let full = i < boundary;
+                                            view! {
+                                                <button
+                                                    class=if full { "pip pip--full pip--pact" } else { "pip pip--pact" }
+                                                    title=if full { "expend" } else { "recover" }
+                                                    on:click=move |_| dispatch(Action::TogglePactSlot(i))
+                                                ></button>
+                                            }
+                                        }).collect_view()}
+                                    </div>
+                                </div>
+                            }
+                        })}
+                    }.into_any()
+                } else {
+                    // Legacy flat pool — renders un-migrated sheets exactly as
+                    // before, which makes the deploy ordering forgiving.
+                    let first_expended = s.slots_total - s.slots_expended;
+                    view! {
+                        <div class="pips">
+                            {(0..s.slots_total).map(|i| {
+                                let full = i < first_expended;
+                                view! {
+                                    <button
+                                        class=if full { "pip pip--full" } else { "pip" }
+                                        title=if full { "expend" } else { "recover" }
+                                        on:click=move |_| dispatch(Action::ToggleSlot(i))
+                                    ></button>
+                                }
+                            }).collect_view()}
+                        </div>
+                    }.into_any()
+                }
+            }}
             <p class="hint">"pact slots return on a short rest; others on a long rest"</p>
+        </section>
+        })}}
+    }
+}
+
+#[component]
+fn CountersPanel(sheet: RwSignal<SheetState>, dispatch: impl Fn(Action) + Copy + Send + Sync + 'static) -> impl IntoView {
+    let amounts = RwSignal::new(std::collections::HashMap::<String, String>::new());
+    view! {
+        {move || (!sheet.get().counters.is_empty()).then(|| view! {
+        <section class="panel">
+            <h2>"Uses & Pools"</h2>
+            {move || sheet.get().counters.iter().map(|c| {
+                let name = c.name.clone();
+                let (max, used) = (c.max, c.used);
+                let glyph = match c.recharge {
+                    Recharge::Long => " 🌙",
+                    Recharge::ShortAll => " ↻",
+                    Recharge::ShortOne => " ↻¹",
+                    Recharge::None => "",
+                };
+                if max <= 6 {
+                    // Pip row: a full pip spends, an empty pip restores. The
+                    // client picks the direction; the server clamps.
+                    let remaining = max - used;
+                    view! {
+                        <div class="slot-row">
+                            <span class="slot-row__label">{name.clone()}{glyph}</span>
+                            <div class="pips">
+                                {(0..max).map(|i| {
+                                    let full = i < remaining;
+                                    let n = name.clone();
+                                    view! {
+                                        <button
+                                            class=if full { "pip pip--full" } else { "pip" }
+                                            title=if full { "spend" } else { "regain" }
+                                            on:click=move |_| dispatch(if full {
+                                                Action::SpendCounter { name: n.clone(), n: 1 }
+                                            } else {
+                                                Action::RestoreCounter { name: n.clone(), n: 1 }
+                                            })
+                                        ></button>
+                                    }
+                                }).collect_view()}
+                            </div>
+                        </div>
+                    }.into_any()
+                } else {
+                    // Big pools (Lay on Hands, a healer's kit): numeric spend.
+                    let take = {
+                        let name = name.clone();
+                        move || {
+                            let n = amounts.with_untracked(|m| m.get(&name).cloned())
+                                .and_then(|v| v.trim().parse::<u8>().ok())
+                                .unwrap_or(1)
+                                .max(1);
+                            amounts.update(|m| { m.remove(&name); });
+                            n
+                        }
+                    };
+                    let (spend_name, undo_name, input_name) = (name.clone(), name.clone(), name.clone());
+                    let take2 = take.clone();
+                    view! {
+                        <div class="slot-row slot-row--pool">
+                            <span class="slot-row__label">{name.clone()}{glyph} " — " {(max - used).to_string()} "/" {max.to_string()} " left"</span>
+                            <input
+                                class="amt"
+                                type="number"
+                                min="1"
+                                max={max.to_string()}
+                                placeholder="1"
+                                prop:value=move || amounts.with(|m| m.get(&input_name).cloned().unwrap_or_default())
+                                on:input={
+                                    let name = name.clone();
+                                    move |ev| { amounts.update(|m| { m.insert(name.clone(), event_target_value(&ev)); }); }
+                                }
+                            />
+                            <button class="btn btn--sm btn--dmg" on:click=move |_| {
+                                dispatch(Action::SpendCounter { name: spend_name.clone(), n: take() });
+                            }>"spend"</button>
+                            <button class="btn btn--sm" on:click=move |_| {
+                                dispatch(Action::RestoreCounter { name: undo_name.clone(), n: take2() });
+                            }>"undo"</button>
+                        </div>
+                    }.into_any()
+                }
+            }).collect_view()}
         </section>
         })}
     }
@@ -331,6 +480,10 @@ fn RestPanel(dispatch: impl Fn(Action) + Copy + Send + Sync + 'static) -> impl I
         <section class="panel">
             <h2>"Rest"</h2>
             <div class="btn-row">
+                // Short Rest lives HERE, not in the slots panel: Grozz has no
+                // slots, and his Second Wind is the party's biggest short-rest
+                // beneficiary. Restore-only, so no confirm needed.
+                <button class="btn" on:click=move |_| dispatch(Action::ShortRest)>"Short Rest ↻"</button>
                 {move || if armed.get() {
                     view! {
                         <button class="btn btn--heal" on:click=move |_| {
@@ -349,7 +502,7 @@ fn RestPanel(dispatch: impl Fn(Action) + Copy + Send + Sync + 'static) -> impl I
                     }.into_any()
                 }}
             </div>
-            <p class="hint">"restores all HP and slots, clears death saves — the end of every session"</p>
+            <p class="hint">"short rest: pact slots return, some abilities recover a use · long rest: everything"</p>
         </section>
     }
 }

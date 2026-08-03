@@ -136,6 +136,11 @@ weaponProficiencies:
 toolProficiencies:
   - "Calligrapher's Supplies"
 
+counters:
+  - name: Holy Water
+    max: 1
+    recharge: none
+
 features:
   - name: "Core Cleric Traits"
     source: "Cleric"

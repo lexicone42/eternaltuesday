@@ -251,6 +251,21 @@ async fn state(args: &[String]) -> Result<()> {
                 st["slots_expended"], st["slots_total"],
                 st["death_successes"], st["death_failures"],
                 serde_json::to_string(&st["conditions"]).unwrap_or_default());
+            // Wave-c typed pools, when migrated (the flat line above is the mirror).
+            let mut typed: Vec<String> = st["spell_slots"].as_array().into_iter().flatten()
+                .map(|l| format!("L{} {}/{}", l["level"], l["expended"], l["total"]))
+                .collect();
+            if st["pact"].is_object() {
+                typed.push(format!("pact {}/{}", st["pact"]["expended"], st["pact"]["total"]));
+            }
+            let counters: Vec<String> = st["counters"].as_array().into_iter().flatten()
+                .map(|c| format!("{} {}/{}", c["name"].as_str().unwrap_or("?"), c["used"], c["max"]))
+                .collect();
+            if !typed.is_empty() || !counters.is_empty() {
+                println!("    typed: {}  counters: {}",
+                    if typed.is_empty() { "-".into() } else { typed.join(" ") },
+                    if counters.is_empty() { "-".into() } else { counters.join(", ") });
+            }
         }
         if let Some(log) = item.get("log").and_then(|v| v.as_s().ok())
             .and_then(|s| serde_json::from_str::<Vec<Value>>(s).ok())

@@ -133,6 +133,17 @@ weaponProficiencies:
 toolProficiencies:
   - "Bowls"
 
+counters:
+  - name: Lay on Hands
+    max: 10
+    recharge: long
+  - name: Divine Smite
+    max: 1
+    recharge: long
+  - name: Potion of Healing
+    max: 2
+    recharge: none
+
 features:
   - name: "Core Paladin Traits"
     source: "Paladin"

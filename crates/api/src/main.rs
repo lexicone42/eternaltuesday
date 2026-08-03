@@ -178,6 +178,10 @@ fn action_allowed(claims: &auth::Claims, action: &Action) -> Result<(), &'static
     match action {
         // Resurrection is table adjudication, not a button on your own sheet.
         Action::Revive if !claims.is_gm() => Err("the DM decides who returns"),
+        // Structure (totals, definitions) is the DM's ledger; spending is the
+        // player's. Toggle/Spend/Restore fall through to ownership rules.
+        Action::SetSlots { .. } if !claims.is_gm() => Err("slot totals are the DM's ledger"),
+        Action::SetCounters(_) if !claims.is_gm() => Err("counter definitions are the DM's ledger"),
         _ => Ok(()),
     }
 }

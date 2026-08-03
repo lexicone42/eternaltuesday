@@ -165,6 +165,20 @@ weaponProficiencies:
 toolProficiencies:
   - "Carpenter's Tools"
 
+counters:
+  - name: Second Wind
+    max: 2
+    recharge: short_one
+  - name: Action Surge
+    max: 1
+    recharge: short_all
+  - name: Potion of Healing
+    max: 1
+    recharge: none
+  - name: Healer's Kit
+    max: 10
+    recharge: none
+
 features:
   - name: "Core Fighter Traits"
     source: "Fighter"

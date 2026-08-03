@@ -25,6 +25,12 @@ function actText(a){
     case 'set_concentration': return a.value?'concentrates on '+a.value:'dropped concentration';
     case 'revive': return 'was revived';
     case 'roll': return 'rolled '+a.value.total+' ('+a.value.name+', '+a.value.detail+')';
+    case 'toggle_slot_level': return 'toggled a level-'+a.value.level+' slot';
+    case 'toggle_pact_slot': return 'toggled a pact slot';
+    case 'spend_counter': return 'spent '+a.value.name+(a.value.n>1?' x'+a.value.n:'');
+    case 'restore_counter': return 'regained '+a.value.name+(a.value.n>1?' x'+a.value.n:'');
+    case 'set_slots': return 'redefined spell slots';
+    case 'set_counters': return 'redefined counters';
     default: return a.kind.replace(/_/g,' ');
   }
 }

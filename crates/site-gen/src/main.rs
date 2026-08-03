@@ -147,12 +147,24 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .into_iter().flatten().collect::<Vec<_>>().join(" ");
             if let Some(sc) = &c.spellcasting {
                 if let Some(p) = &sc.pact_slots {
-                    st.slots_total = p.total;
-                    st.short_rest_slots = true; // pact magic returns on a short rest
+                    st.pact = Some(sheet_model::PactSlots { level: p.level, total: p.total, expended: 0 });
                 } else {
-                    st.slots_total = sc.spell_slots.iter().map(|s| s.total).sum();
+                    st.spell_slots = sc.spell_slots.iter()
+                        .map(|s| sheet_model::SlotLevel { level: s.level, total: s.total, expended: 0 })
+                        .collect();
                 }
             }
+            st.counters = c.counters.iter().map(|d| {
+                // The darkness clock singleton is the party's burn authority;
+                // a per-character copy would double-count with no writer link.
+                let lower = d.name.to_lowercase();
+                for banned in ["torch", "oil", "lamp"] {
+                    assert!(!lower.contains(banned),
+                        "{}: '{}' belongs to the darkness clock, not a character counter", e.slug, d.name);
+                }
+                sheet_model::Counter { name: d.name.trim().to_string(), max: d.max, used: 0, recharge: d.recharge }
+            }).collect();
+            sheet_model::sync_legacy_mirror(&mut st);
             st
         }).collect();
         std::fs::write(&seed_path, serde_json::to_vec_pretty(&seed)?)?;

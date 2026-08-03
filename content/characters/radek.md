@@ -107,6 +107,11 @@ spellcasting:
     - "Hex"
     - "Mage Armor"
 
+counters:
+  - name: Magical Cunning
+    max: 1
+    recharge: long
+
 features:
   - name: Otherworldly Patron
     source: class

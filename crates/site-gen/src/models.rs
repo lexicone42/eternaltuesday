@@ -162,6 +162,17 @@ pub struct SpellSlot {
     pub expended: u8,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CounterDef {
+    pub name: String,
+    pub max: u8,
+    /// Reuses the live-model enum (wire values: long, short_all, short_one,
+    /// none) so frontmatter and DynamoDB can never disagree on semantics.
+    #[serde(default)]
+    pub recharge: sheet_model::Recharge,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Spellcasting {
@@ -317,6 +328,11 @@ pub struct Character {
     pub personality: Option<Personality>,
     #[serde(default)]
     pub spellcasting: Option<Spellcasting>,
+    /// Feature/consumable use pools for the live sheet (Second Wind, Wild
+    /// Shape, potions). Character-level, not under spellcasting — Grozz has
+    /// counters and no spellbook. Never torches/oil/lamps (darkness clock).
+    #[serde(default)]
+    pub counters: Vec<CounterDef>,
     #[serde(default)]
     pub features: Vec<Feature>,
     #[serde(default)]

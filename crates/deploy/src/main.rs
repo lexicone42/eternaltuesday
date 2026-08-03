@@ -47,6 +47,7 @@ async fn main() -> Result<()> {
         "auth" => auth_bootstrap(&args).await,
         "api-bootstrap" => api_bootstrap(&args).await,
         "seed-states" => seed_states(&args).await,
+        "migrate-sheets" => migrate_sheets(&args).await,
         "invite" => invite(&args).await,
         "bot-bootstrap" => bot_bootstrap(&args).await,
         "delete" => delete(&args).await,
@@ -661,6 +662,87 @@ async fn seed_states(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// One-time wave-c migration: copy typed slot pools + counters from the
+/// regenerated seed into the LIVE items, preserving live play state (hp,
+/// conditions, concentration, death saves) and carrying slot usage forward.
+/// Idempotent: already-migrated sheets are skipped, so it's rerunnable and
+/// partial-failure-safe. Version-locked put; the per-item log is untouched.
+///
+/// RUN ORDER MATTERS (docs/design-counters-slots.md §6): only after the new
+/// api Lambda is live (an old Lambda's full-struct re-serialize would strip
+/// the new fields on its next write), ideally right after a long rest.
+async fn migrate_sheets(args: &[String]) -> Result<()> {
+    let seed = required(args, "--seed")?;
+    let api_stack = arg(args, "--api-stack").unwrap_or_else(|| "AfterdarkApiStack".into());
+    let config = aws().await;
+    let cfnc = cfn::Client::new(&config);
+    let table = stack_output(&cfnc, &api_stack, "StateTableOutput").await?;
+    let db = aws_sdk_dynamodb::Client::new(&config);
+    use aws_sdk_dynamodb::types::AttributeValue;
+
+    let raw = std::fs::read_to_string(&seed)?;
+    let seeds: Vec<sheet_model::SheetState> = serde_json::from_str(&raw)?;
+    let (mut migrated, mut skipped) = (0, 0);
+    for tpl in &seeds {
+        let out = db.get_item().table_name(&table)
+            .key("slug", AttributeValue::S(tpl.slug.clone()))
+            .send().await?;
+        let Some(item) = out.item() else {
+            eprintln!("  ! {} not seeded — run seed-states first; skipping", tpl.slug);
+            continue;
+        };
+        let state_json = item.get("state").and_then(|v| v.as_s().ok()).cloned()
+            .ok_or_else(|| format!("{}: item has no state attribute", tpl.slug))?;
+        let version = item.get("version").and_then(|v| v.as_n().ok())
+            .and_then(|n| n.parse::<u64>().ok())
+            .ok_or_else(|| format!("{}: item has no version", tpl.slug))?;
+        let mut live: sheet_model::SheetState = serde_json::from_str(&state_json)?;
+        if live.is_migrated() {
+            skipped += 1;
+            eprintln!("  = {} already migrated", tpl.slug);
+            continue;
+        }
+
+        // Structure from the seed; play state stays live.
+        live.spell_slots = tpl.spell_slots.clone();
+        live.pact = tpl.pact.clone();
+        live.counters = tpl.counters.clone();
+        // Carry usage forward: each PC has exactly one pool pre-migration,
+        // so the flat expenditure maps exactly (clamped — covers Hiram's
+        // 2 -> 3 total bump).
+        let carry = live.slots_expended;
+        if let Some(p) = &mut live.pact {
+            p.expended = carry.min(p.total);
+        } else if let Some(l) = live.spell_slots.first_mut() {
+            l.expended = carry.min(l.total);
+        }
+        sheet_model::sync_legacy_mirror(&mut live);
+
+        let mut put = db.put_item().table_name(&table)
+            .item("slug", AttributeValue::S(live.slug.clone()))
+            .item("state", AttributeValue::S(serde_json::to_string(&live)?))
+            .item("version", AttributeValue::N((version + 1).to_string()))
+            .item("updated_by", AttributeValue::S("migrate".into()))
+            .condition_expression("version = :v")
+            .expression_attribute_values(":v", AttributeValue::N(version.to_string()));
+        // The activity log rides along untouched (no feed flush).
+        if let Some(log) = item.get("log") {
+            put = put.item("log", log.clone());
+        }
+        put.send().await.map_err(|e| format!("{}: put failed ({e}) — rerun", live.slug))?;
+        migrated += 1;
+        let shape = if let Some(p) = &live.pact {
+            format!("pact {}/{}", p.expended, p.total)
+        } else {
+            live.spell_slots.iter().map(|l| format!("L{} {}/{}", l.level, l.expended, l.total))
+                .collect::<Vec<_>>().join(" ")
+        };
+        eprintln!("  ✓ {} migrated ({shape}, {} counters)", live.slug, live.counters.len());
+    }
+    eprintln!("migrate-sheets: {migrated} migrated, {skipped} already done");
+    Ok(())
+}
+
 /// Invite a player: create their Cognito user bound to a character slug.
 /// Control-plane (identity creation) — run locally under human creds, never CI.
 /// Idempotent: an existing user is reported, not modified (except --resend).
@@ -671,7 +753,7 @@ async fn invite(args: &[String]) -> Result<()> {
     let resend = args.iter().any(|a| a == "--resend");
 
     // The slug must be a seeded character, or /sheet will 404 on them.
-    const KNOWN: [&str; 5] = ["doom", "gloomy", "grozz", "hiram", "radek"];
+    const KNOWN: [&str; 6] = ["doom", "gloomy", "grozz", "hiram", "radek", "rhylfryn"];
     if !KNOWN.contains(&slug.as_str()) {
         return Err(format!("unknown character slug {slug} (expected one of {KNOWN:?})").into());
     }
