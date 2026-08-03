@@ -137,6 +137,9 @@ toolProficiencies:
   - "Calligrapher's Supplies"
 
 counters:
+  - name: Channel Divinity
+    max: 2
+    recharge: short_one
   - name: Holy Water
     max: 1
     recharge: none
