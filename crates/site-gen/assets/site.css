@@ -664,3 +664,21 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .session-track { margin: 0 0 var(--space-lg); }
 .session-track figcaption { font-size: var(--text-xs); color: var(--color-text-muted); margin-bottom: var(--space-xs); font-style: italic; }
 .session-track audio { width: 100%; }
+
+/* ---- the landing descent: strata darken as you go down ---- */
+.stratum { width: 100%; max-width: 46rem; margin: 0 auto; padding: var(--space-xl) var(--space-md) var(--space-lg); }
+.stratum--1 { background: linear-gradient(to bottom, transparent, rgba(4,4,9,0.5)); }
+.stratum--2 { background: rgba(4,4,9,0.55); }
+.stratum--3 { background: linear-gradient(to bottom, rgba(3,3,7,0.75), rgba(1,1,3,0.95)); border-radius: 0 0 var(--radius-lg) var(--radius-lg); padding-bottom: var(--space-xl); }
+.depth-rule { display: flex; align-items: center; gap: var(--space-md); margin-bottom: var(--space-lg); color: var(--color-text-muted); }
+.depth-rule::before, .depth-rule::after { content: ""; flex: 1; height: 1px; background: linear-gradient(to right, transparent, var(--color-border), transparent); }
+.depth-rule span { font-style: italic; font-size: var(--text-sm); letter-spacing: 0.06em; white-space: nowrap; }
+.depth-rule--last span { color: var(--ember); }
+.doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-md); }
+.door { display: flex; flex-direction: column; gap: 0.3rem; padding: var(--space-md) var(--space-lg); background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); text-decoration: none; transition: border-color 0.2s, transform 0.15s; }
+.door:hover { border-color: var(--color-accent); transform: translateY(-2px); }
+.door__name { font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-text); }
+.door__gloss { font-size: var(--text-sm); color: var(--color-text-muted); font-style: italic; }
+.door--deep { background: rgba(8,7,14,0.9); border-color: rgba(194,105,75,0.35); }
+.door--deep:hover { border-color: var(--ember); box-shadow: 0 0 24px rgba(194,105,75,0.12); }
+.door--deep .door__name { color: var(--ember); }

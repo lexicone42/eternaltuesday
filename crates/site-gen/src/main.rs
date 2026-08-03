@@ -220,7 +220,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(&out)?;
     let mut pages = 0;
 
-    write_page(&out, "", templates::index_page(&pcs))?;
+    let latest_session = sessions.iter().max_by_key(|e| e.meta.number);
+    write_page(&out, "", templates::index_page(&pcs, latest_session, spells.len(), glossary.len()))?;
     pages += 1;
 
     for e in &characters {

@@ -92,7 +92,12 @@ fn crumb(items: &[(&str, Option<&str>)]) -> Markup {
 }
 
 /// The landing page — port of index.astro.
-pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
+pub fn index_page(
+    pcs: &[&Entry<Character>],
+    latest_session: Option<&Entry<crate::models::SessionLog>>,
+    spell_count: usize,
+    glossary_count: usize,
+) -> Markup {
     let body = html! {
         div class="eclipse" aria-hidden="true" {}
         main class="stage" {
@@ -133,15 +138,59 @@ pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
                     " Doom & Gloomy McGloomface — kin."
                 }
             }
+            // ---- The descent: the site's rooms, arranged by depth. Each
+            // stratum sits lower and darker; the live tools are deepest
+            // because that is where the campaign is going. ----
+            section class="stratum stratum--1" aria-label="The tale" {
+                div class="depth-rule" { span { "below, the tale" } }
+                div class="doors" {
+                    a class="door" href="/sessions" {
+                        span class="door__name" { "The Chronicle" }
+                        span class="door__gloss" {
+                            @if let Some(s) = latest_session { (s.meta.name) }
+                            @else { "the tale so far" }
+                        }
+                    }
+                    a class="door" href="/music" {
+                        span class="door__name" { "The Music" }
+                        span class="door__gloss" { "every song the table has earned" }
+                    }
+                }
+            }
+            section class="stratum stratum--2" aria-label="The library" {
+                div class="depth-rule" { span { "below that, the library" } }
+                div class="doors" {
+                    a class="door" href="/reference" {
+                        span class="door__name" { "Reference" }
+                        span class="door__gloss" { (spell_count) " spells · " (glossary_count) " terms · the rules of the dark" }
+                    }
+                    a class="door" href="/party" {
+                        span class="door__name" { "The Party Plan" }
+                        span class="door__gloss" { "tactics — audited against the sheets" }
+                    }
+                    a class="door" href="/search" {
+                        span class="door__name" { "Search" }
+                        span class="door__gloss" { "ask the stacks" }
+                    }
+                }
+            }
+            section class="stratum stratum--3" aria-label="The deep dark" {
+                div class="depth-rule depth-rule--last" { span { "and below everything, the dark" } }
+                div class="doors" {
+                    a class="door door--deep" href="/darkness" {
+                        span class="door__name" { "The Darkness Clock" }
+                        span class="door__gloss" { "how much light is left" }
+                    }
+                    a class="door door--deep" href="/table" {
+                        span class="door__name" { "The Table" }
+                        span class="door__gloss" { "sheets, the board, the door in" }
+                    }
+                }
+            }
             footer class="land-foot" {
-                p class="foot__line" { "The tale begins soon." }
+                p class="foot__line" { "Two Tuesdays down. The rest is descent." }
                 p class="foot__mark" {
                     a class="foot__link" href="/eternal-tuesday" { "eternaltuesday.com" }
-                    " · " a class="foot__link" href="/music" { "music" }
-                    " · " a class="foot__link" href="/party" { "party" }
-                    " · " a class="foot__link" href="/reference" { "reference" }
-                    " · " a class="foot__link" href="/search" { "search" }
-                    " · " a class="foot__link" href="/table" { "table" }
                     " · " span { "MMXXVI · forged in Rust" }
                 }
             }
@@ -149,7 +198,7 @@ pub fn index_page(pcs: &[&Entry<Character>]) -> Markup {
     };
     base(
         "The Afterdark · Eternal Tuesday",
-        "Ondergang — the first campaign of Eternal Tuesday. Five souls walk out past the last of the light.",
+        "Ondergang — the first campaign of Eternal Tuesday. Six souls walk out past the last of the light.",
         body,
     )
 }
