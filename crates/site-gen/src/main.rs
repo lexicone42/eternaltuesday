@@ -7,7 +7,7 @@
 
 use site_gen::templates;
 use site_gen::content::{Entry, load_collection};
-use site_gen::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, MagicItem, Monster, Spell, Visibility};
+use site_gen::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, MagicItem, Monster, SessionLog, Spell, Visibility};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
@@ -59,6 +59,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let factions: Vec<Entry<Faction>> = load_collection(&content.join("factions"))?;
     let mut spells: Vec<Entry<Spell>> = load_collection(&content.join("spells"))?;
     spells.sort_by(|a, b| a.meta.level.cmp(&b.meta.level).then(a.meta.name.cmp(&b.meta.name)));
+    let sessions: Vec<Entry<SessionLog>> = load_collection(&content.join("sessions"))?;
     let mut glossary: Vec<Entry<GlossaryTerm>> = load_collection(&content.join("glossary"))?;
     glossary.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
     let mut monsters: Vec<Entry<Monster>> = load_collection(&content.join("monsters"))?;
@@ -264,6 +265,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "dm", templates::dm_page())?;
     write_page(&out, "screen", templates::screen_page())?;
     write_page(&out, "dreams", templates::dreams_page())?;
+    write_page(&out, "sessions", templates::sessions_index(&sessions))?;
+    for e in &sessions {
+        write_page(&out, &format!("sessions/{}", e.slug), templates::session_page(e))?;
+        pages += 1;
+    }
     write_glance_content(&out, &pcs)?;
     pages += 11;
     fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;

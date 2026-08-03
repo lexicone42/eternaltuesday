@@ -6,6 +6,7 @@ status: active
 visibility: public
 ambience: motes
 portrait: /img/flumph-icon.png
+egg: /audio/song-unreturned.mp3
 description: A lawful good psychic jellyfish. Deeply ugly. Possibly your only friend down there.
 race: Flumph
 relationships:

@@ -661,3 +661,6 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .fineprint span { flex-shrink: 0; font-size: 0.68rem; letter-spacing: 0.02em; color: var(--color-text-muted); opacity: 0.7; font-style: italic; padding-right: 2rem; animation: fineprint-scroll 90s linear infinite; }
 @keyframes fineprint-scroll { to { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) { .fineprint span { animation: none; } }
+.session-track { margin: 0 0 var(--space-lg); }
+.session-track figcaption { font-size: var(--text-xs); color: var(--color-text-muted); margin-bottom: var(--space-xs); font-style: italic; }
+.session-track audio { width: 100%; }

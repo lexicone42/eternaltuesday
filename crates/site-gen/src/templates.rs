@@ -715,9 +715,12 @@ pub fn music_page(characters: &[Entry<Character>]) -> Markup {
         Track { title: "Keep It Mellow", src: "/audio/keep-it-mellow.mp3", credits: vec![credit("hiram")], gloss: None, page: Some("/characters/hiram".into()) },
         Track { title: "Brother Radek", src: "/audio/brother-radek.mp3", credits: vec![credit("radek")], gloss: None, page: Some("/characters/radek".into()) },
     ];
-    // One track per episode, as the tale is told.
+    // The tale, as it is told.
     let chronicle = [
         Track { title: "Into the Dark", src: "/audio/into-the-dark.mp3", credits: vec![], gloss: Some("Episode I"), page: None },
+        Track { title: "Grand Slime", src: "/audio/grand-slime.mp3", credits: vec![credit("grozz")], gloss: Some("Episode II — the race"), page: Some("/sessions".into()) },
+        Track { title: "Bottled Thunder", src: "/audio/bottled-thunder.mp3", credits: vec![], gloss: Some("Episode II — a bold tactical decision"), page: Some("/sessions".into()) },
+        Track { title: "Song Unreturned", src: "/audio/song-unreturned.mp3", credits: vec![credit("flumph")], gloss: Some("Episode II — the unanswered call"), page: Some("/sessions".into()) },
     ];
     let afterdark = [
         Track { title: "Ondergang", src: "/audio/ondergang.mp3", credits: vec![], gloss: Some("the downfall"), page: None },
@@ -1515,6 +1518,7 @@ pub fn table_page() -> Markup {
                     li { a class="plist__link" href="/darkness/" { span class="plist__name" { "The Darkness Clock" } span class="plist__meta" { "light is a resource" } } }
                     li { a class="plist__link" href="/party" { span class="plist__name" { "Party Tactics" } span class="plist__meta" { "combos & coverage" } } }
                     li { a class="plist__link" href="/search" { span class="plist__name" { "Search" } span class="plist__meta" { "1,100 pages" } } }
+                    li { a class="plist__link" href="/sessions" { span class="plist__name" { "The Chronicle" } span class="plist__meta" { "the tale so far" } } }
                     li { a class="plist__link" href="/dm" { span class="plist__name" { "DM Board" } span class="plist__meta" { "live party status" } } }
                     li { a class="plist__link" href="/settings/passkeys" { span class="plist__name" { "Passkeys" } span class="plist__meta" { "one-touch sign-in" } } }
                 }
@@ -1643,3 +1647,54 @@ pub fn flumph_page() -> Markup {
     }
 }
 
+
+/// The chronicle index — the tale so far, newest first.
+pub fn sessions_index(sessions: &[Entry<crate::models::SessionLog>]) -> Markup {
+    let mut ordered: Vec<_> = sessions.iter().collect();
+    ordered.sort_by(|a, b| b.meta.number.cmp(&a.meta.number));
+    let body = html! {
+        div class="page" {
+            (crumb(&[("The Afterdark", Some("/")), ("Chronicle", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "The Chronicle" }
+                p class="psub" { "The tale as it is told, one Tuesday at a time." }
+            }
+            ul class="plist" {
+                @for e in &ordered {
+                    li { a class="plist__link" href=(format!("/sessions/{}", e.slug)) {
+                        span class="plist__name" { (e.meta.name) }
+                        span class="plist__meta" {
+                            @if let Some(d) = &e.meta.date { (d) }
+                        }
+                    } }
+                }
+            }
+            footer class="pfoot" { a class="back" href="/table" { "\u{2190} the table" } }
+        }
+    };
+    base("Chronicle \u{00b7} The Afterdark", "The campaign chronicle.", body)
+}
+
+/// A single session's chronicle page.
+pub fn session_page(e: &Entry<crate::models::SessionLog>) -> Markup {
+    let m = &e.meta;
+    let body = html! {
+        article class="page prose" {
+            (crumb(&[("The Afterdark", Some("/")), ("Chronicle", Some("/sessions")), (&m.name, None)]))
+            header class="phead" {
+                h1 class="ptitle" { (m.name) }
+                @if let Some(d) = &m.date { p class="psub" { (d) } }
+            }
+            @if let Some(track) = &m.track {
+                figure class="session-track" {
+                    figcaption { "The episode's song" }
+                    audio controls preload="none" src=(track) {}
+                }
+            }
+            div class="prose-body" { (PreEscaped(e.body_html.clone())) }
+            footer class="pfoot" { a class="back" href="/sessions" { "\u{2190} the chronicle" } }
+        }
+    };
+    base(&format!("{} \u{00b7} The Afterdark", m.name),
+        m.description.as_deref().unwrap_or("A chapter of the chronicle."), body)
+}

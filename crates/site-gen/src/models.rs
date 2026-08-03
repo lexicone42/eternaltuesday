@@ -514,3 +514,20 @@ pub struct Faction {
     #[serde(default)]
     pub relationships: Vec<Relationship>,
 }
+
+/// A session chronicle — the tale as told, one entry per session.
+/// Body markdown is the public recap; DM-private analysis NEVER enters
+/// this collection.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionLog {
+    pub name: String,
+    /// Ordinal, for sorting ("2" sorts after "1").
+    pub number: u32,
+    #[serde(default)]
+    pub date: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub track: Option<String>,
+}
