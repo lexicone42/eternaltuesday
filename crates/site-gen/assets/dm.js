@@ -32,6 +32,7 @@ function actText(a){
     case 'restore_counter': return 'regained '+a.value.name+(a.value.n>1?' x'+a.value.n:'');
     case 'set_slots': return 'redefined spell slots';
     case 'set_counters': return 'redefined counters';
+    case 'set_vitals': return 'leveled up (max hp '+a.value.max_hp+')';
     default: return a.kind;
   }
 }

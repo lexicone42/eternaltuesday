@@ -240,6 +240,15 @@ pub enum Action {
     /// `used` (clamped to new max) — a GM redefinition racing a player's
     /// SpendCounter through the RMW retry loop cannot silently refund it.
     SetCounters(Vec<Counter>),
+    /// GM-only: level-up vitals. Current HP rises by the amount of max
+    /// gained (the table norm: you get the new hit points immediately),
+    /// clamps when max shrinks, and the down stay down. Optional new class
+    /// line ("Elf Cleric 2") since levels change it too.
+    SetVitals {
+        max_hp: i32,
+        #[serde(default)]
+        class_line: Option<String>,
+    },
 }
 
 fn one_u8() -> u8 {
@@ -454,6 +463,21 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             });
             sync_legacy_mirror(&mut s);
         }
+        Action::SetVitals { max_hp, class_line } => {
+            let new_max = max_hp.max(1);
+            let gained = (new_max - s.max_hp).max(0);
+            s.max_hp = new_max;
+            if s.hp > 0 {
+                s.hp = (s.hp + gained).min(new_max);
+            }
+            s.hp = s.hp.min(new_max);
+            if let Some(cl) = class_line {
+                let cl = cl.trim().to_string();
+                if !cl.is_empty() {
+                    s.class_line = cl;
+                }
+            }
+        }
         Action::SetCounters(counters) => {
             let mut next: Vec<Counter> = Vec::new();
             for mut c in counters {
@@ -528,6 +552,8 @@ mod tests {
                 0..4,
             )
             .prop_map(Action::SetCounters),
+            (1i32..45, proptest::option::of("[A-Za-z ]{0,12}"))
+                .prop_map(|(max_hp, class_line)| Action::SetVitals { max_hp, class_line }),
         ]
     }
 
@@ -939,6 +965,8 @@ mod tests {
              Action::SetSlots { spell_slots: vec![SlotLevel { level: 1, total: 4, expended: 0 }], pact: None }),
             (r#"{"kind":"set_counters","value":[{"name":"Second Wind","max":2,"used":0,"recharge":"short_one"}]}"#,
              Action::SetCounters(vec![Counter { name: "Second Wind".into(), max: 2, used: 0, recharge: Recharge::ShortOne }])),
+            (r#"{"kind":"set_vitals","value":{"max_hp":16,"class_line":"Elf Cleric 2"}}"#,
+             Action::SetVitals { max_hp: 16, class_line: Some("Elf Cleric 2".into()) }),
             (r#"{"kind":"toggle_slot","value":2}"#, Action::ToggleSlot(2)),
             (r#"{"kind":"short_rest"}"#, Action::ShortRest),
             (r#"{"kind":"long_rest"}"#, Action::LongRest),
@@ -950,6 +978,27 @@ mod tests {
         // n defaults to 1 when omitted (the common single-use tap).
         let a: Action = serde_json::from_str(r#"{"kind":"spend_counter","value":{"name":"Second Wind"}}"#).unwrap();
         assert_eq!(a, Action::SpendCounter { name: "Second Wind".into(), n: 1 });
+    }
+
+    #[test]
+    fn set_vitals_levels_up_the_living_and_leaves_the_down_down() {
+        // Level-up at full health: max and current both rise.
+        let s = apply(SheetState::new("x", "X", 14), Action::SetVitals { max_hp: 16, class_line: Some("Elf Cleric 2".into()) });
+        assert_eq!((s.hp, s.max_hp), (16, 16));
+        assert_eq!(s.class_line, "Elf Cleric 2");
+        // Wounded: gains ride on top, no free full heal.
+        let mut w = SheetState::new("x", "X", 14);
+        w.hp = 5;
+        let w = apply(w, Action::SetVitals { max_hp: 16, class_line: None });
+        assert_eq!((w.hp, w.max_hp), (7, 16));
+        // Down: leveling doesn't stand you up.
+        let mut d = SheetState::new("x", "X", 14);
+        d.hp = 0;
+        let d = apply(d, Action::SetVitals { max_hp: 16, class_line: None });
+        assert_eq!((d.hp, d.max_hp), (0, 16));
+        // Shrinking max clamps current.
+        let s = apply(s, Action::SetVitals { max_hp: 10, class_line: None });
+        assert_eq!((s.hp, s.max_hp), (10, 10));
     }
 
     /// A live pre-wave-c DynamoDB state (exact shape) still parses, reads as

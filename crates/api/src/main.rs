@@ -182,6 +182,7 @@ fn action_allowed(claims: &auth::Claims, action: &Action) -> Result<(), &'static
         // player's. Toggle/Spend/Restore fall through to ownership rules.
         Action::SetSlots { .. } if !claims.is_gm() => Err("slot totals are the DM's ledger"),
         Action::SetCounters(_) if !claims.is_gm() => Err("counter definitions are the DM's ledger"),
+        Action::SetVitals { .. } if !claims.is_gm() => Err("vitals are the DM's ledger"),
         _ => Ok(()),
     }
 }

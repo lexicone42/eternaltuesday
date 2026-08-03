@@ -10,6 +10,7 @@
 #   scripts/gm-sheet.sh rhylfryn '{"kind":"set_counters","value":[{"name":"Channel Divinity","max":2,"used":0,"recharge":"short_one"}]}'
 #   scripts/gm-sheet.sh hiram '{"kind":"set_slots","value":{"spell_slots":[{"level":1,"total":4,"expended":0},{"level":2,"total":2,"expended":0}],"pact":null}}'
 #   scripts/gm-sheet.sh radek '{"kind":"set_slots","value":{"spell_slots":[],"pact":{"level":2,"total":2,"expended":0}}}'
+#   scripts/gm-sheet.sh rhylfryn '{"kind":"set_vitals","value":{"max_hp":16,"class_line":"Elf Cleric 2"}}'
 #
 # Getting a GM token: sign in at $BASE/dm, open the browser console, run
 #   (await (await fetch('/auth/token')).json()).id_token
