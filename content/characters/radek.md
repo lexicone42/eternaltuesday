@@ -65,12 +65,30 @@ senses:
 
 languages:
   - Common
+  - Elvish
+  - Netherese
 
 armorProficiencies:
   - Light Armor
 
 weaponProficiencies:
   - Simple Weapons
+
+toolProficiencies:
+  - Herbalism Kit
+
+attacks:
+  - name: Dagger
+    bonus: 3
+    damage: 1d4+1 piercing
+    notes: finesse, light, thrown, nick
+  - name: Sickle
+    bonus: 1
+    damage: 1d4-1 slashing
+    notes: light, nick
+  - name: Spell attack
+    bonus: 5
+    damage: by spell
 
 spellcasting:
   ability: cha
@@ -102,6 +120,23 @@ features:
     source: class
     level: 2
     description: Two invocations known.
+  - name: Magical Cunning
+    source: class
+    level: 1
+  - name: Resourceful
+    source: Human
+  - name: Skillful
+    source: Human
+  - name: Versatile
+    source: Human
+  - name: Healer
+    source: Feat
+  - name: Tough
+    source: Feat
+    description: The extra hit points are not luck. He simply refuses.
+  - name: Dark Bargain
+    source: Feat
+    description: The terms were agreed. The particulars are between the parties.
 
 equipment:
   equipped:

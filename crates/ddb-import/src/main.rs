@@ -60,6 +60,10 @@ struct Ddb {
     #[serde(default)]
     modifiers: BTreeMap<String, Vec<Modifier>>,
     #[serde(default)]
+    traits: Option<Traits>,
+    #[serde(default)]
+    feats: Option<Vec<Feature>>,
+    #[serde(default)]
     inventory: Vec<Item>,
     #[serde(default)]
     class_spells: Vec<ClassSpells>,
@@ -80,6 +84,8 @@ struct Stat {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct Race {
+    #[serde(default)]
+    racial_traits: Option<Vec<Feature>>,
     #[serde(default)]
     full_name: Option<String>,
     #[serde(default)]
@@ -127,6 +133,8 @@ struct Class {
     definition: Option<NameDef>,
     #[serde(default)]
     subclass_definition: Option<NameDef>,
+    #[serde(default)]
+    class_features: Option<Vec<Feature>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -138,6 +146,8 @@ struct Modifier {
     sub_type: Option<String>,
     #[serde(default)]
     value: Option<i32>,
+    #[serde(default)]
+    friendly_subtype_name: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -163,6 +173,49 @@ struct ItemDef {
     armor_class: Option<i32>,
     #[serde(default)]
     armor_type_id: Option<u8>,
+    #[serde(default)]
+    attack_type: Option<i32>,
+    #[serde(default)]
+    damage: Option<DamageDef>,
+    #[serde(default)]
+    damage_type: Option<String>,
+    #[serde(default)]
+    properties: Option<Vec<NameDef>>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct DamageDef {
+    #[serde(default)]
+    dice_string: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct Feature {
+    #[serde(default)]
+    definition: Option<FeatureDef>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct FeatureDef {
+    name: Option<String>,
+    #[serde(default)]
+    required_level: Option<u8>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct Traits {
+    #[serde(default)]
+    personality_traits: Option<String>,
+    #[serde(default)]
+    ideals: Option<String>,
+    #[serde(default)]
+    bonds: Option<String>,
+    #[serde(default)]
+    flaws: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -549,6 +602,147 @@ fn to_markdown(d: &Ddb) -> String {
     }
 
     let _ = writeln!(w, "\nsenses:\n  passivePerception: {passive}");
+
+    // ---- attacks: weapon math (finesse-aware) + the caster's spell attack ----
+    {
+        let str_mod = modifier(scores[0]);
+        let dex_mod = modifier(scores[1]);
+        let mut rows: Vec<(String, i32, String, String)> = Vec::new();
+        for it in &d.inventory {
+            let Some(def) = &it.definition else { continue };
+            let (Some(name), Some(atk)) = (def.name.as_deref(), def.attack_type) else { continue };
+            if rows.iter().any(|(n, ..)| n == name) {
+                continue; // two daggers, one row
+            }
+            let props: Vec<&str> = def.properties.iter().flatten().filter_map(|p| p.name.as_deref()).collect();
+            let finesse = props.iter().any(|p| *p == "Finesse");
+            let m = if atk == 2 || finesse { str_mod.max(dex_mod) } else { str_mod };
+            let dice = def.damage.as_ref().and_then(|dd| dd.dice_string.as_deref()).unwrap_or("\u{2014}");
+            let dtype = def.damage_type.clone().unwrap_or_default().to_lowercase();
+            let dmg = if m != 0 { format!("{dice}{m:+} {dtype}") } else { format!("{dice} {dtype}") };
+            rows.push((name.to_string(), m + pb, dmg.trim().to_string(), props.join(", ").to_lowercase()));
+        }
+        if let Some(abil) = caster {
+            let i = ABILS.iter().position(|a| *a == abil).unwrap();
+            rows.push(("Spell attack".into(), pb + modifier(scores[i]), "by spell".into(), String::new()));
+        }
+        if !rows.is_empty() {
+            let _ = writeln!(w, "\nattacks:");
+            for (name, bonus, dmg, notes) in rows {
+                let _ = writeln!(w, "  - name: {}\n    bonus: {bonus}\n    damage: {}", yaml_str(&name), yaml_str(&dmg));
+                if !notes.is_empty() {
+                    let _ = writeln!(w, "    notes: {}", yaml_str(&notes));
+                }
+            }
+        }
+    }
+
+    // ---- languages + non-skill proficiencies (from the modifiers map) ----
+    {
+        let mut langs: Vec<String> = Vec::new();
+        let mut profs: Vec<String> = Vec::new();
+        let skill_names: Vec<&str> = sk.iter().map(|s| s.name).collect();
+        for m in all_modifiers(d) {
+            let Some(name) = m.friendly_subtype_name.as_deref() else { continue };
+            match m.kind.as_deref() {
+                Some("language") if !langs.iter().any(|l| l == name) => langs.push(name.to_string()),
+                Some("proficiency")
+                    if !name.ends_with("Saving Throws")
+                        && !skill_names.contains(&name)
+                        && !profs.iter().any(|p| p == name) =>
+                {
+                    profs.push(name.to_string())
+                }
+                _ => {}
+            }
+        }
+        langs.sort();
+        profs.sort();
+        if !langs.is_empty() {
+            let _ = writeln!(w, "\nlanguages:");
+            for l in langs {
+                let _ = writeln!(w, "  - {}", yaml_str(&l));
+            }
+        }
+        let (mut armor, mut weapon, mut tool) = (Vec::new(), Vec::new(), Vec::new());
+        for p in profs {
+            if p.contains("Armor") || p == "Shields" {
+                armor.push(p);
+            } else if p.contains("Weapon") || p.ends_with('s') && ["Crossbows", "Longswords", "Shortswords", "Daggers"].iter().any(|w| p.contains(w)) {
+                weapon.push(p);
+            } else {
+                tool.push(p);
+            }
+        }
+        for (key, list) in [("armorProficiencies", armor), ("weaponProficiencies", weapon), ("toolProficiencies", tool)] {
+            if !list.is_empty() {
+                let _ = writeln!(w, "\n{key}:");
+                for p in list {
+                    let _ = writeln!(w, "  - {}", yaml_str(&p));
+                }
+            }
+        }
+    }
+
+    // ---- features: class (level-gated), species (boilerplate filtered), feats ----
+    {
+        let boiler = ["Core Warlock Traits", "Creature Type", "Size", "Speed",
+            "Ability Score Increases", "Ability Score Improvement", "Languages"];
+        let mut class_feats: Vec<String> = Vec::new();
+        for c in &d.classes {
+            for f in c.class_features.iter().flatten() {
+                let Some(def) = &f.definition else { continue };
+                let Some(name) = def.name.as_deref() else { continue };
+                if def.required_level.unwrap_or(0) <= c.level
+                    && !boiler.iter().any(|b| name.contains(b))
+                    && !name.starts_with(|ch: char| ch.is_ascii_digit())
+                    && !class_feats.iter().any(|x| x == name)
+                {
+                    class_feats.push(name.to_string());
+                }
+            }
+        }
+        let species: Vec<String> = d.race.as_ref().map(|r| r.racial_traits.iter().flatten()
+            .filter_map(|f| f.definition.as_ref().and_then(|d| d.name.clone()))
+            .filter(|n| !boiler.iter().any(|b| n.contains(b)))
+            .collect()).unwrap_or_default();
+        let feats: Vec<String> = d.feats.iter().flatten()
+            .filter_map(|f| f.definition.as_ref().and_then(|d| d.name.clone()))
+            .collect();
+        let class_src = d.classes.iter().find(|c| c.is_starting_class)
+            .or(d.classes.first())
+            .and_then(|c| c.definition.as_ref().and_then(|n| n.name.clone()))
+            .unwrap_or_else(|| "Class".into());
+        let species_src = d.race.as_ref()
+            .and_then(|r| r.base_race_name.clone().or(r.full_name.clone()))
+            .unwrap_or_else(|| "Species".into());
+        let mut rows: Vec<(String, String)> = Vec::new();
+        rows.extend(class_feats.into_iter().map(|n| (n, class_src.clone())));
+        rows.extend(species.into_iter().map(|n| (n, species_src.clone())));
+        rows.extend(feats.into_iter().map(|n| (n, "Feat".to_string())));
+        if !rows.is_empty() {
+            let _ = writeln!(w, "\nfeatures:");
+            for (n, src) in rows {
+                let _ = writeln!(w, "  - name: {}\n    source: {}", yaml_str(&n), yaml_str(&src));
+            }
+        }
+    }
+
+    // ---- personality (only what the player actually wrote) ----
+    if let Some(t) = &d.traits {
+        let entries: Vec<(&str, &str)> = [
+            ("traits", t.personality_traits.as_deref()),
+            ("ideals", t.ideals.as_deref()),
+            ("bonds", t.bonds.as_deref()),
+            ("flaws", t.flaws.as_deref()),
+        ].into_iter().filter_map(|(k, v)| v.map(|v| (k, v.trim())).filter(|(_, v)| !v.is_empty())).collect();
+        if !entries.is_empty() {
+            let _ = writeln!(w, "\npersonality:");
+            for (k, v) in entries {
+                let _ = writeln!(w, "  {k}: {}", yaml_str(&v.replace('\n', " \u{00b6} ")));
+            }
+        }
+    }
 
     if let Some(abil) = caster {
         let i = ABILS.iter().position(|a| *a == abil).unwrap();

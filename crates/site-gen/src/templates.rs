@@ -379,6 +379,39 @@ fn full_sheet(c: &Character, spell_slugs: &HashMap<String, String>) -> Markup {
             }
         }
 
+        // ---- Attacks (from the sheet of record; finesse-aware math) ----
+        @if !c.attacks.is_empty() {
+            section class="attacks-section" {
+                h3 class="sheet__title" { "Attacks" }
+                table class="attacks" {
+                    thead { tr { th { "Attack" } th { "To hit" } th { "Damage" } th { "Notes" } } }
+                    tbody {
+                        @for a in &c.attacks {
+                            tr {
+                                td { (a.name) }
+                                td class="attacks__bonus" { (if a.bonus >= 0 { format!("+{}", a.bonus) } else { format!("{}", a.bonus) }) }
+                                td { (a.damage) }
+                                td class="attacks__notes" { (a.notes.as_deref().unwrap_or("")) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Personality (only what the player wrote) ----
+        @if let Some(p) = &c.personality {
+            @let entries: Vec<(&str, &str)> = [("Traits", p.traits.as_deref()), ("Ideals", p.ideals.as_deref()), ("Bonds", p.bonds.as_deref()), ("Flaws", p.flaws.as_deref())].into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect();
+            @if !entries.is_empty() {
+                section class="personality-section" {
+                    h3 class="sheet__title" { "Personality" }
+                    @for (k, v) in entries {
+                        p class="personality__line" { strong { (k) ": " } (v) }
+                    }
+                }
+            }
+        }
+
         // ---- Features (FeaturesSection) ----
         @if !c.features.is_empty() {
             section class="features-section" {

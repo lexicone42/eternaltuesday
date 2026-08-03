@@ -682,3 +682,22 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .door--deep { background: rgba(8,7,14,0.9); border-color: rgba(194,105,75,0.35); }
 .door--deep:hover { border-color: var(--ember); box-shadow: 0 0 24px rgba(194,105,75,0.12); }
 .door--deep .door__name { color: var(--ember); }
+
+/* ---- attacks table + personality (character pages) ---- */
+.attacks { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.attacks th { text-align: left; color: var(--color-text-muted); font-weight: 400; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; padding: 0.3rem 0.6rem 0.3rem 0; border-bottom: 1px solid var(--color-border); }
+.attacks td { padding: 0.45rem 0.6rem 0.45rem 0; border-bottom: 1px solid var(--color-border); color: var(--color-text-secondary); }
+.attacks__bonus { font-weight: 700; color: var(--color-text); }
+.attacks__notes { font-style: italic; color: var(--color-text-muted); font-size: var(--text-xs); }
+.personality__line { margin: 0.3rem 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
+
+/* ---- print: a character page IS the paper backup sheet ---- */
+@media print {
+  body { background: #fff !important; color: #111; font-size: 11pt; }
+  .veil, .veil-dark, .crumb, .pfoot, .back, canvas, [data-ambience], .fineprint, audio, .egg, script { display: none !important; }
+  a { color: #111; text-decoration: none; }
+  .page, article { max-width: 100%; }
+  section { break-inside: avoid; }
+  .attacks th, .attacks td { border-color: #999; color: #111; }
+  img { max-width: 2.2in; }
+}

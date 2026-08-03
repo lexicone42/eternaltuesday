@@ -387,6 +387,9 @@ fn write_glance_content(
             "skills": c.skills.iter().map(|s| serde_json::json!({
                 "name": s.name, "bonus": s.bonus, "expertise": s.expertise,
             })).collect::<Vec<_>>(),
+            "attacks": c.attacks.iter().map(|a| serde_json::json!({
+                "name": a.name, "bonus": a.bonus, "damage": a.damage,
+            })).collect::<Vec<_>>(),
             "passive_perception": c.senses.as_ref().and_then(|s| s.passive_perception),
             "darkvision": c.senses.as_ref().and_then(|s| s.darkvision),
             "spell": c.spellcasting.as_ref().map(|sc| serde_json::json!({

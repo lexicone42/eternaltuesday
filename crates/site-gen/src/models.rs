@@ -312,6 +312,10 @@ pub struct Character {
     #[serde(default)]
     pub armor_proficiencies: Vec<String>,
     #[serde(default)]
+    pub attacks: Vec<Attack>,
+    #[serde(default)]
+    pub personality: Option<Personality>,
+    #[serde(default)]
     pub spellcasting: Option<Spellcasting>,
     #[serde(default)]
     pub features: Vec<Feature>,
@@ -530,4 +534,30 @@ pub struct SessionLog {
     pub description: Option<String>,
     #[serde(default)]
     pub track: Option<String>,
+}
+
+/// A weapon or spell attack line — to-hit and damage precomputed by
+/// ddb-import (finesse-aware), so the page and glance card just render.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Attack {
+    pub name: String,
+    pub bonus: i32,
+    pub damage: String,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+/// Personality, only what the player actually wrote.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Personality {
+    #[serde(default)]
+    pub traits: Option<String>,
+    #[serde(default)]
+    pub ideals: Option<String>,
+    #[serde(default)]
+    pub bonds: Option<String>,
+    #[serde(default)]
+    pub flaws: Option<String>,
 }
