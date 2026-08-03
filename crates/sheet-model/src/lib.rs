@@ -113,6 +113,9 @@ pub enum Action {
     SetConcentration(Option<String>),
     /// GM-only in the API: full heal + clear death saves (bring someone back up).
     Revive,
+    /// A dice roll announced to the table. Pure record: never mutates state —
+    /// it exists so rolls enter the action log and reach the boards and TV.
+    Roll { name: String, total: i32, detail: String },
 }
 
 /// The rules. 5e semantics:
@@ -211,6 +214,8 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             s.death_successes = 0;
             s.death_failures = 0;
         }
+        // Announcements change nothing; the log is their whole purpose.
+        Action::Roll { .. } => {}
     }
     s
 }
@@ -231,6 +236,7 @@ mod tests {
             Just(Action::DeathSuccess),
             Just(Action::DeathFailure),
             Just(Action::Revive),
+            (1i32..30).prop_map(|t| Action::Roll { name: "Test".into(), total: t, detail: "d20".into() }),
             "[a-z]{1,10}".prop_map(Action::AddCondition),
             (0usize..5).prop_map(Action::RemoveCondition),
         ]
@@ -324,6 +330,18 @@ mod tests {
         assert_eq!(s, dead, "sleep does not cure death");
         s = apply(s, Action::Revive);
         assert!(!s.is_dead() && s.hp > 0, "only Revive brings them back");
+    }
+
+    #[test]
+    fn rolls_are_pure_announcements() {
+        let s = SheetState::radek();
+        let before = s.clone();
+        let after = apply(s, Action::Roll { name: "Eldritch Blast".into(), total: 22, detail: "d20 17 +5".into() });
+        assert_eq!(before, after, "a roll must never mutate state");
+        // and it round-trips the wire
+        let a = Action::Roll { name: "Dagger".into(), total: 7, detail: "d20 4 +3".into() };
+        let json = serde_json::to_string(&a).unwrap();
+        assert_eq!(a, serde_json::from_str::<Action>(&json).unwrap());
     }
 
     #[test]
