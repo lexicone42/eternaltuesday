@@ -536,24 +536,7 @@ pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &H
 
             div class="prose" { (PreEscaped(&entry.body_html)) }
 
-            @if !c.relationships.is_empty() {
-                aside class="rels" {
-                    h2 class="rels__title" { "Kin & Bonds" }
-                    ul class="rels__list" {
-                        @for rel in &c.relationships {
-                            li class="rel" {
-                                span class="rel__type" { (rel.kind) }
-                                @if let Some((name, path)) = lookup.get(&rel.entity) {
-                                    a class="rel__ent" href=(path) { (name) }
-                                } @else {
-                                    span class="rel__ent" { (rel.entity) }
-                                }
-                                @if let Some(n) = &rel.note { span class="rel__note" { (n) } }
-                            }
-                        }
-                    }
-                }
-            }
+            (rels_aside("Kin & Bonds", &c.relationships, lookup))
             footer class="efoot" { a class="back" href="/" { "\u{2190} back to the party" } }
         }
         @if let Some(egg) = &c.egg {
@@ -671,7 +654,7 @@ pub fn rels_aside(title: &str, rels: &[crate::models::Relationship], lookup: &Lo
                             @if let Some((name, path)) = lookup.get(&rel.entity) {
                                 a class="rel__ent" href=(path) { (name) }
                             } @else {
-                                span class="rel__ent" { (rel.entity) }
+                                span class="rel__ent" { "someone unnamed" }
                             }
                             @if let Some(n) = &rel.note { span class="rel__note" { (n) } }
                         }
@@ -682,10 +665,13 @@ pub fn rels_aside(title: &str, rels: &[crate::models::Relationship], lookup: &Lo
     }
 }
 
+/// A link to a public entity — or a neutral placeholder. The slug itself is
+/// never echoed: a reference to a gm-only or missing entity must not leak
+/// its name onto a public page.
 fn linked(lookup: &Lookup, slug: &str) -> Markup {
     match lookup.get(slug) {
         Some((name, path)) => html! { a href=(path) { (name) } },
-        None => html! { (slug.replace('-', " ")) },
+        None => html! { span class="rel__note" { "unnamed" } },
     }
 }
 

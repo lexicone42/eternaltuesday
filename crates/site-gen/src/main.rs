@@ -84,15 +84,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         .collect();
     npcs.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
 
-    // Cross-entity link lookup (characters + factions + locations).
+    // Cross-entity link lookup — PUBLIC entities only, so a reference from a
+    // public page to a gm-only entity renders as a placeholder, never a name.
     let mut lookup = templates::Lookup::new();
-    for e in &characters {
+    for e in characters.iter().filter(|e| e.meta.visibility == Visibility::Public) {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/characters/{}", e.slug)));
     }
-    for e in &factions {
+    for e in factions.iter().filter(|e| e.meta.visibility == Visibility::Public) {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/factions/{}", e.slug)));
     }
-    for e in &locations {
+    for e in locations.iter().filter(|e| e.meta.visibility == Visibility::Public) {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/locations/{}", e.slug)));
     }
     for e in &enemies {
