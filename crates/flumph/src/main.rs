@@ -47,7 +47,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
 
     // Internal worker invocations (self-invoke) bypass Discord signatures but
     // carry INTERNAL_TOKEN — unknowable externally, checked before anything.
-    if req.uri().path().ends_with("/internal/conjure") {
+    let path = req.uri().path().to_string();
+    if path.contains("/internal/") {
         let ok = req.headers().get("x-internal-token").and_then(|v| v.to_str().ok())
             .zip(std::env::var("INTERNAL_TOKEN").ok())
             .map(|(a, b)| !b.is_empty() && a == b)
@@ -57,7 +58,11 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         }
         match serde_json::from_slice::<Value>(&body) {
             Ok(job) => {
-                conjure_worker(job).await;
+                if path.ends_with("/internal/forget") {
+                    forget_worker(job).await;
+                } else {
+                    conjure_worker(job).await;
+                }
                 return respond(200, json!({"ok": true}));
             }
             Err(_) => return respond(400, json!({"error": "bad job"})),
@@ -118,6 +123,21 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 Some(("s", n)) => spell_reply(n, rich),
                 Some(("l", n)) => lore_reply(n, rich),
                 Some(("e", n)) => entity_reply(n, rich),
+                // "forget|<creator id>|<s3 key>": only the one who dreamt it
+                // may un-dream it. Admins already have Discord's own delete.
+                Some(("forget", rest)) => {
+                    let (owner, s3key) = rest.split_once('|').unwrap_or((rest, ""));
+                    if owner != invoker_id(&interaction) {
+                        json!({"content": "Only the one who dreamt it may forget it.", "flags": 64})
+                    } else {
+                        let job = json!({"token": interaction["token"], "s3key": s3key});
+                        match self_invoke("/internal/forget", &job).await {
+                            // Type 6: silent acknowledgement; the worker deletes the message.
+                            Ok(()) => return respond(200, json!({"type": 6})),
+                            Err(e) => json!({"content": format!("The dream clings: {e}"), "flags": 64}),
+                        }
+                    }
+                }
                 _ => json!({"content": "The flumph blinks at the unfamiliar button.", "flags": 64}),
             };
             respond(200, json!({"type": 4, "data": reply}))
@@ -499,6 +519,16 @@ async fn register(args: &[String]) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forget_button_binds_creator_and_fits_discord_cap() {
+        let cid = forget_id("740308797888921600", "conjured/afterdark-abc123def4.png");
+        assert!(cid.len() <= 100, "Discord custom_id cap");
+        let rest = cid.strip_prefix("forget|").unwrap();
+        assert_eq!(rest.split_once('|'), Some(("740308797888921600", "conjured/afterdark-abc123def4.png")));
+        // No archive (SITE_BUCKET unset) still yields a parseable id.
+        assert_eq!(forget_id("1", "").strip_prefix("forget|").unwrap().split_once('|'), Some(("1", "")));
+    }
 
     #[test]
     fn conjure_alt_text_fits_discord_cap() {
@@ -994,13 +1024,22 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
         "style": style_name,
         "refs": ref_urls,
         "who": invoker(interaction),
+        "who_id": invoker_id(interaction),
     });
+    match self_invoke("/internal/conjure", &job).await {
+        Ok(()) => json!({"__defer": true}),
+        Err(e) => json!({"content": format!("The dream would not start: {e}"), "flags": 64}),
+    }
+}
 
-    // Self-invoke as an Event (fire and forget), synthetic Function-URL shape.
+/// Fire-and-forget self-invocation: the job runs in a fresh Event-type
+/// invocation of THIS function, shaped as a Function-URL request on an
+/// /internal/* path and gated by INTERNAL_TOKEN.
+async fn self_invoke(path: &str, job: &Value) -> Result<(), String> {
     let event = json!({
         "version": "2.0",
         "routeKey": "$default",
-        "rawPath": "/internal/conjure",
+        "rawPath": path,
         "rawQueryString": "",
         "headers": {
             "content-type": "application/json",
@@ -1009,7 +1048,7 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
         "requestContext": {
             "accountId": "internal", "apiId": "internal",
             "domainName": "internal", "domainPrefix": "internal",
-            "http": {"method": "POST", "path": "/internal/conjure", "protocol": "HTTP/1.1", "sourceIp": "127.0.0.1", "userAgent": "flumph-internal"},
+            "http": {"method": "POST", "path": path, "protocol": "HTTP/1.1", "sourceIp": "127.0.0.1", "userAgent": "flumph-internal"},
             "requestId": "internal", "routeKey": "$default", "stage": "$default",
             "time": "01/Jan/2026:00:00:00 +0000", "timeEpoch": 0
         },
@@ -1019,15 +1058,13 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
     let fname = std::env::var("AWS_LAMBDA_FUNCTION_NAME").unwrap_or_default();
     let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
     let lam = aws_sdk_lambda::Client::new(&cfg);
-    match lam.invoke()
+    lam.invoke()
         .function_name(&fname)
         .invocation_type(aws_sdk_lambda::types::InvocationType::Event)
         .payload(aws_sdk_lambda::primitives::Blob::new(event.to_string().into_bytes()))
         .send().await
-    {
-        Ok(_) => json!({"__defer": true}),
-        Err(e) => json!({"content": format!("The dream would not start: {e}"), "flags": 64}),
-    }
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// The worker invocation: generate, archive to S3, PATCH the follow-up.
@@ -1104,6 +1141,7 @@ async fn conjure_worker(job: Value) {
 
     // Archive to S3 -> permanent URL on the site.
     let mut permanent = String::new();
+    let mut archived_key = String::new();
     if let Ok(bucket) = std::env::var("SITE_BUCKET") {
         use rand::Rng;
         let id: String = rand::rng().sample_iter(rand::distr::Alphanumeric).take(10).map(char::from).collect();
@@ -1117,6 +1155,7 @@ async fn conjure_worker(job: Value) {
             .send().await.is_ok()
         {
             permanent = format!("\n<https://ondergang.eternaltuesday.com/{s3key}>");
+            archived_key = s3key.clone();
             // Append to the dream journal manifest (best-effort; conjures are
             // DM-only and serial, so read-modify-write is race-safe enough).
             let mkey = "conjured/manifest.json";
@@ -1151,6 +1190,12 @@ async fn conjure_worker(job: Value) {
     let payload = json!({
         "content": caption,
         "attachments": [{"id": 0, "filename": "conjured.png", "description": alt}],
+        // The retraction ships with the creation: one tap by whoever dreamt
+        // it deletes the message and scrubs the archive.
+        "components": [{"type": 1, "components": [{
+            "type": 2, "style": 2, "label": "forget", "emoji": {"name": "\u{1f5d1}"},
+            "custom_id": forget_id(job["who_id"].as_str().unwrap_or(""), &archived_key),
+        }]}],
     });
     let form = reqwest::multipart::Form::new()
         .text("payload_json", payload.to_string())
@@ -1168,4 +1213,50 @@ fn conjure_alt(scene: &str, style: &str) -> String {
     }
     let cut: String = full.chars().take(1023).collect();
     format!("{}\u{2026}", cut.trim_end())
+}
+
+/// Button custom_id binding a conjured message to its creator and archive key.
+/// Discord caps custom_id at 100 chars; ids are <= 20, keys ~35.
+fn forget_id(who_id: &str, s3key: &str) -> String {
+    format!("forget|{who_id}|{s3key}")
+}
+
+/// The forget worker. A component interaction's own token may edit or
+/// delete the message it came from, so the bot deletes its reply without
+/// ever holding a bot token (which this project refuses to store). Then the
+/// archive forgets too, so /dreams stops listing it. (The edge cache keeps
+/// the bare image URL for a while; the gallery no longer points at it.)
+async fn forget_worker(job: Value) {
+    let token = job["token"].as_str().unwrap_or_default();
+    let url = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
+    let http = reqwest::Client::new();
+    // The type-6 acknowledgement races this invocation; give Discord a beat.
+    for attempt in 0..3u64 {
+        if matches!(http.delete(&url).send().await, Ok(r) if r.status().is_success()) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500 * (attempt + 1))).await;
+    }
+
+    let s3key = job["s3key"].as_str().unwrap_or("");
+    let Ok(bucket) = std::env::var("SITE_BUCKET") else { return };
+    if s3key.is_empty() || !s3key.starts_with("conjured/") {
+        return;
+    }
+    let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
+    let s3 = aws_sdk_s3::Client::new(&cfg);
+    let _ = s3.delete_object().bucket(&bucket).key(s3key).send().await;
+    let mkey = "conjured/manifest.json";
+    if let Ok(o) = s3.get_object().bucket(&bucket).key(mkey).send().await {
+        if let Some(mut entries) = o.body.collect().await.ok()
+            .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b.into_bytes()).ok())
+        {
+            entries.retain(|e| e["key"].as_str() != Some(s3key));
+            let _ = s3.put_object().bucket(&bucket).key(mkey)
+                .body(aws_sdk_s3::primitives::ByteStream::from(serde_json::to_vec(&entries).unwrap_or_default()))
+                .content_type("application/json")
+                .cache_control("no-cache")
+                .send().await;
+        }
+    }
 }
