@@ -1,6 +1,7 @@
 ---
 name: "Episode III: What the Dark Remembers"
 number: 3
+date: "2026-10-30"
 description: Down into the Glowdeep — giggle-spores, a snot rocket for the ages, a false mate by a glowing lake, a hook horror under a collapsing tunnel, Auntie Moth's lantern cart, and a fog that knows your name.
 ---
 
