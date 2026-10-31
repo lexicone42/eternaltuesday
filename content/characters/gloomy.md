@@ -68,8 +68,6 @@ spellcasting:
       expended: 0
   cantrips:
     - "Dancing Lights"
-    - "Guidance"
-    - "Produce Flame"
   preparedSpells:
     - "Hunter's Mark"
 
@@ -101,6 +99,8 @@ equipment:
       quantity: 1
     - name: "Crossbow Bolt Case"
       quantity: 1
+    - name: "Crossbow Bolt Case"
+      quantity: 1
     - name: "Arrows"
       quantity: 20
     - name: "Sprig of Mistletoe"
@@ -123,6 +123,10 @@ equipment:
       quantity: 10
     - name: "Waterskin"
       quantity: 1
+    - name: "Bolts"
+      quantity: 20
+    - name: "Bolts"
+      quantity: 20
 
 relationships:
   - entity: doom
@@ -204,6 +208,8 @@ features:
   - name: "Weapon Mastery"
     source: "Feat"
   - name: "Dark Bargain"
+    source: "Feat"
+  - name: "Archery"
     source: "Feat"
 tags:
   - party

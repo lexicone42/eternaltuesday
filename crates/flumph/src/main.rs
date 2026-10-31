@@ -501,6 +501,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn conjure_alt_text_fits_discord_cap() {
+        assert_eq!(conjure_alt("Radek and the orb", "eclipse"), "Radek and the orb \u{2014} style eclipse");
+        let long = conjure_alt(&"x".repeat(2000), "afterdark");
+        assert!(long.chars().count() <= 1024);
+        assert!(long.ends_with('\u{2026}'));
+    }
+
+    #[test]
     fn content_pack_is_player_safe() {
         let c = content();
         assert!(c.get("monsters").is_none(), "monsters must NEVER ship in the bot");
@@ -1135,13 +1143,29 @@ async fn conjure_worker(job: Value) {
         }
     }
 
-    // PATCH the deferred message with the image attached.
-    let caption = format!("\u{1f52e} *{}* \u{2014} style **{}**, dreamt for {}{}",
-        job["scene"].as_str().unwrap_or(""), job["style"].as_str().unwrap_or(""),
-        job["who"].as_str().unwrap_or("someone"), permanent);
+    // PATCH the deferred message with the image attached. The scene and
+    // style ride as the attachment's alt text (shown on hover, read by screen
+    // readers, 1024-char cap) so the channel sees the picture, not the prompt.
+    let caption = format!("\u{1f52e} dreamt for {}{}", job["who"].as_str().unwrap_or("someone"), permanent);
+    let alt = conjure_alt(job["scene"].as_str().unwrap_or(""), job["style"].as_str().unwrap_or(""));
+    let payload = json!({
+        "content": caption,
+        "attachments": [{"id": 0, "filename": "conjured.png", "description": alt}],
+    });
     let form = reqwest::multipart::Form::new()
-        .text("payload_json", json!({"content": caption}).to_string())
+        .text("payload_json", payload.to_string())
         .part("files[0]", reqwest::multipart::Part::bytes(png)
             .file_name("conjured.png").mime_str("image/png").unwrap());
     let _ = http.patch(&followup).multipart(form).send().await;
+}
+
+/// Hover text for a conjured image: "<scene> \u{2014} style <style>", trimmed
+/// to Discord's 1024-char attachment-description limit on a char boundary.
+fn conjure_alt(scene: &str, style: &str) -> String {
+    let full = format!("{scene} \u{2014} style {style}");
+    if full.chars().count() <= 1024 {
+        return full;
+    }
+    let cut: String = full.chars().take(1023).collect();
+    format!("{}\u{2026}", cut.trim_end())
 }
