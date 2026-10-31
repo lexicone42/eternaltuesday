@@ -296,6 +296,13 @@ pub struct Character {
     pub background: Option<String>,
     #[serde(default)]
     pub alignment: Option<String>,
+    /// Session slug where this entity first stepped into the chronicle
+    /// (and the latest, if different). The session page builds its
+    /// "appearing in this episode" strip from these.
+    #[serde(default)]
+    pub first_appearance: Option<String>,
+    #[serde(default)]
+    pub last_appearance: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
@@ -493,6 +500,13 @@ pub struct Location {
     pub points_of_interest: Vec<String>,
     #[serde(default)]
     pub notable_events: Vec<String>,
+    /// Session slug where this entity first stepped into the chronicle
+    /// (and the latest, if different). The session page builds its
+    /// "appearing in this episode" strip from these.
+    #[serde(default)]
+    pub first_appearance: Option<String>,
+    #[serde(default)]
+    pub last_appearance: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
@@ -529,10 +543,143 @@ pub struct Faction {
     pub symbol: Option<String>,
     #[serde(default)]
     pub motto: Option<String>,
+    /// Session slug where this entity first stepped into the chronicle
+    /// (and the latest, if different). The session page builds its
+    /// "appearing in this episode" strip from these.
+    #[serde(default)]
+    pub first_appearance: Option<String>,
+    #[serde(default)]
+    pub last_appearance: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
     pub relationships: Vec<Relationship>,
+}
+
+/// A named foe of the chronicle — a creature the party actually met, as
+/// opposed to the SRD bestiary. Narrative only: no stat blocks live here,
+/// and these never reach the bot pack.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Enemy {
+    pub name: String,
+    pub subtype: String,
+    #[serde(default)]
+    pub status: Status,
+    #[serde(default = "default_true_visibility")]
+    pub visibility: Visibility,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub base_monster: Option<String>,
+    #[serde(default)]
+    pub cr: Option<String>,
+    #[serde(default)]
+    pub creature_type: Option<String>,
+    #[serde(default)]
+    pub customizations: Vec<String>,
+    #[serde(default)]
+    pub legendary_actions: Vec<String>,
+    #[serde(default)]
+    pub lair_actions: Vec<String>,
+    #[serde(default)]
+    pub faction: Option<String>,
+    #[serde(default)]
+    pub master: Option<String>,
+    #[serde(default)]
+    pub minions: Vec<String>,
+    #[serde(default)]
+    pub lair: Option<String>,
+    #[serde(default)]
+    pub territory: Vec<String>,
+    /// Session slugs where the party met it.
+    #[serde(default)]
+    pub encounters: Vec<String>,
+    #[serde(default)]
+    pub defeats: Vec<Defeat>,
+    #[serde(default)]
+    pub relationships: Vec<Relationship>,
+    #[serde(default)]
+    pub first_appearance: Option<String>,
+    #[serde(default)]
+    pub last_appearance: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Defeat {
+    pub session: String,
+    #[serde(default)]
+    pub method: Option<String>,
+    #[serde(default)]
+    pub defeated_by: Vec<String>,
+}
+
+/// A thing of the chronicle — found, traded, carried. Distinct from the
+/// SRD magic-item vault: these are the party's own objects.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Item {
+    pub name: String,
+    pub subtype: String,
+    #[serde(default)]
+    pub status: Status,
+    #[serde(default = "default_true_visibility")]
+    pub visibility: Visibility,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub base_item: Option<String>,
+    #[serde(default)]
+    pub magic_item: Option<String>,
+    #[serde(default)]
+    pub rarity: Option<String>,
+    #[serde(default)]
+    pub attunement: bool,
+    #[serde(default)]
+    pub attunement_requirements: Option<String>,
+    #[serde(default)]
+    pub properties: Vec<String>,
+    #[serde(default)]
+    pub charges: Option<u32>,
+    #[serde(default)]
+    pub max_charges: Option<u32>,
+    #[serde(default)]
+    pub current_owner: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub ownership_history: Vec<Ownership>,
+    #[serde(default)]
+    pub creator: Option<String>,
+    #[serde(default)]
+    pub creation_date: Option<String>,
+    #[serde(default)]
+    pub significance: Option<String>,
+    #[serde(default)]
+    pub secrets: Vec<String>,
+    #[serde(default)]
+    pub relationships: Vec<Relationship>,
+    #[serde(default)]
+    pub first_appearance: Option<String>,
+    #[serde(default)]
+    pub last_appearance: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Ownership {
+    pub owner: String,
+    #[serde(default)]
+    pub acquired_in: Option<String>,
+    #[serde(default)]
+    pub lost_in: Option<String>,
+    #[serde(default)]
+    pub method: Option<String>,
 }
 
 /// A session chronicle — the tale as told, one entry per session.

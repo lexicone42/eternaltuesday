@@ -6,6 +6,7 @@ visibility: public
 description: The Feywild's underside — its Underdark — where the glow curdles into something older.
 parentLocation: the-feywild
 childLocations:
+  - the-glowdeep
   - the-afterdark
 terrain: root-tunnel, fungal cavern, and drowned glade
 climate: no season reaches this deep

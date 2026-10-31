@@ -10,6 +10,7 @@ relationships:
     type: resident
 tags:
   - the-afterdark
+firstAppearance: session-ii
 ---
 
 Pip guards the bridge with three riddles and the unshakable confidence of a knight four inches tall. The party answered *a map*, *footsteps*, and *fire*, and were granted passage — plus an errand of state: tell Bramblecup that Pip says hello.

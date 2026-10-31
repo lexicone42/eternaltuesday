@@ -6,7 +6,7 @@
 //! assets/site.css (the union of the .astro scoped styles, deduped).
 
 use crate::content::Entry;
-use crate::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, MagicItem, Monster, Spell, Status};
+use crate::models::{Character, CharacterSubtype, Enemy, Faction, GlossaryTerm, Item, Location, MagicItem, Monster, Spell, Status};
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 use std::collections::HashMap;
 
@@ -658,12 +658,144 @@ pub fn faction_page(entry: &Entry<Faction>) -> Markup {
     )
 }
 
+/// "Kin & Bonds" — the relationship aside, shared by every entity kind.
+pub fn rels_aside(title: &str, rels: &[crate::models::Relationship], lookup: &Lookup) -> Markup {
+    html! {
+        @if !rels.is_empty() {
+            aside class="rels" {
+                h2 class="rels__title" { (title) }
+                ul class="rels__list" {
+                    @for rel in rels {
+                        li class="rel" {
+                            span class="rel__type" { (rel.kind) }
+                            @if let Some((name, path)) = lookup.get(&rel.entity) {
+                                a class="rel__ent" href=(path) { (name) }
+                            } @else {
+                                span class="rel__ent" { (rel.entity) }
+                            }
+                            @if let Some(n) = &rel.note { span class="rel__note" { (n) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn linked(lookup: &Lookup, slug: &str) -> Markup {
+    match lookup.get(slug) {
+        Some((name, path)) => html! { a href=(path) { (name) } },
+        None => html! { (slug.replace('-', " ")) },
+    }
+}
+
+/// A foe's page — narrative, encounters, and how it ended (if it did).
+pub fn enemy_page(entry: &Entry<Enemy>, lookup: &Lookup, sessions: &Lookup) -> Markup {
+    let e = &entry.meta;
+    let body = html! {
+        article class="entity" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), (&e.name, None)]))
+            header class="ehead" {
+                span class="sigil sigil--lg" aria-hidden="true" { (sigil(&e.name)) }
+                div {
+                    p class="ekind" { "Foe · " (e.subtype.replace('-', " ")) }
+                    h1 class="ename" { (e.name) }
+                    @if e.status != Status::Active { span class="estatus" { (e.status.label()) } }
+                    @if let Some(d) = &e.description { p class="edesc" { (d) } }
+                }
+            }
+            dl class="details" {
+                @if let Some(t) = &e.creature_type { div class="detail" { dt { "Kind" } dd { (t) } } }
+                @if let Some(cr) = &e.cr { div class="detail" { dt { "Challenge" } dd { (cr) } } }
+                @if let Some(l) = &e.lair { div class="detail" { dt { "Lair" } dd { (linked(lookup, l)) } } }
+                @if let Some(m) = &e.master { div class="detail" { dt { "Serves" } dd { (linked(lookup, m)) } } }
+                @if !e.encounters.is_empty() {
+                    div class="detail" { dt { "Met in" } dd {
+                        @for (i, sl) in e.encounters.iter().enumerate() {
+                            @if i > 0 { ", " }
+                            (linked(sessions, sl))
+                        }
+                    } }
+                }
+                @for d in &e.defeats {
+                    div class="detail" { dt { "Fell in" } dd {
+                        (linked(sessions, &d.session))
+                        @if let Some(m) = &d.method { " — " (m) }
+                        @if !d.defeated_by.is_empty() {
+                            " (" @for (i, who) in d.defeated_by.iter().enumerate() { @if i > 0 { ", " } (linked(lookup, who)) } ")"
+                        }
+                    } }
+                }
+            }
+            @if !e.tags.is_empty() {
+                ul class="tags" { @for t in &e.tags { li class="tag" { (t) } } }
+            }
+            div class="prose" { (PreEscaped(&entry.body_html)) }
+            (rels_aside("Ties", &e.relationships, lookup))
+            footer class="efoot" { a class="back" href="/reference" { "\u{2190} back to reference" } }
+        }
+    };
+    base(&format!("{} · The Afterdark", e.name), e.description.as_deref().unwrap_or("A foe of the Afterdark."), body)
+}
+
+/// A thing's page — what it is, who holds it, where it has been.
+pub fn item_page(entry: &Entry<Item>, lookup: &Lookup, sessions: &Lookup) -> Markup {
+    let it = &entry.meta;
+    let body = html! {
+        article class="entity" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), (&it.name, None)]))
+            header class="ehead" {
+                span class="sigil sigil--lg" aria-hidden="true" { (sigil(&it.name)) }
+                div {
+                    p class="ekind" { "Thing · " (it.subtype.replace('-', " ")) }
+                    h1 class="ename" { (it.name) }
+                    @if it.status != Status::Active { span class="estatus" { (it.status.label()) } }
+                    @if let Some(d) = &it.description { p class="edesc" { (d) } }
+                }
+            }
+            dl class="details" {
+                @if let Some(r) = &it.rarity { div class="detail" { dt { "Rarity" } dd { (r.replace('-', " ")) } } }
+                @if it.attunement {
+                    div class="detail" { dt { "Attunement" } dd { (it.attunement_requirements.as_deref().unwrap_or("required")) } }
+                }
+                @if let Some(o) = &it.current_owner { div class="detail" { dt { "Held by" } dd { (linked(lookup, o)) } } }
+                @if let Some(l) = &it.location { div class="detail" { dt { "Last seen" } dd { (linked(lookup, l)) } } }
+                @if let (Some(c), Some(m)) = (it.charges, it.max_charges) { div class="detail" { dt { "Charges" } dd { (c) " / " (m) } } }
+                @if let Some(f) = &it.first_appearance { div class="detail" { dt { "Found in" } dd { (linked(sessions, f)) } } }
+            }
+            @if !it.properties.is_empty() {
+                ul class="tags" { @for p in &it.properties { li class="tag" { (p) } } }
+            }
+            div class="prose" { (PreEscaped(&entry.body_html)) }
+            @if !it.ownership_history.is_empty() {
+                aside class="rels" {
+                    h2 class="rels__title" { "Hands it has passed through" }
+                    ul class="rels__list" {
+                        @for o in &it.ownership_history {
+                            li class="rel" {
+                                span class="rel__ent" { (linked(lookup, &o.owner)) }
+                                @if let Some(m) = &o.method { span class="rel__note" { (m) } }
+                                @if let Some(sl) = &o.acquired_in { span class="rel__note" { "(" (linked(sessions, sl)) ")" } }
+                            }
+                        }
+                    }
+                }
+            }
+            (rels_aside("Ties", &it.relationships, lookup))
+            footer class="efoot" { a class="back" href="/reference" { "\u{2190} back to reference" } }
+        }
+    };
+    base(&format!("{} · The Afterdark", it.name), it.description.as_deref().unwrap_or("A thing of the Afterdark."), body)
+}
+
 /// Reference page — port of reference.astro (codex + cast + hidden flumph door).
 pub fn reference_page(
     pcs: &[&Entry<Character>],
     npcs: &[&Entry<Character>],
     locations: &[Entry<Location>],
     factions: &[Entry<Faction>],
+    enemies: &[&Entry<Enemy>],
+    items: &[&Entry<Item>],
     spell_count: usize,
     glossary_count: usize,
     monster_count: usize,
@@ -749,6 +881,22 @@ pub fn reference_page(
                         div class="codex__head" { span class="codex__name" { "Factions" } span class="codex__count" { (factions.len()) } }
                         ul class="codex__list" {
                             @for e in factions { li { a class="codex__link" href={ "/factions/" (e.slug) } { (e.meta.name) } } }
+                        }
+                    }
+                    @if !enemies.is_empty() {
+                        div class="codex__group" {
+                            div class="codex__head" { span class="codex__name" { "Foes" } span class="codex__count" { (enemies.len()) } }
+                            ul class="codex__list" {
+                                @for e in enemies { li { a class="codex__link" href={ "/enemies/" (e.slug) } { (e.meta.name) } } }
+                            }
+                        }
+                    }
+                    @if !items.is_empty() {
+                        div class="codex__group" {
+                            div class="codex__head" { span class="codex__name" { "Things" } span class="codex__count" { (items.len()) } }
+                            ul class="codex__list" {
+                                @for e in items { li { a class="codex__link" href={ "/items/" (e.slug) } { (e.meta.name) } } }
+                            }
                         }
                     }
                 }
@@ -1757,8 +1905,22 @@ pub fn sessions_index(sessions: &[Entry<crate::models::SessionLog>]) -> Markup {
     base("Chronicle \u{00b7} The Afterdark", "The campaign chronicle.", body)
 }
 
+/// One line of an episode's cast strip — derived from entity frontmatter
+/// (`firstAppearance`, `lastAppearance`, `encounters`, `acquiredIn`), so the
+/// DM's narrative is never edited to carry links.
+#[derive(Debug, Clone)]
+pub struct CastEntry {
+    pub name: String,
+    pub path: String,
+    /// "Cast" | "Places" | "Foes" | "Things" — the strip groups by this.
+    pub group: &'static str,
+    pub note: Option<String>,
+}
+
+pub const CAST_GROUPS: [&str; 4] = ["Cast", "Places", "Foes", "Things"];
+
 /// A single session's chronicle page.
-pub fn session_page(e: &Entry<crate::models::SessionLog>) -> Markup {
+pub fn session_page(e: &Entry<crate::models::SessionLog>, cast: &[CastEntry]) -> Markup {
     let m = &e.meta;
     let body = html! {
         article class="page prose" {
@@ -1774,6 +1936,27 @@ pub fn session_page(e: &Entry<crate::models::SessionLog>) -> Markup {
                 }
             }
             div class="prose-body" { (PreEscaped(e.body_html.clone())) }
+            @if !cast.is_empty() {
+                aside class="cast" {
+                    h2 class="cast__title" { "Appearing in this episode" }
+                    @for g in CAST_GROUPS {
+                        @let members: Vec<&CastEntry> = cast.iter().filter(|c| c.group == g).collect();
+                        @if !members.is_empty() {
+                            div class="cast__group" {
+                                span class="cast__kind" { (g) }
+                                ul class="cast__list" {
+                                    @for c in members {
+                                        li class="cast__item" {
+                                            a class="cast__link" href=(c.path) { (c.name) }
+                                            @if let Some(n) = &c.note { span class="cast__note" { (n) } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             footer class="pfoot" { a class="back" href="/sessions" { "\u{2190} the chronicle" } }
         }
     };

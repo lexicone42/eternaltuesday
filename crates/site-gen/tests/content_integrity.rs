@@ -5,7 +5,7 @@
 //! missing audio file blocks the deploy instead of 404ing in production.
 
 use site_gen::content::{Entry, load_collection};
-use site_gen::models::{Character, Faction, GlossaryTerm, Location, MagicItem, Monster, Spell};
+use site_gen::models::{Character, Enemy, Faction, GlossaryTerm, Item, Location, MagicItem, Monster, SessionLog, Spell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +18,9 @@ struct World {
     characters: Vec<Entry<Character>>,
     locations: Vec<Entry<Location>>,
     factions: Vec<Entry<Faction>>,
+    enemies: Vec<Entry<Enemy>>,
+    items: Vec<Entry<Item>>,
+    sessions: Vec<Entry<SessionLog>>,
     spells: Vec<Entry<Spell>>,
     glossary: Vec<Entry<GlossaryTerm>>,
     public: PathBuf,
@@ -30,6 +33,9 @@ fn load() -> World {
         characters: load_collection(&content.join("characters")).expect("characters parse"),
         locations: load_collection(&content.join("locations")).expect("locations parse"),
         factions: load_collection(&content.join("factions")).expect("factions parse"),
+        enemies: load_collection(&content.join("enemies")).expect("enemies parse"),
+        items: load_collection(&content.join("items")).expect("items parse"),
+        sessions: load_collection(&content.join("sessions")).expect("sessions parse"),
         spells: load_collection(&content.join("spells")).expect("spells parse"),
         glossary: load_collection(&content.join("glossary")).expect("glossary parse"),
         public: root.join("public"),
@@ -43,7 +49,13 @@ impl World {
             .map(|e| e.slug.as_str())
             .chain(self.locations.iter().map(|e| e.slug.as_str()))
             .chain(self.factions.iter().map(|e| e.slug.as_str()))
+            .chain(self.enemies.iter().map(|e| e.slug.as_str()))
+            .chain(self.items.iter().map(|e| e.slug.as_str()))
             .collect()
+    }
+
+    fn session_slugs(&self) -> HashSet<&str> {
+        self.sessions.iter().map(|e| e.slug.as_str()).collect()
     }
 
     /// A site-absolute asset path like /audio/x.mp3 must exist under public/.
@@ -100,15 +112,68 @@ fn eggs_and_portraits_point_at_real_files() {
 fn relationships_resolve() {
     let w = load();
     let slugs = w.entity_slugs();
-    for e in &w.characters {
-        for r in &e.meta.relationships {
+    let check = |owner: &str, rels: &[site_gen::models::Relationship]| {
+        for r in rels {
             assert!(
                 slugs.contains(r.entity.as_str()),
-                "{}: relationship target '{}' is not a known entity",
-                e.slug,
+                "{owner}: relationship target '{}' is not a known entity",
                 r.entity
             );
         }
+    };
+    for e in &w.characters { check(&e.slug, &e.meta.relationships); }
+    for e in &w.locations { check(&e.slug, &e.meta.relationships); }
+    for e in &w.enemies { check(&e.slug, &e.meta.relationships); }
+    for e in &w.items { check(&e.slug, &e.meta.relationships); }
+}
+
+/// Every episode an entity claims to appear in must be a real chronicle
+/// page — the cast strip on /sessions/<slug> is built from these.
+#[test]
+fn appearances_point_at_real_episodes() {
+    let w = load();
+    let sessions = w.session_slugs();
+    let slugs = w.entity_slugs();
+    let check = |owner: &str, field: &str, val: &str| {
+        assert!(sessions.contains(val), "{owner}: {field} '{val}' is not a chronicle episode");
+    };
+    for e in &w.characters {
+        if let Some(s) = &e.meta.first_appearance { check(&e.slug, "firstAppearance", s); }
+        if let Some(s) = &e.meta.last_appearance { check(&e.slug, "lastAppearance", s); }
+    }
+    for e in &w.locations {
+        if let Some(s) = &e.meta.first_appearance { check(&e.slug, "firstAppearance", s); }
+        if let Some(s) = &e.meta.last_appearance { check(&e.slug, "lastAppearance", s); }
+    }
+    for e in &w.factions {
+        if let Some(s) = &e.meta.first_appearance { check(&e.slug, "firstAppearance", s); }
+        if let Some(s) = &e.meta.last_appearance { check(&e.slug, "lastAppearance", s); }
+    }
+    for e in &w.enemies {
+        let m = &e.meta;
+        if let Some(s) = &m.first_appearance { check(&e.slug, "firstAppearance", s); }
+        if let Some(s) = &m.last_appearance { check(&e.slug, "lastAppearance", s); }
+        for s in &m.encounters { check(&e.slug, "encounters", s); }
+        for d in &m.defeats {
+            check(&e.slug, "defeats.session", &d.session);
+            for who in &d.defeated_by {
+                assert!(slugs.contains(who.as_str()), "{}: defeatedBy '{who}' is not a known entity", e.slug);
+            }
+        }
+        if let Some(l) = &m.lair { assert!(slugs.contains(l.as_str()), "{}: lair '{l}' unknown", e.slug); }
+        if let Some(x) = &m.master { assert!(slugs.contains(x.as_str()), "{}: master '{x}' unknown", e.slug); }
+    }
+    for e in &w.items {
+        let m = &e.meta;
+        if let Some(s) = &m.first_appearance { check(&e.slug, "firstAppearance", s); }
+        if let Some(s) = &m.last_appearance { check(&e.slug, "lastAppearance", s); }
+        for o in &m.ownership_history {
+            assert!(slugs.contains(o.owner.as_str()), "{}: owner '{}' is not a known entity", e.slug, o.owner);
+            if let Some(s) = &o.acquired_in { check(&e.slug, "acquiredIn", s); }
+            if let Some(s) = &o.lost_in { check(&e.slug, "lostIn", s); }
+        }
+        if let Some(o) = &m.current_owner { assert!(slugs.contains(o.as_str()), "{}: currentOwner '{o}' unknown", e.slug); }
+        if let Some(l) = &m.location { assert!(slugs.contains(l.as_str()), "{}: location '{l}' unknown", e.slug); }
     }
 }
 

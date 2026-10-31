@@ -7,6 +7,7 @@ visibility: public
 description: A dour deep gnome guide, hired to lead the party through the safer deep paths — but only as far as the Trembling Gate. She does not enter the deep deep, and she does not finish sentences that begin with "Balskyn."
 tags:
   - the-afterdark
+firstAppearance: session-ii
 ---
 
 Wrenn's advice comes unsalted and free of comfort. Her first and most repeated: **darkvision cannot be fully trusted below.** Stock light. More than you think. Then more.

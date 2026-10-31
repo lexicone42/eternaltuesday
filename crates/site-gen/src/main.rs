@@ -7,7 +7,7 @@
 
 use site_gen::templates;
 use site_gen::content::{Entry, load_collection};
-use site_gen::models::{Character, CharacterSubtype, Faction, GlossaryTerm, Location, MagicItem, Monster, SessionLog, Spell, Visibility};
+use site_gen::models::{Character, CharacterSubtype, Enemy, Faction, GlossaryTerm, Item, Location, MagicItem, Monster, SessionLog, Spell, Visibility};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
@@ -66,6 +66,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     monsters.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
     let mut magic_items: Vec<Entry<MagicItem>> = load_collection(&content.join("magic-items"))?;
     magic_items.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
+    // The chronicle's own foes and things (not the SRD bestiary/vault).
+    // Only public ones get pages, search entries, or a place in a cast strip.
+    let all_enemies: Vec<Entry<Enemy>> = load_collection(&content.join("enemies"))?;
+    let enemies: Vec<&Entry<Enemy>> = all_enemies.iter().filter(|e| e.meta.visibility == Visibility::Public).collect();
+    let all_items: Vec<Entry<Item>> = load_collection(&content.join("items"))?;
+    let items: Vec<&Entry<Item>> = all_items.iter().filter(|e| e.meta.visibility == Visibility::Public).collect();
 
     let mut pcs: Vec<&Entry<Character>> = characters
         .iter()
@@ -89,6 +95,66 @@ fn main() -> Result<(), Box<dyn Error>> {
     for e in &locations {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/locations/{}", e.slug)));
     }
+    for e in &enemies {
+        lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/enemies/{}", e.slug)));
+    }
+    for e in &items {
+        lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/items/{}", e.slug)));
+    }
+    // Session slug -> (episode name, path), for "met in" / "found in" links.
+    let session_lookup: templates::Lookup = sessions
+        .iter()
+        .map(|e| (e.slug.clone(), (e.meta.name.clone(), format!("/sessions/{}", e.slug))))
+        .collect();
+
+    // ---- Episode cast strips, derived from entity frontmatter ----
+    // The DM's narrative is never edited to carry links; instead every entity
+    // says which episodes it appeared in, and the episode page lists them.
+    let mut cast: HashMap<String, Vec<templates::CastEntry>> = HashMap::new();
+    {
+        let mut add = |session: &Option<String>, name: &str, path: String, group: &'static str, note: Option<String>| {
+            if let Some(sl) = session {
+                let list = cast.entry(sl.clone()).or_default();
+                if !list.iter().any(|c| c.path == path) {
+                    list.push(templates::CastEntry { name: name.to_string(), path, group, note });
+                }
+            }
+        };
+        for e in characters.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+            let note = e.meta.race.clone().filter(|_| e.meta.subtype == CharacterSubtype::Npc);
+            for s in [&e.meta.first_appearance, &e.meta.last_appearance] {
+                add(s, &e.meta.name, format!("/characters/{}", e.slug), "Cast", note.clone());
+            }
+        }
+        for e in locations.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+            for s in [&e.meta.first_appearance, &e.meta.last_appearance] {
+                add(s, &e.meta.name, format!("/locations/{}", e.slug), "Places", Some(e.meta.subtype.replace('-', " ")));
+            }
+        }
+        for e in factions.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+            for s in [&e.meta.first_appearance, &e.meta.last_appearance] {
+                add(s, &e.meta.name, format!("/factions/{}", e.slug), "Cast", Some("faction".into()));
+            }
+        }
+        for e in &enemies {
+            let note = e.meta.defeats.iter().find_map(|d| d.method.clone());
+            let mentions = e.meta.encounters.iter().cloned().map(Some)
+                .chain([e.meta.first_appearance.clone(), e.meta.last_appearance.clone()]);
+            for s in mentions {
+                add(&s, &e.meta.name, format!("/enemies/{}", e.slug), "Foes", note.clone());
+            }
+        }
+        for e in &items {
+            let mentions = e.meta.ownership_history.iter().filter_map(|o| o.acquired_in.clone()).map(Some)
+                .chain([e.meta.first_appearance.clone(), e.meta.last_appearance.clone()]);
+            for s in mentions {
+                add(&s, &e.meta.name, format!("/items/{}", e.slug), "Things", e.meta.description.clone().map(|d| d.chars().take(80).collect()));
+            }
+        }
+    }
+    for list in cast.values_mut() {
+        list.sort_by(|a, b| a.name.cmp(&b.name));
+    }
     // Spell display-name -> slug, for linking sheet spells into the spellbook.
     // Keyed by normalized name so DDB-imported straight apostrophes match the
     // SRD's curly ones (e.g. Hunter's Mark vs Hunter’s Mark).
@@ -110,6 +176,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     for e in &factions {
         search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/factions/{}", e.slug), kind: "faction", text: e.meta.description.clone().unwrap_or_default() });
+    }
+    for e in &enemies {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/enemies/{}", e.slug), kind: "foe", text: e.meta.description.clone().unwrap_or_default() });
+    }
+    for e in &items {
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/items/{}", e.slug), kind: "thing", text: e.meta.description.clone().unwrap_or_default() });
     }
     for e in &spells {
         search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/spells/{}", e.slug), kind: "spell", text: format!("{} {} — {}", e.meta.level_label(), e.meta.school, &e.meta.description.chars().take(140).collect::<String>()) });
@@ -248,6 +320,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         write_page(&out, &format!("factions/{}", e.slug), templates::faction_page(e))?;
         pages += 1;
     }
+    for e in &enemies {
+        write_page(&out, &format!("enemies/{}", e.slug), templates::enemy_page(e, &lookup, &session_lookup))?;
+        pages += 1;
+    }
+    for e in &items {
+        write_page(&out, &format!("items/{}", e.slug), templates::item_page(e, &lookup, &session_lookup))?;
+        pages += 1;
+    }
     for e in &spells {
         write_page(&out, &format!("spells/{}", e.slug), templates::spell_page(e))?;
         pages += 1;
@@ -280,7 +360,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "dreams", templates::dreams_page())?;
     write_page(&out, "sessions", templates::sessions_index(&sessions))?;
     for e in &sessions {
-        write_page(&out, &format!("sessions/{}", e.slug), templates::session_page(e))?;
+        let strip = cast.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
+        write_page(&out, &format!("sessions/{}", e.slug), templates::session_page(e, strip))?;
         pages += 1;
     }
     write_glance_content(&out, &pcs, &spells)?;
@@ -298,7 +379,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(
         &out,
         "reference",
-        templates::reference_page(&pcs, &npcs, &locations, &factions, spell_count, glossary_count, monsters.len(), magic_items.len(), music_count),
+        templates::reference_page(&pcs, &npcs, &locations, &factions, &enemies, &items, spell_count, glossary_count, monsters.len(), magic_items.len(), music_count),
     )?;
     pages += 1;
     write_page(&out, "music", templates::music_page(&characters))?;

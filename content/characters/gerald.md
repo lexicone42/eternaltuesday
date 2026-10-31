@@ -10,6 +10,7 @@ relationships:
     type: resident
 tags:
   - the-afterdark
+firstAppearance: session-ii
 ---
 
 Gerald attends the bridge alongside Pip and contributes nothing to the conversation, because Gerald cannot talk.

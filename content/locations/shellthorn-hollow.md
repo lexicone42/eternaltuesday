@@ -11,6 +11,7 @@ pointsOfInterest:
   - The Grand Slime racing green — where legends (and one snail) are made
   - The shrine to Eilistraee — quiet, save one traveler
   - Bramblecup's hall — where information has a price and the price has an audience
+firstAppearance: session-ii
 ---
 
 Shellthorn Hollow is what happens when a village decides a colossal hollow stump is not an obstacle but a floor plan. Its year turns around the Grand Slime, and its history now records a jet-black champion whose victory smelled faintly of thunder and glitter.

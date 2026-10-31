@@ -12,6 +12,7 @@ relationships:
 tags:
   - mascot
   - the-afterdark
+firstAppearance: session-ii
 ---
 
 Nobody expected Gloom Slaad to win. Least of all Gloom Slaad, who — witnesses agree — appeared to expect nothing at all, ever, from anything.

@@ -10,6 +10,7 @@ relationships:
     type: resident
 tags:
   - the-afterdark
+firstAppearance: session-ii
 ---
 
 The shrine to Eilistraee in Shellthorn Hollow does not get many visitors. It had one: road-worn, quiet, drow.

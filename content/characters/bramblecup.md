@@ -10,6 +10,7 @@ relationships:
     type: resident
 tags:
   - the-afterdark
+firstAppearance: session-ii
 ---
 
 Bramblecup runs Shellthorn Hollow the way a good innkeep runs a taproom: everything is negotiable, everything has a price, and the price is usually a favor with an audience.
