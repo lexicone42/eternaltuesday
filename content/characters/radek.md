@@ -13,7 +13,8 @@ egg: /audio/brother-radek.mp3
 
 race: "Human"
 class: "Warlock"
-level: 2
+subclass: "Great Old One Patron"
+level: 3
 background: "Hermit"
 alignment: "True Neutral"
 
@@ -32,12 +33,12 @@ abilityScores:
 
 combat:
   ac: 12
-  hp: 17
-  maxHp: 17
+  hp: 30
+  maxHp: 30
   speed: 30
   initiative: 1
   proficiencyBonus: 2
-  hitDice: "2d8"
+  hitDice: "3d8"
 
 savingThrows:
   wis: true
@@ -95,16 +96,23 @@ spellcasting:
   spellSaveDC: 13
   spellAttackBonus: 5
   pactSlots:
-    level: 1
+    level: 2
     total: 2
     expended: 0
   cantrips:
     - "Chill Touch"
     - "Eldritch Blast"
+  preparedSpells:
+    - "Detect Thoughts"
+    - "Dissonant Whispers"
+    - "Phantasmal Force"
+    - "Tasha's Hideous Laughter"
   knownSpells:
+    - "Armor of Agathys"
     - "Find Familiar"
     - "Hellish Rebuke"
     - "Hex"
+    - "Hold Person"
     - "Mage Armor"
 
 counters:
@@ -116,15 +124,15 @@ features:
   - name: Otherworldly Patron
     source: class
     level: 1
-    description: The terms of the pact are not yet spoken aloud. Something answered from the dark, and Radek answered back.
+    description: Something answered from the dark, and Radek answered back. It is older than the dark, and it has noticed him.
   - name: Pact Magic
     source: class
     level: 1
-    description: Two 1st-level pact slots, recovered on a short or long rest.
+    description: Two 2nd-level pact slots, recovered on a short or long rest.
   - name: Eldritch Invocations
     source: class
     level: 2
-    description: Two invocations known.
+    description: Three invocations known — Agonizing Blast, Armor of Shadows, Pact of the Chain.
   - name: Magical Cunning
     source: class
     level: 1
@@ -146,6 +154,14 @@ features:
     source: "Warlock"
   - name: "Hermit Ability Score Improvements"
     source: "Feat"
+  - name: "Awakened Mind"
+    source: "Warlock"
+  - name: "Great Old One Spells"
+    source: "Warlock"
+  - name: "Psychic Spells"
+    source: "Warlock"
+  - name: "Warlock Subclass"
+    source: "Warlock"
 
 equipment:
   currency:
