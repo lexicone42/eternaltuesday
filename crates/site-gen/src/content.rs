@@ -68,8 +68,35 @@ pub fn load_collection<T: DeserializeOwned>(dir: &Path) -> Result<Vec<Entry<T>>,
 /// Normalize a display name for matching: curly apostrophes (SRD style)
 /// and straight apostrophes (D&D Beyond imports) must compare equal.
 pub fn normalize_name(s: &str) -> String {
-    s.replace('\u{2019}', "'")
+    let s = s.replace('\u{2019}', "'");
+    SRD_RENAMES
+        .iter()
+        .find(|(from, _)| from.eq_ignore_ascii_case(&s))
+        .map(|(_, to)| (*to).to_string())
+        .unwrap_or(s)
 }
+
+/// D&D Beyond (and players) use the 2024 PHB names; SRD 5.2 dropped the
+/// wizards' names from these spells. Both spellings resolve to one page.
+const SRD_RENAMES: &[(&str, &str)] = &[
+    ("Tasha's Hideous Laughter", "Hideous Laughter"),
+    ("Melf's Acid Arrow", "Acid Arrow"),
+    ("Mordenkainen's Magnificent Mansion", "Magnificent Mansion"),
+    ("Mordenkainen's Private Sanctum", "Private Sanctum"),
+    ("Mordenkainen's Faithful Hound", "Faithful Hound"),
+    ("Mordenkainen's Sword", "Arcane Sword"),
+    ("Leomund's Tiny Hut", "Tiny Hut"),
+    ("Leomund's Secret Chest", "Secret Chest"),
+    ("Otto's Irresistible Dance", "Irresistible Dance"),
+    ("Otiluke's Resilient Sphere", "Resilient Sphere"),
+    ("Otiluke's Freezing Sphere", "Freezing Sphere"),
+    ("Rary's Telepathic Bond", "Telepathic Bond"),
+    ("Drawmij's Instant Summons", "Instant Summons"),
+    ("Nystul's Magic Aura", "Arcanist's Magic Aura"),
+    ("Tenser's Floating Disk", "Floating Disk"),
+    ("Evard's Black Tentacles", "Black Tentacles"),
+    ("Bigby's Hand", "Arcane Hand"),
+];
 
 /// Render markdown to HTML. Raw inline HTML in the source (used for links in
 /// some entity bodies) passes through, matching Astro's markdown pipeline.

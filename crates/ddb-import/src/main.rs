@@ -6,7 +6,7 @@
 //!
 //! Usage:
 //!   ddb-import <id-or-url>            # print markdown to stdout
-//!   ddb-import <id-or-url> --write    # write src/content/characters/<slug>.md
+//!   ddb-import <id-or-url> --write    # write content/characters/<slug>.md (merges if it exists)
 //!   ddb-import <id-or-url> --slug bob # force the slug/filename
 //!   ddb-import --file resp.json       # map a saved API response (offline)
 //!   ddb-import --sync-all [--write]   # refresh every character with a ddbId:
@@ -320,6 +320,22 @@ fn modifier(score: i32) -> i32 {
     (score - 10).div_euclid(2)
 }
 
+/// Hit points granted by modifiers: feats like Tough and lineage traits like
+/// Dwarven Toughness arrive as `bonus hit-points-per-level` (× total level);
+/// a flat `bonus hit-points` is added once. DDB applies both on top of
+/// `baseHitPoints`, so ignoring them under-reported every Tough character.
+fn hp_from_modifiers(d: &Ddb, total_level: i32) -> i32 {
+    all_modifiers(d)
+        .into_iter()
+        .filter(|m| m.kind.as_deref() == Some("bonus"))
+        .map(|m| match m.sub_type.as_deref() {
+            Some("hit-points-per-level") => m.value.unwrap_or(0) * total_level,
+            Some("hit-points") => m.value.unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
+}
+
 fn all_modifiers(d: &Ddb) -> Vec<&Modifier> {
     ["race", "class", "background", "item", "feat", "condition"]
         .iter()
@@ -501,7 +517,7 @@ fn to_markdown(d: &Ddb) -> String {
 
     let max_hp = d
         .override_hit_points
-        .unwrap_or(d.base_hit_points + con_mod * total_level + d.bonus_hit_points.unwrap_or(0));
+        .unwrap_or(d.base_hit_points + con_mod * total_level + d.bonus_hit_points.unwrap_or(0) + hp_from_modifiers(d, total_level));
 
     let sk = skills(d, &scores, pb);
     let perception = sk.iter().find(|s| s.name == "Perception");
@@ -1159,9 +1175,26 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     if write {
         let dest = Path::new("content/characters").join(format!("{slug}.md"));
-        fs::write(&dest, &md)?;
-        eprintln!("✓ Wrote {}", dest.display());
-        eprintln!("  Review AC (derived), add spell slots, set player, and download the portrait.");
+        // An existing file is curated content: refresh only the DDB-owned
+        // blocks, exactly as --sync-all does. A fresh stub only ever lands on
+        // a slug nobody has written yet.
+        if let Ok(existing) = fs::read_to_string(&dest) {
+            match merge_character(&existing, &md) {
+                Some((merged, changed)) if !changed.is_empty() => {
+                    fs::write(&dest, &merged)?;
+                    eprintln!("✓ {slug}: updated {}", changed.join(", "));
+                }
+                Some(_) => eprintln!("= {slug}: already in sync"),
+                None => {
+                    eprintln!("✗ {}: no frontmatter fence — refusing to overwrite curated content", dest.display());
+                    exit(1);
+                }
+            }
+        } else {
+            fs::write(&dest, &md)?;
+            eprintln!("✓ Wrote {}", dest.display());
+            eprintln!("  Review AC (derived), add spell slots, set player, and download the portrait.");
+        }
     } else {
         print!("{md}");
         eprintln!("\n(slug: {slug} — pass --write to save to content/characters/{slug}.md)");
@@ -1229,6 +1262,21 @@ mod tests {
             Some("165387978")
         );
         assert_eq!(parse_id("abc").as_deref(), None);
+    }
+
+    #[test]
+    fn tough_adds_two_hit_points_per_level() {
+        let mut d = Ddb::default();
+        d.modifiers.insert(
+            "feat".into(),
+            vec![
+                Modifier { kind: Some("bonus".into()), sub_type: Some("hit-points-per-level".into()), value: Some(2), ..Default::default() },
+                Modifier { kind: Some("bonus".into()), sub_type: Some("hit-points".into()), value: Some(3), ..Default::default() },
+                Modifier { kind: Some("set".into()), sub_type: Some("hit-points-per-level".into()), value: Some(99), ..Default::default() },
+            ],
+        );
+        assert_eq!(hp_from_modifiers(&d, 3), 9);
+        assert_eq!(hp_from_modifiers(&Ddb::default(), 3), 0);
     }
 
     #[test]
