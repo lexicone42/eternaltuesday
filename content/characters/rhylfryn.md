@@ -1,14 +1,14 @@
 ---
-name: Rhylfryn Baenrret
+name: Sparkly McTwilight
 type: character
 subtype: pc
 status: active
-player: newly seated
-description: An elf cleric newly come to the table, called down into the dark by something that does not explain itself. The party has questions about the surname. So does he.
+player: Creed4Now
+description: A travel-worn drow cleric met at the shrine to Eilistraee in Shellthorn Hollow, drawn into the party's orbit just as the road turned downward. His sheet once read Rhylfryn Baenrret; he answers to Sparkly now, a name chosen to stand beside Doom and Gloomy.
 appearance: A tall elf with slate-blue skin, white hair swept up and back, golden eyes, and pale ritual markings across his face; chain shirt under a dark mantle, warhammer and holy symbol at his belt.
 portrait: /img/rhylfryn.jpeg
 ddbId: 168137599
-race: "Elf"
+race: "Elf (Drow)"
 class: "Cleric"
 level: 2
 background: "Sage"
@@ -176,11 +176,21 @@ features:
   - name: "Runestones"
     source: "Feat"
 
+firstAppearance: session-ii
+
+relationships:
+  - entity: shellthorn-hollow
+    type: met at the shrine of Eilistraee
+
 tags:
   - party
   - the-afterdark
 ---
 
-The newest member of the party. What god answers his prayers this far down, and why an elf of *that* family name walks toward the Afterdark instead of away from it — both remain to be seen.
+The shrine to Eilistraee in Shellthorn Hollow does not get many visitors. It had one: road-worn, quiet, drow. He joined the party's orbit at the exact moment their journey bent toward the Underdark — the kind of timing that is either providence or its opposite. In the Feydark, the difference matters.
+
+His sheet once read **Rhylfryn Baenrret**, and the party had questions about the surname. He has since taken the name **Sparkly McTwilight**, which settles nothing about the surname and everything about whose side of the table he sits on: Doom and Gloomy McGloomface finally have a third.
+
+What god answers his prayers this far down, and why a drow of *that* family walks toward the Afterdark instead of away from it — both remain to be seen.
 
 What the sheet does say: he arrived wearing chain under a scholar's robe, carrying a warhammer he clearly knows how to use, and praying with **Light on his lips** — the first at-will light this party has ever had. The dark noticed.
