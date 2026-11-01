@@ -249,6 +249,11 @@ pub enum Action {
         #[serde(default)]
         class_line: Option<String>,
     },
+    /// GM-only: the display name the table shows. Characters get renamed
+    /// (a sheet imported as "Rhylfryn" now answers to "Sparkly"); the slug is
+    /// the identity and never moves, so only the label changes. Trimmed,
+    /// capped, and an empty name is a no-op.
+    SetName(String),
 }
 
 fn one_u8() -> u8 {
@@ -478,6 +483,12 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
                 }
             }
         }
+        Action::SetName(name) => {
+            let name: String = name.trim().chars().take(64).collect();
+            if !name.is_empty() {
+                s.name = name;
+            }
+        }
         Action::SetCounters(counters) => {
             let mut next: Vec<Counter> = Vec::new();
             for mut c in counters {
@@ -554,6 +565,7 @@ mod tests {
             .prop_map(Action::SetCounters),
             (1i32..45, proptest::option::of("[A-Za-z ]{0,12}"))
                 .prop_map(|(max_hp, class_line)| Action::SetVitals { max_hp, class_line }),
+            "[A-Za-z ]{0,12}".prop_map(Action::SetName),
         ]
     }
 
@@ -967,6 +979,7 @@ mod tests {
              Action::SetCounters(vec![Counter { name: "Second Wind".into(), max: 2, used: 0, recharge: Recharge::ShortOne }])),
             (r#"{"kind":"set_vitals","value":{"max_hp":16,"class_line":"Elf Cleric 2"}}"#,
              Action::SetVitals { max_hp: 16, class_line: Some("Elf Cleric 2".into()) }),
+            (r#"{"kind":"set_name","value":"Sparkly McTwilight"}"#, Action::SetName("Sparkly McTwilight".into())),
             (r#"{"kind":"toggle_slot","value":2}"#, Action::ToggleSlot(2)),
             (r#"{"kind":"short_rest"}"#, Action::ShortRest),
             (r#"{"kind":"long_rest"}"#, Action::LongRest),
@@ -978,6 +991,17 @@ mod tests {
         // n defaults to 1 when omitted (the common single-use tap).
         let a: Action = serde_json::from_str(r#"{"kind":"spend_counter","value":{"name":"Second Wind"}}"#).unwrap();
         assert_eq!(a, Action::SpendCounter { name: "Second Wind".into(), n: 1 });
+    }
+
+    #[test]
+    fn set_name_relabels_without_moving_the_slug() {
+        let s = apply(SheetState::new("rhylfryn", "Rhylfryn", 16), Action::SetName("  Sparkly McTwilight ".into()));
+        assert_eq!(s.name, "Sparkly McTwilight");
+        assert_eq!(s.slug, "rhylfryn");
+        let s = apply(s, Action::SetName("   ".into()));
+        assert_eq!(s.name, "Sparkly McTwilight", "blank rename is a no-op");
+        let s = apply(s, Action::SetName("x".repeat(200)));
+        assert_eq!(s.name.chars().count(), 64);
     }
 
     #[test]

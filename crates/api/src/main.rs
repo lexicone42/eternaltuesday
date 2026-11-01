@@ -183,6 +183,7 @@ fn action_allowed(claims: &auth::Claims, action: &Action) -> Result<(), &'static
         Action::SetSlots { .. } if !claims.is_gm() => Err("slot totals are the DM's ledger"),
         Action::SetCounters(_) if !claims.is_gm() => Err("counter definitions are the DM's ledger"),
         Action::SetVitals { .. } if !claims.is_gm() => Err("vitals are the DM's ledger"),
+        Action::SetName(_) if !claims.is_gm() => Err("names are the DM's ledger"),
         _ => Ok(()),
     }
 }

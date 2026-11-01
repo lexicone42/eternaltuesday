@@ -33,6 +33,7 @@ function actText(a){
     case 'set_slots': return 'redefined spell slots';
     case 'set_counters': return 'redefined counters';
     case 'set_vitals': return 'leveled up (max hp '+a.value.max_hp+')';
+    case 'set_name': return 'is now called '+a.value;
     default: return a.kind;
   }
 }
