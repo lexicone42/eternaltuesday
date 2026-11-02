@@ -165,7 +165,7 @@ features:
 
 equipment:
   currency:
-    gp: 65
+    gp: 25
   mundane:
     - name: "Leather"
       quantity: 1
@@ -176,6 +176,8 @@ equipment:
     - name: "Sickle"
       quantity: 1
     - name: "Backpack"
+      quantity: 1
+    - name: "Healer's Kit"
       quantity: 1
     - name: "Book"
       quantity: 1
