@@ -60,7 +60,7 @@ spellcasting:
   spellAttackBonus: 5
   spellSlots:
     - level: 1
-      total: 2
+      total: 3
   cantrips:
     - "Chill Touch"
     - "Dancing Lights"

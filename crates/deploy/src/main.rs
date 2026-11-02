@@ -48,11 +48,12 @@ async fn main() -> Result<()> {
         "api-bootstrap" => api_bootstrap(&args).await,
         "seed-states" => seed_states(&args).await,
         "migrate-sheets" => migrate_sheets(&args).await,
+        "gm-action" => gm_action(&args).await,
         "invite" => invite(&args).await,
         "bot-bootstrap" => bot_bootstrap(&args).await,
         "delete" => delete(&args).await,
         _ => {
-            eprintln!("usage: deploy <synth|deploy|auth|api-bootstrap|seed-states|invite|bot-bootstrap|delete> [args]");
+            eprintln!("usage: deploy <synth|deploy|auth|api-bootstrap|seed-states|migrate-sheets|gm-action|invite|bot-bootstrap|delete> [args]");
             std::process::exit(2);
         }
     }
@@ -740,6 +741,72 @@ async fn migrate_sheets(args: &[String]) -> Result<()> {
         eprintln!("  ✓ {} migrated ({shape}, {} counters)", live.slug, live.counters.len());
     }
     eprintln!("migrate-sheets: {migrated} migrated, {skipped} already done");
+    Ok(())
+}
+
+/// Apply ONE GM action to a live sheet from the control plane — the same
+/// read-modify-write the API does, run under human AWS creds instead of a
+/// Cognito GM token. For level-up nights when nobody has a token handy.
+/// Goes through `sheet_model::apply` (same rules as the table), keeps the
+/// optimistic version lock, and lands in the activity log as "gm:cli" so the
+/// /dm feed shows it like any other GM action. Never bypass this with a raw
+/// DynamoDB write: an old-shape put strips typed fields.
+async fn gm_action(args: &[String]) -> Result<()> {
+    let slug = required(args, "--slug")?;
+    let action_json = required(args, "--action")?;
+    let api_stack = arg(args, "--api-stack").unwrap_or_else(|| "AfterdarkApiStack".into());
+    let action: sheet_model::Action = serde_json::from_str(&action_json)
+        .map_err(|e| format!("--action is not a valid sheet action: {e}"))?;
+
+    let config = aws().await;
+    let cfnc = cfn::Client::new(&config);
+    let table = stack_output(&cfnc, &api_stack, "StateTableOutput").await?;
+    let db = aws_sdk_dynamodb::Client::new(&config);
+    use aws_sdk_dynamodb::types::AttributeValue;
+
+    let out = db.get_item().table_name(&table)
+        .key("slug", AttributeValue::S(slug.clone()))
+        .send().await?;
+    let Some(item) = out.item() else {
+        return Err(format!("{slug}: no live sheet (seed-states first)").into());
+    };
+    let state_json = item.get("state").and_then(|v| v.as_s().ok()).cloned()
+        .ok_or_else(|| format!("{slug}: item has no state attribute"))?;
+    let version = item.get("version").and_then(|v| v.as_n().ok())
+        .and_then(|n| n.parse::<u64>().ok())
+        .ok_or_else(|| format!("{slug}: item has no version"))?;
+    let live: sheet_model::SheetState = serde_json::from_str(&state_json)?;
+    if !live.is_migrated() {
+        return Err(format!("{slug}: sheet is pre-migration — run migrate-sheets first").into());
+    }
+
+    let mut next = sheet_model::apply(live, action.clone());
+    sheet_model::sync_legacy_mirror(&mut next);
+
+    // Same log shape the API writes (who/gm/at/action), same cap of 10.
+    let mut log: Vec<serde_json::Value> = item.get("log")
+        .and_then(|v| v.as_s().ok())
+        .and_then(|j| serde_json::from_str(j).ok())
+        .unwrap_or_default();
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    log.push(serde_json::json!({ "who": "gm:cli", "gm": true, "at": at, "action": action }));
+    if log.len() > 10 {
+        let cut = log.len() - 10;
+        log.drain(..cut);
+    }
+
+    db.put_item().table_name(&table)
+        .item("slug", AttributeValue::S(next.slug.clone()))
+        .item("state", AttributeValue::S(serde_json::to_string(&next)?))
+        .item("version", AttributeValue::N((version + 1).to_string()))
+        .item("updated_by", AttributeValue::S("gm:cli".into()))
+        .item("log", AttributeValue::S(serde_json::to_string(&log)?))
+        .condition_expression("version = :v")
+        .expression_attribute_values(":v", AttributeValue::N(version.to_string()))
+        .send().await
+        .map_err(|e| format!("{slug}: put failed ({e}) — someone wrote concurrently; rerun"))?;
+    eprintln!("  ✓ {} v{} -> v{}: {} | hp {}/{} | {}", next.slug, version, version + 1, next.name, next.hp, next.max_hp, next.class_line);
     Ok(())
 }
 
