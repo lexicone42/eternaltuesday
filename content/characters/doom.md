@@ -11,7 +11,8 @@ egg: /audio/doom-and-gloom.mp3
 
 race: "Elf"
 class: "Paladin"
-level: 2
+subclass: "Oath of Devotion"
+level: 3
 background: "Soldier"
 alignment: "Chaotic Good"
 
@@ -25,12 +26,12 @@ abilityScores:
 
 combat:
   ac: 18
-  hp: 18
-  maxHp: 18
+  hp: 25
+  maxHp: 25
   speed: 30
   initiative: 1
   proficiencyBonus: 2
-  hitDice: "2d10"
+  hitDice: "3d10"
 
 savingThrows:
   wis: true
@@ -62,7 +63,7 @@ spellcasting:
   spellAttackBonus: 4
   spellSlots:
     - level: 1
-      total: 2
+      total: 3
       expended: 0
   cantrips:
     - "Dancing Lights"
@@ -70,8 +71,14 @@ spellcasting:
     - "Sacred Flame"
   preparedSpells:
     - "Divine Smite"
+    - "Protection from Evil and Good"
+    - "Shield of Faith"
   knownSpells:
     - "Bless"
+    - "Cure Wounds"
+    - "Detect Evil and Good"
+    - "Faerie Fire"
+    - "Heroism"
 
 equipment:
   currency:
@@ -135,9 +142,12 @@ toolProficiencies:
 
 counters:
   - name: Lay on Hands
-    max: 10
+    max: 15
     recharge: long
-  - name: Divine Smite
+  - name: Channel Divinity
+    max: 2
+    recharge: short_one
+  - name: Faerie Fire
     max: 1
     recharge: long
   - name: Potion of Healing
@@ -177,6 +187,15 @@ features:
     source: "Feat"
   - name: "Dark Bargain"
     source: "Feat"
+  - name: "Oath of Devotion Spells"
+    source: "Paladin"
+  - name: "Sacred Weapon"
+    source: "Paladin"
+  - name: "Channel Divinity"
+    source: "Paladin"
+  - name: "Paladin Subclass"
+    source: "Paladin"
+
 tags:
   - party
   - the-afterdark
