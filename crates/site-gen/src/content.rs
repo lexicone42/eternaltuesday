@@ -105,7 +105,9 @@ pub fn markdown_to_html(md: &str) -> String {
     let parser = Parser::new_ext(md, opts);
     let mut out = String::new();
     html::push_html(&mut out, parser);
-    out
+    // Body art sits below the fold; the header portrait (rendered by the
+    // template, not here) stays eager.
+    out.replace("<img src=", "<img loading=\"lazy\" decoding=\"async\" src=")
 }
 
 #[cfg(test)]

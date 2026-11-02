@@ -8,7 +8,7 @@ status: active
 player: bryan_e42
 description: A hermit who came back down the mountain with a voice in his ear and a bargain already struck.
 ambience: pact
-portrait: /img/radek.jpeg
+portrait: /img/radek.webp
 egg: /audio/brother-radek.mp3
 
 race: "Human"
@@ -206,11 +206,11 @@ Radek went up the mountain to be alone with a question, and did not come down al
 
 He does not talk about the winter he spent up there, or what he agreed to in order to survive it. He is quiet, watchful, and unfailingly polite to things other people cannot see. When the pact wants something, his eyes go somewhere else for a moment — and then he is back, and the eldritch light is already gathering at his fingertips.
 
-![Leaving the arrangement](/img/radek-walking-away.png)
+![Leaving the arrangement](/img/radek-walking-away.webp)
 
 *Leaving. The orb came with him. The terms did too.*
 
-![Reading the fine print](/img/radek-gaze-orb.png)
+![Reading the fine print](/img/radek-gaze-orb.webp)
 
 *Some nights he studies it. Some nights it studies back.*
 

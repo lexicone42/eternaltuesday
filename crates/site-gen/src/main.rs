@@ -352,6 +352,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "glossary", templates::glossary_index(&glossary))?;
     write_page(&out, "party", templates::party_page(&pcs))?;
     write_page(&out, "eternal-tuesday", templates::tuesday_page())?;
+    write_page(&out, "mcgloomface", templates::mcgloomface_page())?;
     write_page(&out, "search", templates::search_page(search.len()))?;
     write_page(&out, "login", templates::login_page())?;
     write_page(&out, "table", templates::table_page())?;

@@ -18,6 +18,8 @@ const FLUMPH_JS: &str = include_str!("../assets/flumph.js");
 const LISTFILTER_JS: &str = include_str!("../assets/listfilter.js");
 const TUESDAY_CSS: &str = include_str!("../assets/tuesday.css");
 const TUESDAY_JS: &str = include_str!("../assets/tuesday.js");
+const MCGLOOMFACE_CSS: &str = include_str!("../assets/mcgloomface.css");
+const MCGLOOMFACE_JS: &str = include_str!("../assets/mcgloomface.js");
 const SEARCH_JS: &str = include_str!("../assets/search.js");
 const TABLE_JS: &str = include_str!("../assets/table.js");
 const DM_JS: &str = include_str!("../assets/dm.js");
@@ -191,6 +193,7 @@ pub fn index_page(
                 p class="foot__line" { "Two Tuesdays down. The rest is descent." }
                 p class="foot__mark" {
                     a class="foot__link" href="/eternal-tuesday" { "eternaltuesday.com" }
+                    " · " a class="foot__link" href="/mcgloomface" { "House McGloomface" }
                     " · " span { "MMXXVI · forged in Rust" }
                 }
             }
@@ -1235,6 +1238,15 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
         Plan { class: "warlock", role: "Blaster · Utility", func: "Eldritch Blast on tap; Hex, a familiar, and a pact best left unexamined.", subclass: "Archfey Patron", why: "An Unseelie archfey fits \"something answered from the dark\" — and wires Radek straight into the Gloaming Court and the Ondergang." },
         Plan { class: "cleric", role: "Healer · Anchor", func: "Keeps the line standing. Healing Word is on the sheet — the party finally has someone to pick them up off the floor from thirty feet away, on a bonus action.", subclass: "Domain TBD", why: "AC 16, 14 HP at level one, and the party's first at-will Light cantrip — the roster's new brightest object. Which power answers his prayers this far down is a question the campaign intends to ask." },
     ];
+    // What the level-3 sheets actually said, where the projection and the
+    // player disagreed. Keyed on the chosen subclass as DDB spells it.
+    fn chosen_note(subclass: &str) -> Option<&'static str> {
+        match subclass {
+            "Oath of Devotion" => Some("Devotion, not Ancients: the projection reached for fey green, and the player reached for the oldest oath there is. Sacred Weapon puts his Charisma on the sword, and Protection from Evil and Good is always prepared — the party now carries a light that fiends and fey specifically dislike."),
+            "Great Old One Patron" => Some("Great Old One, not Archfey: whatever answered from the dark, it was not fey. It was older. Awakened Mind lets him speak into anyone's head without a sound, and Psychic Spells reshape his list for a mind that has already been read."),
+            _ => None,
+        }
+    }
     let plan_for = |class: Option<&str>| -> Option<&Plan> {
         class.and_then(|c| PLANS.iter().find(|p| p.class == c.to_lowercase()))
     };
@@ -1275,7 +1287,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", None)]))
             header class="phead" {
                 h1 class="ptitle" { "The Party" }
-                p class="psub" { "Five souls, one descent. Here is how they fit together — and where each of them could go when the sheets are unsealed at level 3." }
+                p class="psub" { "Six souls, one descent. Here is how they fit together — and, now that level 3 has come for the first of them, which roads were taken and which still lie open." }
             }
 
             section class="section" {
@@ -1319,11 +1331,11 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 ul class="bullets" {
                     li { strong { "Doom is the true anvil" } " — AC 18 (chain mail + shield), STR 17, Athletics +5, Divine Smite prepared. The wall the party stands behind now has math." }
                     li { strong { "The oath was taken against orders" } " — Doom is a " em { "Soldier" } " who came out " em { "chaotic" } " good: a man who learned exactly which orders deserve following. He also carries the party's two healing potions — the shared coin lives in the live treasury these days." }
-                    li { strong { "The sturdiest is still Gloomy" } " — 20 HP to Doom's and Grozz's 18, Radek's 17, and Hiram's 13. Don't spend the ranger like he's fragile." }
+                    li { strong { "The sturdiest was Gloomy" } " — at level one. Level 3 reshuffled the ledger: Radek's Tough feat puts the warlock at 30, Doom stands at 25, and Gloomy's 20 waits for his own level-up. Still: don't spend the ranger like he's fragile." }
                     li { strong { "Grozz is secretly a scholar" } " — INT 15 with Arcana and Nature proficiency, plus a longbow and seventy arrows. He's the second lore-checker and a real archer when the door holds itself." }
                     li { strong { "The party face is the hermit" } " — Radek's CHA 17 and Deception +5 beat everyone. Doom adds Intimidation +4, so the party can lie or threaten — but " em { "nobody has Persuasion" } ". Diplomacy will be improvised." }
                     li { strong { "Gloomy is the whole scouting department" } " — Perception +6 with expertise (passive 16), Stealth +5, Sleight of Hand +5, and thieves' tools. Locks, traps, watches, ambushes: his." }
-                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — and the last two unsealings finished the set: Hiram brought Find Familiar and Fire Bolt; Rhylfryn brought Bless, Healing Word, and the party's first at-will Light. All six sheets are fact now." }
+                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — and the last two unsealings finished the set: Hiram brought Find Familiar and Fire Bolt; Sparkly brought Bless, Healing Word, and the party's first at-will Light. All six sheets are fact now — and Doom's Lay on Hands pool and Radek's second pact slot are on the live table." }
                 }
             }
 
@@ -1332,7 +1344,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 p class="prose-p" {
                     "The campaign is named for darkness, and the sheets make it a real tactical problem: "
                     strong { "Grozz and Radek are human and Hiram is a halfling — none of them can see in the dark." }
-                    " Only the McGloomface brothers can. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, and BOTH brothers were born with " em { "Dancing Lights" } " — but every flame does two things at once:"
+                    " Only the three drow can — the McGloomface brothers and Sparkly. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, and all three drow were born with " em { "Dancing Lights" } " — but every flame does two things at once:"
                 }
                 ul class="bullets" {
                     li { strong { "Marching order is a light decision." } " The drow scout beyond the lamplight; the humans hold the middle where the light is; nobody with a torch stands next to Gloomy when he's sneaking." }
@@ -1363,7 +1375,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                         }
                     }
                     @if !uncovered.is_empty() {
-                        p class="lede" { "\u{2605} expertise. Nobody yet proficient: " (uncovered.join(", ")) " — the gaps are where the dice get scary. (Rhylfryn may yet cover some.)" }
+                        p class="lede" { "\u{2605} expertise. Nobody yet proficient: " (uncovered.join(", ")) " — the gaps are where the dice get scary." }
                     }
                 }
             }
@@ -1380,16 +1392,24 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
             section class="section" {
                 h2 class="section__title" { "Subclass Paths" }
-                p class="lede" { "Ideas, not instructions — thematic picks for a fey campaign. The choice is always the player's." }
+                p class="lede" { "Ideas, not instructions — thematic picks for a fey campaign. The choice is always the player's, and two of them have now chosen." }
                 ul class="paths" {
                     @for e in pcs {
                         @if let Some(p) = plan_for(e.meta.class.as_deref()) {
                             li class="path" {
                                 div class="path__head" {
                                     a class="path__name" href={ "/characters/" (e.slug) } { (e.meta.name) }
-                                    span class="path__pick" { (e.meta.class.as_deref().unwrap_or("")) " → " (p.subclass) }
+                                    @if let Some(chosen) = e.meta.subclass.as_deref() {
+                                        span class="path__pick path__pick--chosen" { (e.meta.class.as_deref().unwrap_or("")) " → " (chosen) " · chosen" }
+                                    } @else {
+                                        span class="path__pick" { (e.meta.class.as_deref().unwrap_or("")) " → " (p.subclass) " · projected" }
+                                    }
                                 }
-                                p class="path__why" { (p.why) }
+                                @if let Some(chosen) = e.meta.subclass.as_deref() {
+                                    p class="path__why" { (chosen_note(chosen).unwrap_or(p.why)) }
+                                } @else {
+                                    p class="path__why" { (p.why) }
+                                }
                             }
                         }
                     }
@@ -1404,7 +1424,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     };
     base(
         "The Party · The Afterdark",
-        "How the five fit together — roles, combos, and where each class could go at level 3.",
+        "How the six fit together — roles, combos, and the subclass roads taken or still open.",
         body,
     )
 }
@@ -1948,4 +1968,98 @@ pub fn session_page(e: &Entry<crate::models::SessionLog>, cast: &[CastEntry]) ->
     };
     base(&format!("{} \u{00b7} The Afterdark", m.name),
         m.description.as_deref().unwrap_or("A chapter of the chronicle."), body)
+}
+
+/// House McGloomface — the register of the dour. Self-contained like the
+/// Tuesday page: its own sheet, its own script, no site chrome. The names on
+/// the register are the party's own; the petition office is deterministic so a
+/// ruling can be shared by link.
+pub fn mcgloomface_page() -> Markup {
+    struct Row { name: &'static str, href: Option<&'static str>, status: &'static str, class: &'static str, line: Markup }
+    let admitted = [
+        Row { name: "Gloomy McGloomface", href: Some("/characters/gloomy"), status: "Founding member", class: "", line: html! { "The original. Sees in the dark; " em { "prefers" } " it." } },
+        Row { name: "Doom McGloomface", href: Some("/characters/doom"), status: "Founding member", class: "", line: html! { "Carries the light in the family. The family has filed a complaint." } },
+        Row { name: "Sparkly McTwilight", href: Some("/characters/rhylfryn"), status: "Special dispensation", class: " entry__status--pending", line: html! { "Audited for sufficient gloom. Failed. Admitted anyway: twilight is gloom with ambitions. " em { "Surname pending ratification." } } },
+    ];
+    let declined = [
+        Row { name: "Radek", href: Some("/characters/radek"), status: "Declined", class: " entry__status--declined", line: html! { "Prior contract on file. See " a href="/characters/clawd" { "Clause 7(c)" } "." } },
+        Row { name: "Grozz Ulmhauer", href: Some("/characters/grozz"), status: "Declined", class: " entry__status--declined", line: html! { "Name already at maximum volume." } },
+        Row { name: "Hiram Hibernia Hellion", href: Some("/characters/hiram"), status: "Declined", class: " entry__status--declined", line: html! { "Alliteration incompatible with house style." } },
+        Row { name: "The Flumph", href: Some("/flumph"), status: "Not in the SRD", class: " entry__status--declined", line: html! { "Not in the SRD. Not in the register. Still here." } },
+    ];
+    let entry = |i: usize, r: &Row| html! {
+        li class="entry" {
+            span class="entry__no" { (format!("{:02}", i + 1)) }
+            @if let Some(h) = r.href { a class="entry__name" href=(h) { (r.name) } } @else { span class="entry__name" { (r.name) } }
+            span class={ "entry__status" (r.class) } { (r.status) }
+            p class="entry__line" { (r.line) }
+        }
+    };
+    html! {
+        (DOCTYPE)
+        html lang="en" {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                title { "House McGloomface · Eternal Tuesday" }
+                meta name="description" content="The register of House McGloomface: the admitted, the declined, and the Office of Dour Nomenclature, now accepting petitions.";
+                meta name="theme-color" content="#07070c";
+                link rel="icon" href="/favicon.svg" type="image/svg+xml";
+                meta property="og:type" content="website";
+                meta property="og:title" content="House McGloomface";
+                meta property="og:description" content="Petition for a dour name. The committee rules on Tuesdays.";
+                style { (PreEscaped(MCGLOOMFACE_CSS)) }
+            }
+            body {
+                main class="office" {
+                    p class="eyebrow" { "Office of Dour Nomenclature · est. a Tuesday" }
+                    h1 class="house" { "House McGloomface" small { "a register of the admitted, the declined, and the pending" } }
+                    p class="motto" { "Semper tenebrae. Mostly." }
+
+                    section class="ledger" aria-labelledby="adm" {
+                        h2 id="adm" class="ledger__title" { "The Register" span { "admitted" } }
+                        ol class="entries" {
+                            @for (i, r) in admitted.iter().enumerate() { (entry(i, r)) }
+                        }
+                    }
+                    section class="ledger" aria-labelledby="dec" {
+                        h2 id="dec" class="ledger__title" { "Petitions Refused" span { "declined" } }
+                        ol class="entries" {
+                            @for (i, r) in declined.iter().enumerate() { (entry(i, r)) }
+                        }
+                    }
+
+                    section class="petition" aria-labelledby="pet" {
+                        h2 id="pet" class="petition__title" { "Petition for Admission" }
+                        p class="petition__help" { "Enter a name. The committee will rule. The committee's rulings are final, deterministic, and only occasionally kind." }
+                        form id="petition" class="petition__form" {
+                            label class="sr-only" for="petitioner" style="position:absolute;left:-9999px" { "Your name" }
+                            input id="petitioner" class="petition__input" type="text" name="name" maxlength="48" autocomplete="off" placeholder="your name, as you are currently styled" required;
+                            button class="petition__submit" type="submit" { "Submit petition" }
+                        }
+                        div id="cert" class="cert" hidden {
+                            span id="stamp" class="stamp" aria-live="polite" {}
+                            p class="cert__eyebrow" { "Certificate of Nomenclature" }
+                            p class="cert__text" {
+                                "Be it known that " strong id="cert-who" {} " is henceforth styled"
+                                span id="cert-styled" class="cert__styled" {}
+                                span id="cert-house" {}
+                            }
+                            p id="cert-ruling" class="cert__ruling" {}
+                            div class="cert__actions" {
+                                button id="cert-copy" class="cert__copy" type="button" { "Copy the ruling" }
+                            }
+                        }
+                    }
+
+                    footer class="foot" {
+                        a href="/party" { "\u{2190} the party" }
+                        a href="/eternal-tuesday" { "it is tuesday" }
+                        a href="/" { "back to the dark" }
+                    }
+                }
+                script { (PreEscaped(MCGLOOMFACE_JS)) }
+            }
+        }
+    }
 }

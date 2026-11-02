@@ -6,7 +6,7 @@ ddbId: 165267221
 status: active
 player: ffeoG_The_Damned
 description: A fighter who is exactly as subtle as a closing door.
-portrait: /img/grozz.jpeg
+portrait: /img/grozz.webp
 egg: /audio/mighty-grozz.mp3
 
 race: "Human"

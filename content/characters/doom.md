@@ -203,12 +203,12 @@ tags:
 
 Doom carries the light in the family. Where his brother watches from the treeline, Doom walks first into the dark, oath on his lips and something heavier behind his eyes.
 
-![Doom under the moon, shield bearing the crescent](/img/doom-moonlit.jpeg)
+![Doom under the moon, shield bearing the crescent](/img/doom-moonlit.webp)
 
 The sheet tells the shape of the oath: a **soldier** who came out of someone's army *chaotic* good — which is to say, a man who learned exactly which orders deserve following. Chain mail, a shield, and seventeen points of strength stand between the dark and his brother; Divine Smite waits behind the sword for anything that gets past the first warning. He and Gloomy share the family's dancing lights — and seventy-eight gold pieces, which makes him, somewhat against his aesthetic, the party's treasurer.
 
 The oath is a heavy thing. It is not, however, a full-time thing.
 
-![Doom off duty, journaling in the mushroom cave](/img/doom-chillin.jpeg)
+![Doom off duty, journaling in the mushroom cave](/img/doom-chillin.webp)
 
 *Imported from D&D Beyond — third of the party's sheets to be unsealed.*

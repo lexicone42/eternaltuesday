@@ -470,6 +470,7 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .path__name { font-family: var(--font-display); font-size: var(--text-md); color: var(--color-text); text-decoration: none; }
 .path__name:hover { color: var(--color-accent); }
 .path__pick { font-size: var(--text-sm); color: var(--color-accent); }
+.path__pick--chosen { color: var(--ember); }
 .path__why { margin: 0.35rem 0 0; font-size: var(--text-sm); line-height: 1.6; color: var(--color-text-muted); }
 
 /* ---- Full character sheet (port of the Astro character-sheet suite) ---- */

@@ -327,6 +327,8 @@ fn content_type(key: &str) -> &'static str {
         "webp" => "image/webp",
         "ico" => "image/x-icon",
         "woff2" => "font/woff2",
+        "wasm" => "application/wasm",
+        "avif" => "image/avif",
         _ => "application/octet-stream",
     }
 }
