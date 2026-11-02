@@ -2,18 +2,18 @@
 name: "Invisibility"
 level: 2
 school: "illusion"
-castingTime: "Bonus Action"
+castingTime: "Action"
 range: "Touch"
 components:
   - "V"
   - "S"
   - "M"
-material: "a grasshopper’s hind leg"
-duration: "1 minute"
+material: "an eyelash in gum arabic"
+duration: "up to 1 hour"
 concentration: true
 ritual: false
-description: "A creature you touch has the Invisible condition until the spell ends. The spell ends early immediately after the target makes an attack roll, deals damage, or casts a spell. You touch a willing creature. Once on each of its turns until the spell ends, that creature can jump up to 30 feet by spendin..."
-atHigherLevels: "You can target one additional creature for each spell slot level above 1."
+description: "A creature you touch has the Invisible condition until the spell ends. The spell ends early immediately after the target makes an attack roll, deals damage, or casts a spell."
+atHigherLevels: "You can target one additional creature for each spell slot level above 2."
 classes:
   - "Bard"
   - "Sorcerer"
@@ -22,15 +22,6 @@ classes:
 source: "SRD 5.2"
 ---
 
-# Invisibility
+A creature you touch has the Invisible condition until the spell ends. The spell ends early immediately after the target makes an attack roll, deals damage, or casts a spell.
 
-*Level 2 illusion*
-
-**Casting Time:** Bonus Action
-**Range:** Touch
-**Components:** V, S, M (a grasshopper’s hind leg)
-**Duration:** 1 minute
-
-A creature you touch has the Invisible condition until the spell ends. The spell ends early immediately after the target makes an attack roll, deals damage, or casts a spell. You touch a willing creature. Once on each of its turns until the spell ends, that creature can jump up to 30 feet by spending 10 feet of movement.
-
-**At Higher Levels.** You can target one additional creature for each spell slot level above 1.
+**Using a Higher-Level Spell Slot.** You can target one additional creature for each spell slot level above 2.

@@ -7,11 +7,11 @@ range: "Touch"
 components:
   - "V"
   - "M"
-material: "a re y or phosphorescent moss"
+material: "a firefly or phosphorescent moss"
 duration: "1 hour"
 concentration: false
 ritual: false
-description: "You touch one Large or smaller object that isn’t being worn or carried by someone else. Until the spell ends, the object sheds Bright Light in a 20-foot radius and Dim Light for an additional 20 feet. The light can be colored as you like. Covering the object with something opaque blocks the light. T..."
+description: "You touch one Large or smaller object that isn't being worn or carried by someone else. Until the spell ends, the object sheds Bright Light in a 20-foot radius and Dim Light for an additional 20 feet. The light can be colored as you like."
 classes:
   - "Bard"
   - "Cleric"
@@ -20,13 +20,7 @@ classes:
 source: "SRD 5.2"
 ---
 
-# Light
+You touch one Large or smaller object that isn't being worn or carried by someone else. Until the spell ends, the object sheds Bright Light in a 20-foot radius and Dim Light for an additional 20 feet. The light can be colored as you like.
 
-*Evocation cantrip*
+Covering the object with something opaque blocks the light. The spell ends if you cast it again.
 
-**Casting Time:** Action
-**Range:** Touch
-**Components:** V, M (a re y or phosphorescent moss)
-**Duration:** 1 hour
-
-You touch one Large or smaller object that isn’t being worn or carried by someone else. Until the spell ends, the object sheds Bright Light in a 20-foot radius and Dim Light for an additional 20 feet. The light can be colored as you like. Covering the object with something opaque blocks the light. The spell ends if you cast it again.

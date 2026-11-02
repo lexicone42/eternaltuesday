@@ -2,6 +2,7 @@
 //!
 //!   srd-import monsters   # SRD 5.1 bestiary (334) -> content/monsters/
 //!   srd-import items      # SRD 5.2.1 magic items (262) -> content/magic-items/
+//!   srd-import spells     # SRD 5.2 spells (339) -> content/spells/ (keeps existing slugs)
 //!
 //! Data source: dnd5eapi.co. Provenance is labeled honestly per collection:
 //! the API's 2024 (SRD 5.2.x) bestiary is a 3-entry skeleton as of 2026-07,
@@ -288,6 +289,173 @@ fn item_md(it: &MagicItem) -> String {
     f
 }
 
+// ---------------- spells (2024 / SRD 5.2) ----------------
+//
+// Replaces the original PDF-scrape of the SRD 5.2 spell chapter, which lost
+// ligatures ("petri ed"), hyphenated across columns ("Concentra- tion"), and
+// — worst — glued neighbouring spells into one page while handing the first
+// spell the last one's range/components/duration (Hold Person lived inside
+// Hideous Laughter; Project Image wore Protection from Evil and Good's
+// header). The API gives each spell its own structured record.
+
+#[derive(Deserialize)]
+struct Spell {
+    index: String,
+    name: String,
+    level: u8,
+    school: Named,
+    casting_time: String,
+    range: String,
+    components: Vec<String>,
+    #[serde(default)]
+    material: Option<String>,
+    duration: String,
+    #[serde(default)]
+    concentration: bool,
+    #[serde(default)]
+    ritual: bool,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    higher_level: Option<String>,
+    #[serde(default)]
+    classes: Vec<Named>,
+}
+
+/// The API packs the text into one string: paragraphs break on "\n" (with
+/// leading indent), bullet lists ride inline as "• item • item". Tables are
+/// flattened by the API itself; nothing to recover there.
+fn spell_body(desc: &str) -> String {
+    let mut out = String::new();
+    for para in desc.split('\n').map(str::trim).filter(|p| !p.is_empty()) {
+        if para.contains("• ") {
+            let mut parts = para.split("• ").map(str::trim);
+            if let Some(lead) = parts.next() {
+                if !lead.is_empty() {
+                    out.push_str(lead);
+                    out.push_str("\n\n");
+                }
+            }
+            for item in parts.filter(|i| !i.is_empty()) {
+                out.push_str("- ");
+                out.push_str(item);
+                out.push('\n');
+            }
+            out.push('\n');
+        } else {
+            // Some records carry the upgrade paragraph inline; give it the
+            // same bold lead-in the standalone `higher_level` field gets.
+            let bolded = ["Cantrip Upgrade.", "Using a Higher-Level Spell Slot."]
+                .iter()
+                .find(|lead| para.starts_with(*lead))
+                .map(|lead| format!("**{lead}**{}", &para[lead.len()..]));
+            out.push_str(bolded.as_deref().unwrap_or(para));
+            out.push_str("\n\n");
+        }
+    }
+    out
+}
+
+fn spell_md(sp: &Spell) -> String {
+    let mut f = String::new();
+    let w = &mut f;
+    let _ = writeln!(w, "---");
+    let _ = writeln!(w, "name: {}", q(&sp.name));
+    let _ = writeln!(w, "level: {}", sp.level);
+    let _ = writeln!(w, "school: {}", q(&sp.school.name.to_lowercase()));
+    let _ = writeln!(w, "castingTime: {}", q(&sp.casting_time));
+    let _ = writeln!(w, "range: {}", q(&sp.range));
+    let _ = writeln!(w, "components:");
+    for c in &sp.components {
+        let _ = writeln!(w, "  - {}", q(c));
+    }
+    if let Some(m) = sp.material.as_deref().filter(|m| !m.trim().is_empty()) {
+        let _ = writeln!(w, "material: {}", q(m.trim()));
+    }
+    // Stored bare; the page template prefixes "Concentration, " itself.
+    let _ = writeln!(w, "duration: {}", q(&sp.duration));
+    let _ = writeln!(w, "concentration: {}", sp.concentration);
+    let _ = writeln!(w, "ritual: {}", sp.ritual);
+    // Meta/search blurb: the first paragraph, capped.
+    let first = sp.description.split('\n').next().unwrap_or("").trim();
+    let blurb: String = if first.chars().count() > 300 {
+        let cut: String = first.chars().take(297).collect();
+        format!("{}…", cut.trim_end())
+    } else {
+        first.to_string()
+    };
+    let _ = writeln!(w, "description: {}", q(&blurb));
+    if let Some(h) = sp.higher_level.as_deref().filter(|h| !h.trim().is_empty()) {
+        let _ = writeln!(w, "atHigherLevels: {}", q(h.trim()));
+    }
+    if !sp.classes.is_empty() {
+        let _ = writeln!(w, "classes:");
+        for c in &sp.classes {
+            let _ = writeln!(w, "  - {}", q(&c.name));
+        }
+    }
+    let _ = writeln!(w, "source: \"SRD 5.2\"");
+    let _ = writeln!(w, "---");
+    let _ = writeln!(w);
+    // Body is prose only — the template renders the stat block from the
+    // frontmatter, so repeating it here printed every header twice.
+    w.push_str(&spell_body(&sp.description));
+    if let Some(h) = sp.higher_level.as_deref().map(str::trim).filter(|h| !h.is_empty() && !sp.description.contains(h)) {
+        let label = if sp.level == 0 { "Cantrip Upgrade" } else { "Using a Higher-Level Spell Slot" };
+        let _ = writeln!(w, "**{label}.** {h}");
+    }
+    f
+}
+
+/// Name key for matching API spells to files already on disk: the PDF import
+/// slugged names its own way (`hunter-s-mark`), and links may point there.
+fn name_key(s: &str) -> String {
+    s.replace('\u{2019}', "'").to_lowercase()
+}
+
+/// Import spells, keeping existing slugs for spells already on disk and
+/// using the API index for new ones. Non-SRD pages (homebrew, summaries) are
+/// never touched; SRD pages whose name the API no longer knows are reported.
+fn import_spells(out_dir: &Path) -> Result<usize> {
+    fs::create_dir_all(out_dir)?;
+    let mut existing: std::collections::HashMap<String, std::path::PathBuf> = Default::default();
+    let mut srd_on_disk: std::collections::HashSet<String> = Default::default();
+    for e in fs::read_dir(out_dir)? {
+        let path = e?.path();
+        if path.extension().is_none_or(|x| x != "md") {
+            continue;
+        }
+        let raw = fs::read_to_string(&path)?;
+        let name = raw.lines().find_map(|l| l.strip_prefix("name: ")).map(|v| v.trim().trim_matches('"').to_string());
+        let srd = raw.lines().any(|l| l.trim() == "source: \"SRD 5.2\"");
+        if let Some(n) = name {
+            if srd {
+                srd_on_disk.insert(name_key(&n));
+                existing.insert(name_key(&n), path);
+            }
+        }
+    }
+    let list: ListResponse = get_json("/api/2024/spells")?;
+    let total = list.results.len();
+    let mut n = 0;
+    let mut seen: std::collections::HashSet<String> = Default::default();
+    for entry in list.results {
+        let sp: Spell = get_json(&format!("/api/2024/spells/{}", entry.index))?;
+        let key = name_key(&sp.name);
+        seen.insert(key.clone());
+        let dest = existing.get(&key).cloned().unwrap_or_else(|| out_dir.join(format!("{}.md", sp.index)));
+        fs::write(&dest, spell_md(&sp))?;
+        n += 1;
+        if n % 25 == 0 {
+            eprintln!("  {n}/{total}");
+        }
+    }
+    for stale in srd_on_disk.difference(&seen) {
+        eprintln!("  ! SRD page on disk the API does not list: {stale:?} — probably a scrape-mangled name; delete by hand");
+    }
+    Ok(n)
+}
+
 // ---------------- driver ----------------
 
 fn import<T, F>(list_path: &str, detail_prefix: &str, out_dir: &Path, render: F) -> Result<usize>
@@ -334,8 +502,13 @@ fn main() -> Result<()> {
             )?;
             eprintln!("✓ {n} items -> content/magic-items/");
         }
+        Some("spells") => {
+            eprintln!("importing SRD 5.2 spells…");
+            let n = import_spells(&content.join("spells"))?;
+            eprintln!("✓ {n} spells -> content/spells/");
+        }
         _ => {
-            eprintln!("usage: srd-import <monsters|items>");
+            eprintln!("usage: srd-import <monsters|items|spells>");
             std::process::exit(2);
         }
     }

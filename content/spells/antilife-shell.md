@@ -7,22 +7,16 @@ range: "Self"
 components:
   - "V"
   - "S"
-duration: "Concentration, up to 1 hour"
+duration: "up to 1 hour"
 concentration: true
 ritual: false
-description: "An aura extends from you in a 10-foot Emanation for the duration. The aura prevents creatures other than Constructs and Undead from passing or reaching through it. An affected creature can cast spells  Wisdom saving throw to end the effect, as described below. Ending the Effect. If the Frightened or..."
+description: "An aura extends from you in a 10-foot Emanation for the duration. The aura prevents creatures other than Constructs and Undead from passing or reaching through it. An affected creature can cast spells or make attacks with Ranged or Reach weapons through the barrier."
 classes:
   - "Druid"
 source: "SRD 5.2"
 ---
 
-# Antilife Shell
+An aura extends from you in a 10-foot Emanation for the duration. The aura prevents creatures other than Constructs and Undead from passing or reaching through it. An affected creature can cast spells or make attacks with Ranged or Reach weapons through the barrier.
 
-*Level 5 abjuration*
+If you move so that an affected creature is forced to pass through the barrier, the spell ends.
 
-**Casting Time:** Action
-**Range:** Self
-**Components:** V, S
-**Duration:** Concentration, up to 1 hour
-
-An aura extends from you in a 10-foot Emanation for the duration. The aura prevents creatures other than Constructs and Undead from passing or reaching through it. An affected creature can cast spells  Wisdom saving throw to end the effect, as described below. Ending the Effect. If the Frightened or Charmed creature ends its turn more than 120 feet away from the target, the creature makes a Wisdom saving throw. On a successful save, the creature is no longer affected by the target. A creature that successfully saves against this effect is immune to it for 1 minute, after which it can be affected again.
