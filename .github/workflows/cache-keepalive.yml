@@ -38,15 +38,22 @@ jobs:
       # make a content push cheap; a restore keeps them alive too.
       - uses: actions/cache/restore@v4
         with:
-          path: target/release/site-gen
+          path: |
+            target/release/site-gen
+            target/release/deploy
           key: bins-v1-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
       - uses: actions/cache/restore@v4
         with:
-          path: target/lambda/api/bootstrap.zip
+          path: |
+            target/lambda/l42-token-handler/bootstrap.zip
+            target/lambda/api/bootstrap.zip
           key: lambda-v1-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}
       - uses: actions/cache/restore@v4
         with:
-          path: crates/sheet/dist
+          path: |
+            crates/sheet/dist
+            crates/darkness/dist
+            crates/ambience/dist
           key: wasm-v1-${{ hashFiles('crates/sheet/**', 'crates/darkness/**', 'crates/ambience/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
       # Twice-weekly advisory sweep, riding the same cron. Prebuilt binary,
       # hash-pinned, no compile; `.cargo/audit.toml` carries the justified
