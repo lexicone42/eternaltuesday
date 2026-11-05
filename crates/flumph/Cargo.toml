@@ -16,9 +16,9 @@ sheet-model = { path = "../sheet-model" }
 darkness-model = { path = "../darkness-model" }
 rand = "0.9"
 base64 = "0.22"
-aws-config = "1"
-aws-sdk-dynamodb = "1"
-aws-sdk-lambda = "1"
-aws-sdk-s3 = "1"
+aws-config = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-dynamodb = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-lambda = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-s3 = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
 # also used by /char & /inventory live D&D Beyond reads
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart"] }

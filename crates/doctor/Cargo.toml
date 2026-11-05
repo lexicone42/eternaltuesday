@@ -7,11 +7,11 @@ description = "Debugging CLI for the Afterdark stack — probes, logs, state, en
 
 [dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-aws-config = { version = "1", features = ["credentials-login"] }
-aws-sdk-cloudwatchlogs = "1"
-aws-sdk-dynamodb = "1"
-aws-sdk-lambda = "1"
-aws-sdk-cognitoidentityprovider = "1"
+aws-config = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio", "credentials-process", "sso", "credentials-login"] }
+aws-sdk-cloudwatchlogs = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-dynamodb = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-lambda = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-cognitoidentityprovider = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 serde_json = "1"
 base64 = "0.22"

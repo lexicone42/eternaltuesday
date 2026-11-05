@@ -1,0 +1,14 @@
+# cargo-audit policy. Every ignore carries its reason; delete the entry when
+# the upstream fix lands so the audit starts failing again on its own.
+[advisories]
+ignore = [
+    # crypto-bigint 0.5 (timing variability) reaches us only through
+    # aws-config's `credentials-login` feature (p256 -> elliptic-curve), which
+    # exists so `aws login` works for the deploy/doctor CLIs on a laptop.
+    # Not compiled into any Lambda. Patched line is crypto-bigint 0.7, which
+    # p256 0.13 cannot take; lift when aws-config moves to p256 0.14.
+    "RUSTSEC-2026-0387",
+    # rsa 0.9 (Marvin attack) is a dev-dependency of token-handler only: the
+    # tests mint throwaway RSA keys to sign fixture JWTs. Never shipped.
+    "RUSTSEC-2023-0071",
+]

@@ -21,8 +21,8 @@ base64 = "0.22"
 cookie = "0.18"
 cedar-policy = "4"
 ciborium = "0.2"
-aws-config = "1"
-aws-sdk-dynamodb = "1"
+aws-config = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-dynamodb = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 rand = "0.8"
