@@ -333,3 +333,45 @@ One-time costs to budget: one deliberate ~33-min cold run when the `shared-key` 
 - **Superseded runs under `cancel-in-progress: false` die pending with zero jobs = zero billed minutes.** On paid-minutes repos, `cancel-in-progress: true` is a cost increase, not a saving.
 - **GitHub cache eviction is last-ACCESS-based:** a restore-only cron with `save-if: 'false'` keeps a cache alive indefinitely at ~3 billed min/week, with no risk of cache poisoning from the cron side.
 - **The pip cargo-lambda wheel bundles zig; the bare musl binary does not** — any binary-install swap must pair with a zig setup or arm64 cross-compiles fail.
+---
+
+## 7. CI v3 — landed 2026-11-05 (commit c6a9a67), measured
+
+Owner asked for it ("why our CI so long"), which lifts §4's hold. What
+landed: §3.1 (thin LTO native, `wasm-release` = fat + `-Oz` for the three
+bundles via `trunk --cargo-profile`, verified supported in trunk 0.21.14),
+and §3.2's fast path — but as a **job split**, not in-job. §5 rejected the
+split on two grounds; both are addressed: `cancel-in-progress` stays
+`false`, and nothing is uploaded as an artifact — the deploy job restores
+three hash-keyed caches (binaries, Lambda zips, WASM dists) and re-runs
+site-gen, which is exactly the condition §5 set for reviving it.
+
+Mechanics: `prep` (11 s) hashes each output's sources (+ the workflow
+file) and probes the cache with `lookup-only`. Every build job and
+`test-full` is gated on its own miss; `test-content` always runs. Four
+cargo caches (`afterdark-test|release|wasm|lambda`), one per job, so no
+job ever restores another job's subset; the keepalive cron touches all
+four plus the three artifact caches.
+
+### Measured
+
+| scenario | before (run 42109694703) | after |
+|---|---|---|
+| crate push, caches cold (first v3 run 42125678599) | 33 min (historic cold) | **8 m 53 s wall** (test-full 486 s, bins 475 s, lambdas 470 s, wasm 191 s, in parallel) |
+| crate push, caches warm (run 42126975418) | 20 m 15 s | **4 m 10 s wall** (bins 203 s, lambdas 200 s, test-full 100 s, wasm 53 s) |
+| content-only push (warm, run 42128215567) | 20 m 15 s | **2 m 00 s wall** (prep 17 s, content gate 81 s, deploy 16 s; all four builds skipped) |
+| deploy job alone | — | 29 s (restores 5 s, deploy binary 7 s) |
+| sheet_bg.wasm | 627 KB (183 KB br) | 331 KB (117 KB br) |
+
+Gotcha found on the first warm run: `actions/cache` folds the **path
+list** into a cache's identity. `prep` probed with one path per cache
+while the builds saved two or three — same key, "Cache not found", full
+rebuild. Probe, save, restore, and the keepalive must name identical
+path lists (fixed in e207483).
+
+Billing note: a crate push now bills the sum of parallel jobs plus ~1 min
+of checkout/restore per job — a few minutes more than serial — in
+exchange for half the wall time; content pushes bill ~3 min instead of 20.
+
+Thin-LTO local measurement (M-series, deps warm, touch two bins): fat
+223 s / 107 s, thin 37 s; `deploy` binary 12.3 MB → 19.0 MB stripped.
