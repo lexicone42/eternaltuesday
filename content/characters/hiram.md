@@ -11,7 +11,7 @@ egg: /audio/keep-it-mellow.mp3
 ddbId: 165387981
 race: "Halfling"
 class: "Druid"
-level: 2
+level: 3
 background: "Sage"
 alignment: "Chaotic Neutral"
 
@@ -25,8 +25,8 @@ abilityScores:
 
 combat:
   ac: 14
-  hp: 13
-  maxHp: 13
+  hp: 18
+  maxHp: 18
   speed: 30
   initiative: 1
   proficiencyBonus: 2
@@ -58,16 +58,21 @@ spellcasting:
   spellAttackBonus: 5
   spellSlots:
     - level: 1
-      total: 3
+      total: 4
+    - level: 2
+      total: 2
   cantrips:
     - "Elementalism"
     - "Fire Bolt"
+    - "Shocking Grasp"
     - "True Strike"
   preparedSpells:
     - "Speak with Animals"
   knownSpells:
     - "Find Familiar"
     - "Magic Missile"
+    - "Misty Step"
+    - "Sleep"
 
 equipment:
   currency:
@@ -177,6 +182,14 @@ features:
     source: "Feat"
   - name: "Dark Bargain"
     source: "Feat"
+  - name: "Circle of the Land Spells"
+    source: "Druid"
+  - name: "Land’s Aid"
+    source: "Druid"
+  - name: "Druid Subclass"
+    source: "Druid"
+
+subclass: "Circle of the Land"
 
 tags:
   - party

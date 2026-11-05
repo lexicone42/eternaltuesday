@@ -10,7 +10,7 @@ egg: /audio/doom-and-gloom.mp3
 
 race: "Elf"
 class: "Ranger"
-level: 2
+level: 3
 background: "Criminal"
 alignment: "Neutral Good"
 
@@ -24,8 +24,8 @@ abilityScores:
 
 combat:
   ac: 15
-  hp: 20
-  maxHp: 20
+  hp: 28
+  maxHp: 28
   speed: 30
   initiative: 3
   proficiencyBonus: 2
@@ -64,12 +64,15 @@ spellcasting:
   spellAttackBonus: 4
   spellSlots:
     - level: 1
-      total: 2
+      total: 3
       expended: 0
   cantrips:
     - "Dancing Lights"
   preparedSpells:
+    - "Disguise Self"
     - "Hunter's Mark"
+  knownSpells:
+    - "Faerie Fire"
 
 equipment:
   mundane:
@@ -176,6 +179,17 @@ weaponProficiencies:
 toolProficiencies:
   - "Thieves' Tools"
 
+counters:
+  - name: Favored Enemy
+    max: 2
+    recharge: long
+  - name: Dreadful Strike
+    max: 2
+    recharge: long
+  - name: Faerie Fire
+    max: 1
+    recharge: long
+
 features:
   - name: "Core Ranger Traits"
     source: "Ranger"
@@ -211,6 +225,16 @@ features:
     source: "Feat"
   - name: "Archery"
     source: "Feat"
+  - name: "Dread Ambusher"
+    source: "Ranger"
+  - name: "Gloom Stalker Spells"
+    source: "Ranger"
+  - name: "Umbral Sight"
+    source: "Ranger"
+  - name: "Ranger Subclass"
+    source: "Ranger"
+
+subclass: "Gloom Stalker"
 tags:
   - party
   - the-afterdark
