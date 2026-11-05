@@ -203,17 +203,21 @@ fn focused_value(interaction: &Value) -> &str {
 /// Discord requires ed25519 over (timestamp || raw body) against the app's
 /// public key. Reject anything else BEFORE parsing.
 fn verify_signature(req: &Request, body: &[u8]) -> bool {
-    let key_hex = match std::env::var("DISCORD_PUBLIC_KEY") {
-        Ok(k) => k,
-        Err(_) => return false,
-    };
+    match std::env::var("DISCORD_PUBLIC_KEY") {
+        Ok(k) => verify_signature_with(&k, req, body),
+        Err(_) => false,
+    }
+}
+
+/// The check itself, keyed explicitly so the test can mint its own pair.
+fn verify_signature_with(key_hex: &str, req: &Request, body: &[u8]) -> bool {
     let (Some(sig), Some(ts)) = (
         req.headers().get("x-signature-ed25519").and_then(|v| v.to_str().ok()),
         req.headers().get("x-signature-timestamp").and_then(|v| v.to_str().ok()),
     ) else {
         return false;
     };
-    let Ok(key_bytes) = hex::decode(&key_hex) else { return false };
+    let Ok(key_bytes) = hex::decode(key_hex) else { return false };
     if key_bytes.len() != 32 { return false }
     let Ok(sig_bytes) = hex::decode(sig) else { return false };
     if sig_bytes.len() != 64 { return false }
@@ -520,6 +524,41 @@ async fn register(args: &[String]) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Discord interaction signed by a key we mint here, through the real
+    /// aws-lc ed25519 path: the right pair verifies, and a flipped body byte,
+    /// a flipped signature byte, or a stranger's key does not.
+    #[test]
+    fn discord_signature_round_trip_and_rejections() {
+        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
+        let pair = Ed25519KeyPair::generate().unwrap();
+        let key_hex = hex::encode(pair.public_key().as_ref());
+        let stranger = hex::encode(Ed25519KeyPair::generate().unwrap().public_key().as_ref());
+        let ts = "1730851200";
+        let body = br#"{"type":1}"#;
+        let mut msg = ts.as_bytes().to_vec();
+        msg.extend_from_slice(body);
+        let sig = pair.sign(&msg);
+        let req = |sig_hex: &str| -> Request {
+            lambda_http::http::Request::builder()
+                .header("x-signature-ed25519", sig_hex)
+                .header("x-signature-timestamp", ts)
+                .body(Body::Binary(body.to_vec()))
+                .unwrap()
+        };
+        let good = hex::encode(sig.as_ref());
+        assert!(verify_signature_with(&key_hex, &req(&good), body));
+        assert!(!verify_signature_with(&stranger, &req(&good), body));
+        assert!(!verify_signature_with(&key_hex, &req(&good), br#"{"type":2}"#));
+        let mut bad = sig.as_ref().to_vec();
+        bad[0] ^= 1;
+        assert!(!verify_signature_with(&key_hex, &req(&hex::encode(bad)), body));
+        assert!(!verify_signature_with(&key_hex, &req("zz"), body));
+        assert!(!verify_signature_with("", &req(&good), body));
+        // No headers at all.
+        let bare: Request = lambda_http::http::Request::builder().body(Body::Empty).unwrap();
+        assert!(!verify_signature_with(&key_hex, &bare, body));
+    }
 
     #[test]
     fn forget_button_binds_creator_and_fits_discord_cap() {
