@@ -1,13 +1,16 @@
 name: Deploy Afterdark
 
 # PROD (ondergang.eternaltuesday.com) — the all-Rust pipeline, end to end:
-# site-gen builds the site, trunk builds the interactive sheet (WASM), and
+# site-gen builds the site, trunk builds the interactive sheets (WASM), and
 # crates/deploy synthesizes + deploys the CloudFormation stack, ETag-syncs
 # the content, and invalidates. No Node, no CDK, no AWS CLI, no jq.
 #
-# The first run after the CDK era migrates the stack (--replace-foreign):
-# the CDK stack is deleted and recreated from the Rust template (~20 min,
-# site dark during the switch; DNS re-points automatically).
+# CI v3 (docs/design-ci-v2.md §4): build outputs are cached BY SOURCE HASH.
+# A content-only push restores the site-gen/deploy binaries, the Lambda
+# zips, and the WASM bundles in seconds and compiles nothing but the
+# content gate. When crates change, the three builds and the full test
+# suite run as parallel jobs, so the wall time is the slowest of them,
+# not their sum. `prep` decides which jobs run by probing the caches.
 on:
   push:
     branches: [main]
@@ -31,84 +34,217 @@ permissions:
 env:
   DOMAIN_NAME: ${{ vars.DOMAIN_NAME || 'ondergang.eternaltuesday.com' }}
   HOSTED_ZONE_DOMAIN: ${{ vars.HOSTED_ZONE_DOMAIN || 'eternaltuesday.com' }}
+  TRUNK_VERSION: v0.21.14
+  CL_VERSION: v1.9.2
 
 jobs:
-  deploy:
-    name: Deploy Afterdark (pure Rust)
+  # ---------------------------------------------------------------- prep
+  # One cheap job computes the three artifact keys and asks the cache
+  # whether each output already exists for this exact source.
+  prep:
+    name: Probe artifact caches
     runs-on: ubuntu-latest
-    environment: production
     if: github.repository == 'lexicone42/eternaltuesday'
-
+    outputs:
+      bins_key: ${{ steps.keys.outputs.bins }}
+      lambda_key: ${{ steps.keys.outputs.lambda }}
+      wasm_key: ${{ steps.keys.outputs.wasm }}
+      bins_hit: ${{ steps.bins.outputs.cache-hit }}
+      lambda_hit: ${{ steps.lambda.outputs.cache-hit }}
+      wasm_hit: ${{ steps.wasm.outputs.cache-hit }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Rust toolchain
+      - uses: actions/checkout@v7
+      - id: keys
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          rustup target add wasm32-unknown-unknown
-
-      # Cold cargo compiles are ~25 min/run; the keepalive cron plus this
-      # shared key keeps the cache warm across quiet weeks (docs/design-ci-v2.md).
-      - name: Cargo cache
-        uses: Swatinem/rust-cache@v2
+          {
+            echo "bins=bins-v1-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}"
+            echo "lambda=lambda-v1-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}"
+            echo "wasm=wasm-v1-${{ hashFiles('crates/sheet/**', 'crates/darkness/**', 'crates/ambience/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}"
+          } >> "$GITHUB_OUTPUT"
+      - id: bins
+        uses: actions/cache/restore@v4
         with:
-          shared-key: afterdark
-          cache-on-failure: true
+          lookup-only: true
+          path: target/release/site-gen
+          key: ${{ steps.keys.outputs.bins }}
+      - id: lambda
+        uses: actions/cache/restore@v4
+        with:
+          lookup-only: true
+          path: target/lambda/api/bootstrap.zip
+          key: ${{ steps.keys.outputs.lambda }}
+      - id: wasm
+        uses: actions/cache/restore@v4
+        with:
+          lookup-only: true
+          path: crates/sheet/dist
+          key: ${{ steps.keys.outputs.wasm }}
 
+  # ------------------------------------------------------------ test gates
+  # The content/rules gate always runs: a typo'd spell name or dead link
+  # blocks the deploy, and it is the cheapest compile in the workspace.
+  test-content:
+    name: Test (content integrity + properties)
+    runs-on: ubuntu-latest
+    needs: prep
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-test
+          cache-on-failure: true
+          # test-full (superset of this compile) saves the shared test cache
+          # when it runs; only save from here on content-only pushes.
+          save-if: ${{ needs.prep.outputs.bins_hit == 'true' && needs.prep.outputs.lambda_hit == 'true' && needs.prep.outputs.wasm_hit == 'true' }}
+      - run: cargo test -p site-gen -p sheet-model -p darkness-model
+
+  # The full workspace gate (flumph's player-safety test, the handler's
+  # auth suite…) only when Rust changed: any artifact cache missed.
+  test-full:
+    name: Test (full workspace)
+    runs-on: ubuntu-latest
+    needs: prep
+    if: needs.prep.outputs.bins_hit != 'true' || needs.prep.outputs.lambda_hit != 'true' || needs.prep.outputs.wasm_hit != 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-test
+          cache-on-failure: true
+      - run: cargo test --workspace
+
+  # ---------------------------------------------------------------- builds
+  build-bins:
+    name: Build site-gen + deploy
+    runs-on: ubuntu-latest
+    needs: prep
+    if: needs.prep.outputs.bins_hit != 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-release
+          cache-on-failure: true
+      - run: cargo build --release --bin site-gen --bin deploy
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            target/release/site-gen
+            target/release/deploy
+          key: ${{ needs.prep.outputs.bins_key }}
+
+  build-wasm:
+    name: Build interactive sheets (Leptos -> WASM)
+    runs-on: ubuntu-latest
+    needs: prep
+    if: needs.prep.outputs.wasm_hit != 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-wasm
+          cache-on-failure: true
       # wasm-bindgen/wasm-opt live in ~/.cache/trunk, outside rust-cache.
-      - name: Trunk tool cache
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: ~/.cache/trunk
-          key: trunk-tools-${{ runner.os }}-v0.21.14
-
-      # Deploy gate, two tiers: the content/rules gate first (a typo'd spell
-      # name or dead link blocks the deploy fast), then the full workspace
-      # (which keeps e.g. flumph's player-safety test gating bot pushes).
-      - name: Test (content integrity + properties)
-        run: cargo test -p site-gen -p sheet-model -p darkness-model
-
-      - name: Test (full workspace)
-        run: cargo test --workspace
-
-      - name: Build site
-        run: |
-          cargo build --release --bin site-gen --bin deploy
-          ./target/release/site-gen --out dist-rusty
-
-      - name: Build interactive sheet (Leptos -> WASM)
-        run: |
-          TRUNK_VERSION=v0.21.14
+          key: trunk-tools-${{ runner.os }}-${{ env.TRUNK_VERSION }}
+      - run: |
           curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
             | tar -xz -C /usr/local/bin trunk
-          (cd crates/sheet && trunk build --release --public-url /sheet/)
-          mkdir -p dist-rusty/sheet
-          cp -R crates/sheet/dist/. dist-rusty/sheet/
-          (cd crates/darkness && trunk build --release --public-url /darkness/)
-          mkdir -p dist-rusty/darkness
-          cp -R crates/darkness/dist/. dist-rusty/darkness/
-          (cd crates/ambience && trunk build --release --public-url /ambience/)
-          mkdir -p dist-rusty/ambience
-          cp -R crates/ambience/dist/. dist-rusty/ambience/
+          (cd crates/sheet && trunk build --release --cargo-profile wasm-release --public-url /sheet/)
+          (cd crates/darkness && trunk build --release --cargo-profile wasm-release --public-url /darkness/)
+          (cd crates/ambience && trunk build --release --cargo-profile wasm-release --public-url /ambience/)
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            crates/sheet/dist
+            crates/darkness/dist
+            crates/ambience/dist
+          key: ${{ needs.prep.outputs.wasm_key }}
 
-      # cargo-lambda as a prebuilt binary (pip cost ~40s/run); the musl
-      # binary does NOT bundle zig, so zig is set up alongside (arm64 cross).
-      # >= v1.9.2 required: Rust 1.98+ passes --fix-cortex-a53-843419 to the
-      # aarch64 linker and only cargo-zigbuild 0.23+ (bundled there) strips it.
-      - name: Zig (cargo-lambda arm64 cross-compile)
-        uses: mlugg/setup-zig@v2
-
-      # The l42 token handler (vendored v0.22.0) — arm64 Lambda bootstrap.
-      - name: Build Lambdas (cargo-lambda)
-        run: |
-          CL_VERSION=v1.9.2
+  # cargo-lambda as a prebuilt binary (pip cost ~40s/run); the musl
+  # binary does NOT bundle zig, so zig is set up alongside (arm64 cross).
+  # >= v1.9.2 required: Rust 1.98+ passes --fix-cortex-a53-843419 to the
+  # aarch64 linker and only cargo-zigbuild 0.23+ (bundled there) strips it.
+  build-lambdas:
+    name: Build Lambdas (cargo-lambda, arm64)
+    runs-on: ubuntu-latest
+    needs: prep
+    if: needs.prep.outputs.lambda_hit != 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-lambda
+          cache-on-failure: true
+      - uses: mlugg/setup-zig@v2
+      - run: |
           curl -fsSL "https://github.com/cargo-lambda/cargo-lambda/releases/download/${CL_VERSION}/cargo-lambda-${CL_VERSION}.x86_64-unknown-linux-musl.tar.gz" \
             | tar -xz -C /usr/local/bin cargo-lambda
           cargo lambda build --release --arm64 -p l42-token-handler -p api
           (cd target/lambda/l42-token-handler && zip -q bootstrap.zip bootstrap)
           (cd target/lambda/api && zip -q bootstrap.zip bootstrap)
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            target/lambda/l42-token-handler/bootstrap.zip
+            target/lambda/api/bootstrap.zip
+          key: ${{ needs.prep.outputs.lambda_key }}
+
+  # ---------------------------------------------------------------- deploy
+  # No compiler here: restore the three outputs, run the gate results
+  # through `needs`, generate, deploy. A skipped build means its cache hit.
+  deploy:
+    name: Deploy Afterdark (pure Rust)
+    runs-on: ubuntu-latest
+    environment: production
+    needs: [prep, test-content, test-full, build-bins, build-wasm, build-lambdas]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore site-gen + deploy
+        uses: actions/cache/restore@v4
+        with:
+          fail-on-cache-miss: true
+          path: |
+            target/release/site-gen
+            target/release/deploy
+          key: ${{ needs.prep.outputs.bins_key }}
+      - name: Restore WASM bundles
+        uses: actions/cache/restore@v4
+        with:
+          fail-on-cache-miss: true
+          path: |
+            crates/sheet/dist
+            crates/darkness/dist
+            crates/ambience/dist
+          key: ${{ needs.prep.outputs.wasm_key }}
+      - name: Restore Lambda zips
+        uses: actions/cache/restore@v4
+        with:
+          fail-on-cache-miss: true
+          path: |
+            target/lambda/l42-token-handler/bootstrap.zip
+            target/lambda/api/bootstrap.zip
+          key: ${{ needs.prep.outputs.lambda_key }}
+
+      - name: Generate site
+        run: |
+          chmod +x target/release/site-gen target/release/deploy
+          ./target/release/site-gen --out dist-rusty
+          for app in sheet darkness ambience; do
+            mkdir -p "dist-rusty/$app"
+            cp -R "crates/$app/dist/." "dist-rusty/$app/"
+          done
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6

@@ -16,10 +16,38 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # CI v3 split the build into parallel jobs, each with its own cargo
+      # cache; touch all four so none of them ages out between sessions.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: afterdark
+          shared-key: afterdark-test
           save-if: 'false' # read-only: the restore itself resets eviction
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-release
+          save-if: 'false'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-wasm
+          save-if: 'false'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-lambda
+          save-if: 'false'
+      # The hash-keyed build outputs (deploy-afterdark.yml `prep`) are what
+      # make a content push cheap; a restore keeps them alive too.
+      - uses: actions/cache/restore@v4
+        with:
+          path: target/release/site-gen
+          key: bins-v1-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: target/lambda/api/bootstrap.zip
+          key: lambda-v1-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: crates/sheet/dist
+          key: wasm-v1-${{ hashFiles('crates/sheet/**', 'crates/darkness/**', 'crates/ambience/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
       # Twice-weekly advisory sweep, riding the same cron. Prebuilt binary,
       # hash-pinned, no compile; `.cargo/audit.toml` carries the justified
       # ignores. Advisory here means a red keepalive run, never a blocked

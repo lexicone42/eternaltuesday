@@ -13,8 +13,17 @@ license = "Apache-2.0"
 
 # Keep the dependency graph small and auditable — that's the point.
 [profile.release]
-lto = true
+# Thin, not fat: fat LTO cost ~3x the link time on every push for ~35%
+# smaller native binaries nobody downloads (docs/design-ci-v2.md §3.1).
+lto = "thin"
 strip = true
+
+# The shipped WASM bundles are the one place size is user-facing: fat LTO
+# and -Oz there, via `trunk build --cargo-profile wasm-release`.
+[profile.wasm-release]
+inherits = "release"
+lto = true
+opt-level = "z"
 
 # CI: no debuginfo in test builds — faster compiles, much smaller cache
 # blob (test backtraces keep names, lose line numbers; fine for a gate).
