@@ -20,7 +20,7 @@ use axum::response::Redirect;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
+use aws_lc_rs::digest::{SHA256, digest};
 use std::sync::Arc;
 
 use crate::session::middleware::SessionHandle;
@@ -45,8 +45,7 @@ fn random_token(n: usize) -> String {
 
 /// RFC 7636 code challenge = BASE64URL(SHA256(verifier)).
 pub fn code_challenge(verifier: &str) -> String {
-    let digest = Sha256::digest(verifier.as_bytes());
-    URL_SAFE_NO_PAD.encode(digest)
+    URL_SAFE_NO_PAD.encode(digest(&SHA256, verifier.as_bytes()).as_ref())
 }
 
 /// Build the Cognito authorize URL for the hosted UI.

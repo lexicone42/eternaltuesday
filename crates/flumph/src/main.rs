@@ -15,7 +15,7 @@
 //! Local mode: `flumph register --app-id <id> --bot-token <token>` PUTs the
 //! command definitions to Discord (global commands; ~1h to propagate).
 
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
 use lambda_http::{Body, Error, Request, Response};
 use serde_json::{Value, json};
 
@@ -43,6 +43,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         Body::Text(t) => t.as_bytes().to_vec(),
         Body::Binary(b) => b.clone(),
         Body::Empty => Vec::new(),
+        // The runtime marks Body non_exhaustive; an unknown shape fails closed.
+        _ => return respond(400, json!({"error": "unsupported body"})),
     };
 
     // Internal worker invocations (self-invoke) bypass Discord signatures but
@@ -212,13 +214,12 @@ fn verify_signature(req: &Request, body: &[u8]) -> bool {
         return false;
     };
     let Ok(key_bytes) = hex::decode(&key_hex) else { return false };
-    let Ok(key_arr) = <[u8; 32]>::try_from(key_bytes.as_slice()) else { return false };
-    let Ok(key) = VerifyingKey::from_bytes(&key_arr) else { return false };
+    if key_bytes.len() != 32 { return false }
     let Ok(sig_bytes) = hex::decode(sig) else { return false };
-    let Ok(sig_arr) = <[u8; 64]>::try_from(sig_bytes.as_slice()) else { return false };
+    if sig_bytes.len() != 64 { return false }
     let mut msg = ts.as_bytes().to_vec();
     msg.extend_from_slice(body);
-    key.verify(&msg, &Signature::from_bytes(&sig_arr)).is_ok()
+    UnparsedPublicKey::new(&ED25519, &key_bytes).verify(&msg, &sig_bytes).is_ok()
 }
 
 fn respond(status: u16, body: Value) -> Result<Response<Body>, Error> {

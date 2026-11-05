@@ -7,6 +7,6 @@ description = "Summon campaign art from gpt-image-2, grounded in the content mod
 
 [dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "multipart"] }
 serde_json = "1"
 base64 = "0.22"
