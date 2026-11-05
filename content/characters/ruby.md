@@ -4,8 +4,8 @@ type: character
 subtype: pc
 status: active
 player: PNW2022
-description: A half-elf artificer who grew up above a repair shop and never stopped asking how things work. She travels with Ohm, a four-legged construct built from the heaviest scrap in the shop, and Pi, a spoon that walks, mostly in circles. Sharp-tongued, impossible to boss around, and far more frightened than she will ever admit.
-appearance: A tall half-elf, five foot eleven, with strawberry-blonde hair pulled back out of the way of her work, green eyes, and olive skin; scale mail over a tinkerer's apron, a hunting rifle slung across her back, and a heavy iron construct never more than a step behind her.
+description: A half-elf artificer who grew up above a repair shop and never stopped asking how things work. She travels with Ohm, a four-legged construct built from the heaviest copper in the shop, and Pi, a spoon that walks, mostly in circles. Sharp-tongued, impossible to boss around, and far more frightened than she will ever admit.
+appearance: A tall half-elf, five foot eleven, with strawberry-blonde hair pulled back out of the way of her work, green eyes, and olive skin; scale mail over a tinkerer's apron, a light crossbow slung across her back, and a heavy copper construct never more than a step behind her.
 portrait: /img/ruby.webp
 egg: /audio/wind-it-back-up.mp3
 ddbId: 170663620
@@ -68,10 +68,6 @@ attacks:
     bonus: 3
     damage: "1d8+1 piercing"
     notes: "ammunition, loading, range, two-handed, slow"
-  - name: "Hunting Rifle"
-    bonus: 3
-    damage: "2d6+1 piercing"
-    notes: "ammunition, firearm, reload, two-handed, sighted"
   - name: "Spell attack"
     bonus: 6
     damage: "by spell"
@@ -91,7 +87,6 @@ weaponProficiencies:
   - "Simple Weapons"
 
 toolProficiencies:
-  - "Firearms"
   - "Jeweler's Tools"
   - "Smith's Tools"
   - "Thieves' Tools"
@@ -162,8 +157,6 @@ equipment:
       quantity: 1
     - name: "Crossbow, Light"
       quantity: 1
-    - name: "Hunting Rifle"
-      quantity: 1
     - name: "Crossbow Bolts"
       quantity: 20
     - name: "Crossbow Bolts"
@@ -232,8 +225,11 @@ equipment:
       quantity: 10
 
 counters:
-  - name: Ohm (Steel Defender)
+  - name: Ohm HP
     max: 21
+    recharge: long
+  - name: Ohm Repair
+    max: 3
     recharge: long
 
 tags:
@@ -246,10 +242,10 @@ Ruby grew up as the only child of a repair-shop keeper, in the rooms above a clu
 
 Other children had siblings. Ruby had the back storage room, where broken things went to wait, so she built her own company. A wind-up mouse that patrolled the shelves. A brass songbird that sang one note, slightly flat. A spoon named **Pi** that walked, mostly in circles. Her parents stopped asking where their tools went.
 
-The big project was **Ohm**: four legs, the heaviest scrap in the shop, steady and patient and immovable once he had decided where to stand. Everyone called him a machine. Ruby called him her best friend. The sheet calls him a [Steel Defender](/characters/ohm), which is the same thing with a stat block — and [the Artificer primer](/reference/artificer) explains what that means for those of us who have never played one. [Pi](/characters/pi) came too.
+The big project was **Ohm**: four legs, the heaviest copper in the shop, steady and patient and immovable once he had decided where to stand. Everyone called him a machine. Ruby called him her best friend. The sheet calls him a [Steel Defender](/characters/ohm), which is the same thing with a stat block — and [the Artificer primer](/reference/artificer) explains what that means for those of us who have never played one. [Pi](/characters/pi) came too.
 
 She grew up sharp-tongued and impossible to boss around, and she never stopped asking *how does that work?* about everything. One evening she was elbow-deep in a parts bin, chasing a piece she swore she had seen, when the room went cold.
 
-What the sheet says she brought: scale mail, a light crossbow, a **hunting rifle** nobody at this table has seen the like of, three sets of tools and a fourth for locks, a thousand ball bearings, a hooded lantern, and a riding horse whose prospects in the Afterdark are uncertain. She is scared. She will never admit it. Mostly she wants to know how the mist works.
+What the sheet says she brought: scale mail, a light crossbow (the hunting rifle she also packed has been ruled out of this world: no firearms, by order of the Dungeon Master), three sets of tools and a fourth for locks, a thousand ball bearings, a hooded lantern, and a riding horse whose prospects in the Afterdark are uncertain. She is scared. She will never admit it. Mostly she wants to know how the mist works.
 
 *Newly seated. Her first appearance will be told when the chronicle reaches it.*
