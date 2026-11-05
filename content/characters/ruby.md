@@ -7,6 +7,7 @@ player: PNW2022
 description: A half-elf artificer who grew up above a repair shop and never stopped asking how things work. She travels with Ohm, a four-legged construct built from the heaviest scrap in the shop, and Pi, a spoon that walks, mostly in circles. Sharp-tongued, impossible to boss around, and far more frightened than she will ever admit.
 appearance: A tall half-elf, five foot eleven, with strawberry-blonde hair pulled back out of the way of her work, green eyes, and olive skin; scale mail over a tinkerer's apron, a hunting rifle slung across her back, and a heavy iron construct never more than a step behind her.
 portrait: /img/ruby.webp
+egg: /audio/wind-it-back-up.mp3
 ddbId: 170663620
 race: "Half-Elf"
 class: "Artificer"

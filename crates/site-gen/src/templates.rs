@@ -938,6 +938,7 @@ pub fn music_page(characters: &[Entry<Character>]) -> Markup {
         Track { title: "Mighty Grozz", src: "/audio/mighty-grozz.mp3", credits: vec![credit("grozz")], gloss: None, page: Some("/characters/grozz".into()) },
         Track { title: "Keep It Mellow", src: "/audio/keep-it-mellow.mp3", credits: vec![credit("hiram")], gloss: None, page: Some("/characters/hiram".into()) },
         Track { title: "Brother Radek", src: "/audio/brother-radek.mp3", credits: vec![credit("radek")], gloss: None, page: Some("/characters/radek".into()) },
+        Track { title: "Wind It Back Up", src: "/audio/wind-it-back-up.mp3", credits: vec![credit("ruby")], gloss: None, page: Some("/characters/ruby".into()) },
     ];
     // The tale, as it is told.
     let chronicle = [
