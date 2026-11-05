@@ -201,7 +201,7 @@ pub fn index_page(
     };
     base(
         "The Afterdark · Eternal Tuesday",
-        "Ondergang — the first campaign of Eternal Tuesday. Seven souls walk out past the last of the light.",
+        "Ondergang — the first campaign of Eternal Tuesday. Six souls walk out past the last of the light.",
         body,
     )
 }
@@ -1229,6 +1229,10 @@ pub fn tuesday_page() -> Markup {
 /// The party synergy page — port of party.astro, with the skill-coverage
 /// table computed from the imported sheets.
 pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
+    // The party is who still walks: a departed PC keeps his page and his
+    // place in the chronicle, but leaves the tactics board.
+    let walking: Vec<&Entry<Character>> = pcs.iter().filter(|e| e.meta.status == Status::Active).copied().collect();
+    let pcs: &[&Entry<Character>] = &walking;
     struct Plan {
         class: &'static str,
         role: &'static str,
@@ -1239,7 +1243,6 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     const PLANS: &[Plan] = &[
         Plan { class: "paladin", role: "Frontline · Burst", func: "Walks first into the dark. Divine Smite turns a hit into a crater.", subclass: "Oath of the Ancients", why: "The fey light-knight — resistance to spell damage, the green of the Feywild, and it literally \"carries the light in the family.\"" },
         Plan { class: "ranger", role: "Skirmisher · Scout · (Secretly the Tank)", func: "Holds the edges. Marks a target and whittles it down from the treeline — and, at 28 HP, second only to the warlock's Tough feat as the hardest in the party to drop.", subclass: "Gloomstalker", why: "Watches from the dark, then erupts — a bonus attack and a burst of speed on turn one, near-invisibility in shadow, and the Drow line's own darkvision." },
-        Plan { class: "fighter", role: "Anvil · Sustained · Archer", func: "Stands where the enemy wants to go, and does not move. As subtle as a closing door — with a longbow and seventy arrows for the doors that keep themselves.", subclass: "Battle Master (or Eldritch Knight)", why: "Trip and Push maneuvers control the field. But the sheet revealed INT 15 with Arcana proficiency — Eldritch Knight is suddenly a very live alternative." },
         Plan { class: "druid", role: "Control · Flex", func: "Bends the battlefield, then becomes something with far too many teeth.", subclass: "Circle of the Moon", why: "\"Occasionally something with far too many teeth\" is basically a Moon druid mission statement — combat wildshape." },
         Plan { class: "warlock", role: "Blaster · Utility", func: "Eldritch Blast on tap; Hex, a familiar, and a pact best left unexamined.", subclass: "Archfey Patron", why: "An Unseelie archfey fits \"something answered from the dark\" — and wires Radek straight into the Gloaming Court and the Ondergang." },
         Plan { class: "artificer", role: "Support · Pet · Ranged", func: "Fixes what is broken, including people. Ohm stands where she points; the crossbow speaks from behind him.", subclass: "Battle Smith", why: "A Steel Defender in the front line and an Intelligence-driven crossbow behind it — the party's first ranged specialist who is also its mechanic. In a campaign about light running out, someone who can mend the lantern matters." },
@@ -1288,7 +1291,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     const COMBOS: &[Combo] = &[
         Combo { title: "Familiar's Help → Smite crit-fishing", who: "Hiram + Doom", body: "Hiram's familiar (Find Familiar is on the sheet — a ritual, so it costs nothing but ten minutes) darts in and takes the Help action: Doom attacks with advantage, fishing for the crit that doubles his Divine Smite dice. On the sheet, at the table, today." },
         Combo { title: "Oil + Fire Bolt", who: "Hiram + the quartermasters", body: "Hiram carries two flasks outright, and half the party's kits pack oil for the lamp. A doused target plus his Fire Bolt is five extra fire damage and something beautifully on-theme: in the Afterdark, light itself is the weapon." },
-        Combo { title: "Hex + focus fire", who: "Radek + the martials", body: "Radek hexes the priority target; Grozz and Doom delete it while Hex's disadvantage-on-checks kneecaps any escape — brutal against something Grozz has already grabbed." },
+        Combo { title: "Hex + focus fire", who: "Radek + the front line", body: "Radek hexes the priority target; Doom and Ohm delete it while Hex's disadvantage on checks kneecaps any escape, and Ruby's crossbow finishes from the back line whatever the front line started." },
         Combo { title: "Hold Person → the automatic crit", who: "Radek + Doom", body: "A paralyzed target hands Doom advantage, and every melee hit within five feet is an automatic critical — which doubles the Divine Smite dice too. A longsword hit becomes 2d8 weapon plus 4d8 radiant before modifiers. Humanoids only, Wisdom save against DC 13, one target at this level: save it for the drow, the duergar, and the cultists. It is concentration, so Hex comes down to run it." },
         Combo { title: "Dissonant Whispers → the free swing", who: "Radek + Doom (and anyone adjacent)", body: "The target must spend its reaction running from the whisper, and Doom takes an opportunity attack as it goes — with Sacred Weapon adding his Charisma to the roll. The honest caveat: Divine Smite is a bonus action, so it only lands on Doom's own turn, never on the free swing." },
         Combo { title: "Laugh the other one", who: "Radek + Doom", body: "Hideous Laughter leaves a target prone and incapacitated, but it re-saves every time it takes damage. So Radek laughs the enemy the party wants out of the fight while Doom finishes the one in front of him. Phantasmal Force plays the same role: 'you deal with that, we deal with this.'" },
@@ -1304,7 +1307,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", None)]))
             header class="phead" {
                 h1 class="ptitle" { "The Party" }
-                p class="psub" { "Seven souls, one descent. Here is how they fit together — and, now that level 3 has come for the first of them, which roads were taken and which still lie open." }
+                p class="psub" { "Six souls, one descent. Here is how they fit together — and, now that level 3 has come for five of them, which roads were taken and which still lie open." }
             }
 
             section class="section" {
@@ -1349,10 +1352,10 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                     li { strong { "Doom is the true anvil" } " — AC 18 (chain mail + shield), STR 17, Athletics +5, Divine Smite prepared. The wall the party stands behind now has math." }
                     li { strong { "The oath was taken against orders" } " — Doom is a " em { "Soldier" } " who came out " em { "chaotic" } " good: a man who learned exactly which orders deserve following. He also carries the party's two healing potions — the shared coin lives in the live treasury these days." }
                     li { strong { "The sturdiest was Gloomy" } " — at level one. Level 3 reshuffled the ledger: Radek's Tough feat puts the warlock at 30, Gloomy's d10 brings the ranger to 28, Doom stands at 25, Ruby at 24, and Hiram at 18. Still: don't spend the ranger like he's fragile." }
-                    li { strong { "Grozz is secretly a scholar" } " — INT 15 with Arcana and Nature proficiency, plus a longbow and seventy arrows. He's the second lore-checker and a real archer when the door holds itself." }
+                    li { strong { "Ruby is the new scholar" } " — INT 18 with Arcana, History, Investigation, and Nature all at +6, the highest lore numbers the party has ever fielded. The second lore-checker's chair did not stay empty long." }
                     li { strong { "The party face is the hermit" } " — Radek's CHA 17 and Deception +5 beat everyone. Doom adds Intimidation +4, so the party can lie or threaten — but " em { "nobody has Persuasion" } ". Diplomacy will be improvised." }
                     li { strong { "Gloomy is the whole scouting department" } " — Perception +6 with expertise (passive 16), Stealth +5, Sleight of Hand +5, and thieves' tools. Locks, traps, watches, ambushes: his." }
-                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — and the last two unsealings finished the set: Hiram brought Find Familiar and Fire Bolt; Sparkly brought Bless, Healing Word, and the party's first at-will Light. All six sheets are fact now — and Doom's Lay on Hands pool and Radek's second pact slot are on the live table." }
+                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — and the last two unsealings finished the set: Hiram brought Find Familiar and Fire Bolt; Sparkly brought Bless, Healing Word, and the party's first at-will Light. Ruby's sheet made it seven unsealed, and six still walk. Doom's Lay on Hands pool, Radek's second pact slot, Gloomy's Dreadful Strikes, Hiram's second-level slots, and Ohm's own hit points are all on the live table now." }
                 }
             }
 
@@ -1360,13 +1363,13 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 h2 class="section__title" { "The Dark Itself" }
                 p class="prose-p" {
                     "The campaign is named for darkness, and the sheets make it a real tactical problem: "
-                    strong { "Grozz and Radek are human and Hiram is a halfling — none of them can see in the dark." }
-                    " Only the three drow can — the McGloomface brothers and Sparkly — and Ruby, half-elf, sees sixty feet in the dark as well. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, Ruby a hooded lantern and ten more, and all three drow were born with " em { "Dancing Lights" } " — but every flame does two things at once:"
+                    strong { "Radek is human and Hiram is a halfling — neither can see in the dark." }
+                    " Only the three drow can — the McGloomface brothers and Sparkly — and Ruby, half-elf, sees sixty feet in the dark as well. Gloomy goes further now: a Gloom Stalker standing in darkness is invisible to anything that sees by darkvision. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Ruby a hooded lantern and ten more, and all three drow were born with " em { "Dancing Lights" } " — but every flame does two things at once:"
                 }
                 ul class="bullets" {
                     li { strong { "Marching order is a light decision." } " The drow scout beyond the lamplight; the humans hold the middle where the light is; nobody with a torch stands next to Gloomy when he's sneaking." }
                     li { strong { "Dancing Lights is a weapon." } " Cast it " em { "on the enemy's position" } ", not the party's — the drow see everything either way, and the humans get targets without holding a torch that says \"shoot me.\"" }
-                    li { strong { "Light is a resource." } " Ten torches and ten oil-flasks is a countdown. The deeper the descent, the more every hour of light matters — " a href="/darkness/" { "track it on the Darkness Clock" } "." }
+                    li { strong { "Light is a resource." } " Twenty flasks of oil between two lamps is a countdown. The deeper the descent, the more every hour of light matters — " a href="/darkness/" { "track it on the Darkness Clock" } "." }
                 }
             }
 
@@ -1399,7 +1402,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
             section class="section" {
                 h2 class="section__title" { "The Concentration Problem" }
-                p class="prose-p" { "Most of the casters want to concentrate — Bless (Doom), Hex (Radek), Hunter's Mark (Gloomy), plus whatever Hiram prepared at dawn (druids re-choose daily; today's list is concentration-free, which is its own kind of coordination). Rhylfryn arrives with Bless prepared too — two Bless casters means the party can keep the buff alive when one concentration breaks, not stack it twice. One spell per caster, so the fix is coordination:" }
+                p class="prose-p" { "Most of the casters want to concentrate — Bless (Doom), Hex (Radek), Hunter's Mark (Gloomy), plus whatever Hiram prepared at dawn (druids re-choose daily, and his circle spells — Misty Step, Shocking Grasp, Sleep — are all concentration-free, which is its own kind of coordination). Sparkly arrives with Bless prepared too — two Bless casters means the party can keep the buff alive when one concentration breaks, not stack it twice. One spell per caster, so the fix is coordination:" }
                 ul class="bullets" {
                     li { strong { "Pick ONE team buff per fight" } " — and remember the familiar's Help action costs no concentration at all: when advantage is the goal, the flying snake is free." }
                     li { strong { "Radek and Gloomy split the single-target riders" } " — put Hex and Hunter's Mark on " em { "different" } " enemies so they never stack redundantly on one head." }
@@ -1409,7 +1412,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
             section class="section" {
                 h2 class="section__title" { "Subclass Paths" }
-                p class="lede" { "Ideas, not instructions — thematic picks for a fey campaign. The choice is always the player's, and two of them have now chosen." }
+                p class="lede" { "Ideas, not instructions — thematic picks for a fey campaign. The choice is always the player's, and five of them have now chosen; Sparkly's domain waits on his level 3." }
                 ul class="paths" {
                     @for e in pcs {
                         @if let Some(p) = plan_for(e.meta.class.as_deref()) {
@@ -1441,7 +1444,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     };
     base(
         "The Party · The Afterdark",
-        "How the seven fit together — roles, combos, and the subclass roads taken or still open.",
+        "How the six fit together — roles, combos, and the subclass roads taken or still open.",
         body,
     )
 }
@@ -2126,7 +2129,7 @@ pub fn artificer_primer_page() -> Markup {
                     li { strong { "Ohm stands with Doom." } " Two bodies in the front line, and Deflect Attack covers the paladin on the turn he most needs it. Doom's Protection from Evil and Good and Ohm's bulk make the front of the marching order the safest place to be, for once." }
                     li { strong { "Ask her before you break it." } " Locks, traps, broken lanterns, a jammed door: thieves' tools and tinker's tools are her department. Gloomy still scouts; Ruby opens what he finds." }
                     li { strong { "Mending keeps Ohm standing." } " If she prepares the cantrip, a casting restores a chunk of the defender's hit points. Expect her to ask for a minute after every fight." }
-                    li { strong { "She is the party's second lore-checker." } " Arcana, History, Investigation, and Nature at +6; Insight and Perception at +4. Grozz is no longer the only scholar in the wagon." }
+                    li { strong { "She is the party's second lore-checker." } " Arcana, History, Investigation, and Nature at +6; Insight and Perception at +4. The wagon has a scholar again." }
                     li { strong { "The horse." } " The sheet lists a riding horse. Nobody has yet explained the Underdark to the horse." }
                 }
             }
