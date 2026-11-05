@@ -384,6 +384,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         templates::reference_page(&pcs, &npcs, &locations, &factions, &enemies, &items, spell_count, glossary_count, monsters.len(), magic_items.len(), music_count),
     )?;
     pages += 1;
+    write_page(&out, "reference/artificer", templates::artificer_primer_page())?;
+    pages += 1;
     write_page(&out, "music", templates::music_page(&characters))?;
     pages += 1;
     write_page(&out, "flumph", templates::flumph_page())?;

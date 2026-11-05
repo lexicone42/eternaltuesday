@@ -201,7 +201,7 @@ pub fn index_page(
     };
     base(
         "The Afterdark · Eternal Tuesday",
-        "Ondergang — the first campaign of Eternal Tuesday. Six souls walk out past the last of the light.",
+        "Ondergang — the first campaign of Eternal Tuesday. Seven souls walk out past the last of the light.",
         body,
     )
 }
@@ -821,6 +821,11 @@ pub fn reference_page(
                         span class="card__title" { "The Vault" }
                         span class="card__blurb" { "Magic items, by rarity and category." }
                     }
+                    a class="card-link" href="/reference/artificer" {
+                        span class="card__count" { "I" }
+                        span class="card__title" { "Class Primers" }
+                        span class="card__blurb" { "The Artificer, in plain language, for the rest of the table." }
+                    }
                     a class="card-link" href="/music" {
                         span class="card__count" { (music_count) }
                         span class="card__title" { "Music" }
@@ -1236,6 +1241,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
         Plan { class: "fighter", role: "Anvil · Sustained · Archer", func: "Stands where the enemy wants to go, and does not move. As subtle as a closing door — with a longbow and seventy arrows for the doors that keep themselves.", subclass: "Battle Master (or Eldritch Knight)", why: "Trip and Push maneuvers control the field. But the sheet revealed INT 15 with Arcana proficiency — Eldritch Knight is suddenly a very live alternative." },
         Plan { class: "druid", role: "Control · Flex", func: "Bends the battlefield, then becomes something with far too many teeth.", subclass: "Circle of the Moon", why: "\"Occasionally something with far too many teeth\" is basically a Moon druid mission statement — combat wildshape." },
         Plan { class: "warlock", role: "Blaster · Utility", func: "Eldritch Blast on tap; Hex, a familiar, and a pact best left unexamined.", subclass: "Archfey Patron", why: "An Unseelie archfey fits \"something answered from the dark\" — and wires Radek straight into the Gloaming Court and the Ondergang." },
+        Plan { class: "artificer", role: "Support · Pet · Ranged", func: "Fixes what is broken, including people. Ohm stands where she points; the rifle speaks from behind him.", subclass: "Battle Smith", why: "A Steel Defender in the front line and an Intelligence-driven rifle behind it — the party's first ranged specialist who is also its mechanic. In a campaign about light running out, someone who can mend the lantern matters." },
         Plan { class: "cleric", role: "Healer · Anchor", func: "Keeps the line standing. Healing Word is on the sheet — the party finally has someone to pick them up off the floor from thirty feet away, on a bonus action.", subclass: "Domain TBD", why: "AC 16, 14 HP at level one, and the party's first at-will Light cantrip — the roster's new brightest object. Which power answers his prayers this far down is a question the campaign intends to ask." },
     ];
     // What the level-3 sheets actually said, where the projection and the
@@ -1244,6 +1250,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
         match subclass {
             "Oath of Devotion" => Some("Devotion, not Ancients: the projection reached for fey green, and the player reached for the oldest oath there is. Sacred Weapon puts his Charisma on the sword, and Protection from Evil and Good is always prepared — the party now carries a light that fiends and fey specifically dislike."),
             "Great Old One Patron" => Some("Great Old One, not Archfey: whatever answered from the dark, it was not fey. It was older. Awakened Mind lets him speak into anyone's head without a sound, and Psychic Spells reshape his list for a mind that has already been read."),
+            "Battle Smith" => Some("Battle Smith, chosen before she sat down: Ohm is a Steel Defender with 21 hit points, a Deflect Attack reaction, and a Force-Empowered Rend. Battle Ready puts her Intelligence on the hunting rifle, so the party's smartest member is also its best shot."),
             _ => None,
         }
     }
@@ -1294,7 +1301,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", None)]))
             header class="phead" {
                 h1 class="ptitle" { "The Party" }
-                p class="psub" { "Six souls, one descent. Here is how they fit together — and, now that level 3 has come for the first of them, which roads were taken and which still lie open." }
+                p class="psub" { "Seven souls, one descent. Here is how they fit together — and, now that level 3 has come for the first of them, which roads were taken and which still lie open." }
             }
 
             section class="section" {
@@ -1351,7 +1358,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 p class="prose-p" {
                     "The campaign is named for darkness, and the sheets make it a real tactical problem: "
                     strong { "Grozz and Radek are human and Hiram is a halfling — none of them can see in the dark." }
-                    " Only the three drow can — the McGloomface brothers and Sparkly. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, and all three drow were born with " em { "Dancing Lights" } " — but every flame does two things at once:"
+                    " Only the three drow can — the McGloomface brothers and Sparkly — and Ruby, half-elf, sees sixty feet in the dark as well. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Grozz ten torches, Ruby a hooded lantern and ten more, and all three drow were born with " em { "Dancing Lights" } " — but every flame does two things at once:"
                 }
                 ul class="bullets" {
                     li { strong { "Marching order is a light decision." } " The drow scout beyond the lamplight; the humans hold the middle where the light is; nobody with a torch stands next to Gloomy when he's sneaking." }
@@ -1431,7 +1438,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     };
     base(
         "The Party · The Afterdark",
-        "How the six fit together — roles, combos, and the subclass roads taken or still open.",
+        "How the seven fit together — roles, combos, and the subclass roads taken or still open.",
         body,
     )
 }
@@ -2069,4 +2076,77 @@ pub fn mcgloomface_page() -> Markup {
             }
         }
     }
+}
+
+/// The Artificer primer — a plain-language class guide for a table that has
+/// never had one. Written in our own words (the class is not in the SRD); the
+/// authoritative text lives on the player's D&D Beyond sheet.
+pub fn artificer_primer_page() -> Markup {
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Artificer", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "The Artificer" }
+                p class="psub" { "A primer for the rest of the table. " a href="/characters/ruby" { "Ruby Silverstich" } " is a level-3 Battle Smith; this is what that means when the dice come out." }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "The Short Version" }
+                p class="prose-p" { "An artificer is a " strong { "half-caster who does magic with tools" } ". Where a wizard studies and a cleric prays, an artificer tinkers: the spells on the sheet are real spells with real effects, but at the table they look like gadgets, tonics, and contraptions. The casting stat is " strong { "Intelligence" } ", and the spellcasting focus is a set of artisan's tools held in hand — no tools, no spell." }
+                p class="prose-p" { "Think of the class as three things stacked together: a modest spell list that leans on utility and support, a stock of " em { "infusions" } " that turn ordinary gear into temporary magic items, and a subclass that decides what the artificer is actually for in a fight. Ruby's subclass is the Battle Smith, which means " strong { "a construct in the front line and a rifle behind it" } "." }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "What's on the Sheet" }
+                ul class="bullets" {
+                    li { strong { "Spellcasting (Intelligence)." } " Two cantrips and, at this level, three first-level slots. She prepares a fresh set of spells after each long rest from the whole artificer list — about five at a time — so the list changes to fit the day. Any artificer spell with the ritual tag can be cast as a ritual if it is prepared. Her save DC is 14 and her spell attack is +6, the highest in the party." }
+                    li { strong { "Magical Tinkering." } " Touch a tiny object and give it a minor property: a light, a recorded message, a smell, a still picture. Up to four at once. It is the class's cantrip-shaped flavour, and in a campaign about light running out, a pebble that glows is not nothing." }
+                    li { strong { "Infuse Item." } " The signature feature. After a long rest she can imbue " strong { "two" } " nonmagical items with infusions she knows, and they stay magic until she moves the infusion or dies. The usual picks are a +1 weapon, +1 armour, ammunition that never runs out, or a replica of a common magic item like a bag of holding. The sheet does not list her choices yet; ask her what she has running." }
+                    li { strong { "The Right Tool for the Job." } " An hour with her tinker's tools produces any set of artisan's tools she likes. The party will never again be stuck for want of a kit." }
+                    li { strong { "Tools, tools, tools." } " Tinker's, smith's, jeweller's, and thieves' tools, plus firearms. She is the party's locksmith now, and its mechanic, and its gunsmith." }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "Battle Smith: Ohm and the Rifle" }
+                p class="prose-p" { "Two things define the subclass." }
+                ul class="bullets" {
+                    li { strong { "Battle Ready." } " She is proficient with martial weapons, and when she attacks with a " em { "magic" } " weapon she can use Intelligence instead of Strength or Dexterity. That is why the infusions matter: an Enhanced Weapon infusion on the rifle turns her best stat into her best shot." }
+                    li { strong { "Steel Defender." } " A construct companion — " a href="/characters/ohm" { "Ohm" } " — that acts on her turn. Left alone it takes the Dodge action; a bonus action from Ruby lets it attack or do something else. It has AC 15, twenty-one hit points at this level, a rending strike that deals force damage, a " em { "Deflect Attack" } " reaction that imposes disadvantage on an attack against any creature within five feet of it, and a Repair it can use three times a day to heal itself or another construct. If it dies, an hour and her smith's tools bring it back." }
+                }
+                p class="prose-p" { "The " strong { "hunting rifle" } " is from the Dungeon Master's Guide's firearms table: two-handed, loud, reloaded after each shot, and heavy-hitting for a level-3 character. Loud is the operative word in the Afterdark. A gunshot carries further than a lamp does, and the " a href="/darkness" { "Darkness Clock" } " will not be the only thing that hears it." }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "At This Table" }
+                ul class="bullets" {
+                    li { strong { "Ohm stands with Doom." } " Two bodies in the front line, and Deflect Attack covers the paladin on the turn he most needs it. Doom's Protection from Evil and Good and Ohm's bulk make the front of the marching order the safest place to be, for once." }
+                    li { strong { "Ask her before you break it." } " Locks, traps, broken lanterns, a jammed door: thieves' tools and tinker's tools are her department. Gloomy still scouts; Ruby opens what he finds." }
+                    li { strong { "Mending keeps Ohm standing." } " If she prepares the cantrip, a casting restores a chunk of the defender's hit points. Expect her to ask for a minute after every fight." }
+                    li { strong { "She is the party's second lore-checker." } " Arcana, History, Investigation, and Nature at +6; Insight and Perception at +4. Grozz is no longer the only scholar in the wagon." }
+                    li { strong { "The horse." } " The sheet lists a riding horse. Nobody has yet explained the Underdark to the horse." }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "What's Coming" }
+                ul class="bullets" {
+                    li { strong { "Level 4" } " — an ability score improvement or a feat." }
+                    li { strong { "Level 5" } " — Extra Attack for the Battle Smith, and second-level spells. The rifle fires twice; the defender keeps swinging." }
+                    li { strong { "Level 6" } " — more infusions known and a third active at once; Tool Expertise doubles her tool proficiency bonus." }
+                    li { strong { "Level 7" } " — Flash of Genius: a reaction that adds her Intelligence modifier to any ally's check or save within thirty feet. The party's saving throws are about to get a chaperone." }
+                }
+                p class="lede" { "The Artificer is not part of the SRD; this page is a plain-language summary in our own words. The rules text lives on the player's sheet." }
+            }
+
+            footer class="pfoot" {
+                a class="back" href="/reference" { "\u{2190} reference" }
+            }
+        }
+    };
+    base(
+        "The Artificer \u{00b7} The Afterdark",
+        "A plain-language primer on the Artificer class, for a table that has never had one.",
+        body,
+    )
 }

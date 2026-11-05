@@ -822,7 +822,7 @@ async fn invite(args: &[String]) -> Result<()> {
     let resend = args.iter().any(|a| a == "--resend");
 
     // The slug must be a seeded character, or /sheet will 404 on them.
-    const KNOWN: [&str; 6] = ["doom", "gloomy", "grozz", "hiram", "radek", "rhylfryn"];
+    const KNOWN: [&str; 7] = ["doom", "gloomy", "grozz", "hiram", "radek", "rhylfryn", "ruby"];
     if !KNOWN.contains(&slug.as_str()) {
         return Err(format!("unknown character slug {slug} (expected one of {KNOWN:?})").into());
     }
