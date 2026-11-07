@@ -1026,9 +1026,9 @@ fn roll_reply(interaction: &Value) -> Value {
     let Some((n, sides, modifier)) = parse_dice(&expr) else {
         return json!({"content": format!("The flumph cannot parse \u{201c}{expr}\u{201d}. Try 2d6+3."), "flags": 64});
     };
-    let mut rng = rand::rng();
+    let mut rng = rand::thread_rng();
     let mut roll_set = |label: &str| -> (Vec<u32>, i64, String) {
-        let rolls: Vec<u32> = (0..n).map(|_| rng.random_range(1..=sides)).collect();
+        let rolls: Vec<u32> = (0..n).map(|_| rng.gen_range(1..=sides)).collect();
         let total = rolls.iter().map(|&r| r as i64).sum::<i64>() + modifier;
         // ANSI: max rolls green, 1s red, the rest plain.
         let colored: Vec<String> = rolls.iter().map(|&r| {
@@ -1285,7 +1285,7 @@ async fn conjure_worker(job: Value) {
     let mut archived_key = String::new();
     if let Ok(bucket) = std::env::var("SITE_BUCKET") {
         use rand::Rng;
-        let id: String = rand::rng().sample_iter(rand::distr::Alphanumeric).take(10).map(char::from).collect();
+        let id: String = rand::thread_rng().sample_iter(rand::distributions::Alphanumeric).take(10).map(char::from).collect();
         let s3key = format!("conjured/{}-{}.png", job["style"].as_str().unwrap_or("x"), id.to_lowercase());
         let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
         let s3 = aws_sdk_s3::Client::new(&cfg);

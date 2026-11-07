@@ -15,6 +15,19 @@ jobs:
     if: github.repository == 'lexicone42/eternaltuesday'
     steps:
       - uses: actions/checkout@v7
+      # Twice-weekly advisory sweep, riding the same cron. It runs FIRST so a
+      # cache-key drift below cannot also skip the security sweep. Prebuilt binary,
+      # hash-pinned, no compile; `.cargo/audit.toml` carries the justified
+      # ignores. Advisory here means a red keepalive run, never a blocked
+      # deploy — a game-night content push must not wait on upstream crates.
+      - name: cargo audit
+        run: |
+          CA_VERSION=v0.22.2
+          CA_SHA256=7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428
+          curl -fsSL -o /tmp/ca.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2F${CA_VERSION}/cargo-audit-x86_64-unknown-linux-musl-${CA_VERSION}.tgz"
+          echo "${CA_SHA256}  /tmp/ca.tgz" | sha256sum -c -
+          tar -xzf /tmp/ca.tgz -C /tmp --strip-components=1 "cargo-audit-x86_64-unknown-linux-musl-${CA_VERSION}/cargo-audit"
+          /tmp/cargo-audit audit
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       # CI v3 split the build into parallel jobs, each with its own cargo
       # cache; touch all four so none of them ages out between sessions.
@@ -35,35 +48,29 @@ jobs:
           shared-key: afterdark-lambda
           save-if: 'false'
       # The hash-keyed build outputs (deploy-afterdark.yml `prep`) are what
-      # make a content push cheap; a restore keeps them alive too.
+      # make a content push cheap; a restore keeps them alive too. The keys
+      # and path lists below are COPIES of the ones in deploy-afterdark.yml
+      # (prep / build-* jobs): a miss here means the two have drifted, or
+      # the last deploy never saved, and the run goes red to say so.
       - uses: actions/cache/restore@v4
         with:
+          fail-on-cache-miss: true
           path: |
             target/release/site-gen
             target/release/deploy
           key: bins-v1-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
       - uses: actions/cache/restore@v4
         with:
+          fail-on-cache-miss: true
           path: |
             target/lambda/l42-token-handler/bootstrap.zip
             target/lambda/api/bootstrap.zip
           key: lambda-v1-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}
       - uses: actions/cache/restore@v4
         with:
+          fail-on-cache-miss: true
           path: |
             crates/sheet/dist
             crates/darkness/dist
             crates/ambience/dist
           key: wasm-v1-${{ hashFiles('crates/sheet/**', 'crates/darkness/**', 'crates/ambience/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
-      # Twice-weekly advisory sweep, riding the same cron. Prebuilt binary,
-      # hash-pinned, no compile; `.cargo/audit.toml` carries the justified
-      # ignores. Advisory here means a red keepalive run, never a blocked
-      # deploy — a game-night content push must not wait on upstream crates.
-      - name: cargo audit
-        run: |
-          CA_VERSION=v0.22.2
-          CA_SHA256=7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428
-          curl -fsSL -o /tmp/ca.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2F${CA_VERSION}/cargo-audit-x86_64-unknown-linux-musl-${CA_VERSION}.tgz"
-          echo "${CA_SHA256}  /tmp/ca.tgz" | sha256sum -c -
-          tar -xzf /tmp/ca.tgz -C /tmp --strip-components=1 "cargo-audit-x86_64-unknown-linux-musl-${CA_VERSION}/cargo-audit"
-          /tmp/cargo-audit audit

@@ -25,8 +25,9 @@ apps/
   afterdark-infra  The one deliberate CDK remnant: the GitHub OIDC deploy-role
                    stack (rare manual deploys only)
 .github/workflows/
-  deploy-afterdark.yml  PROD:    test-gated, pure-Rust pipeline (push to main)
-  deploy-rusty.yml      STAGING: rusty.eternaltuesday.com (manual dispatch)
+  deploy-afterdark.yml  PROD: test-gated, pure-Rust pipeline (push to main)
+  cache-keepalive.yml   twice-weekly cache touch + cargo-audit sweep
+  deploy-oidc.yml       the GitHub OIDC deploy role (rare, manual)
 ```
 
 ## Develop
@@ -41,8 +42,7 @@ cargo run --bin site-gen        # build the site -> dist-rusty/
 
 Pushes to `main` touching `content/`, `public/`, or `crates/` run the prod
 pipeline: `cargo test` (a typo'd spell name or dead cross-reference **blocks
-the deploy**) → `site-gen` → `trunk` → the `deploy` binary. Staging deploys on
-demand: `gh workflow run deploy-rusty.yml`.
+the deploy**) → `site-gen` → `trunk` → the `deploy` binary.
 
 ## Content pipeline
 
