@@ -43,7 +43,7 @@ cp src/content/_templates/faction.md src/content/campaign/factions/new-faction.m
 
 For pre-session prep:
 
-1. Create entities with `visibility: dm-only` to hide from players
+1. Create entities with `visibility: gm-only` to hide from players
 2. After the session, change to `visibility: public` when ready to reveal
 3. Use `status: unknown` for things not yet encountered
 

@@ -204,6 +204,9 @@ fn location_and_faction_refs_resolve() {
         if let Some(h) = &f.headquarters {
             check(&e.slug, "headquarters", h);
         }
+        if let Some(l) = &f.leader {
+            check(&e.slug, "leader", l);
+        }
         for t in &f.territory {
             check(&e.slug, "territory", t);
         }

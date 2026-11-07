@@ -566,11 +566,11 @@ pub fn entity_page(
     subtype: &str,
     status: Status,
     description: Option<&str>,
-    details: &[(&str, Option<String>)],
+    details: &[(&str, Option<Markup>)],
     tags: &[String],
     body_html: &str,
 ) -> Markup {
-    let shown: Vec<(&str, &String)> = details
+    let shown: Vec<(&str, &Markup)> = details
         .iter()
         .filter_map(|(k, v)| v.as_ref().map(|v| (*k, v)))
         .collect();
@@ -607,7 +607,12 @@ pub fn entity_page(
     )
 }
 
-pub fn location_page(entry: &Entry<Location>) -> Markup {
+/// A plain-text detail value.
+fn text(s: &str) -> Markup {
+    html! { (s) }
+}
+
+pub fn location_page(entry: &Entry<Location>, lookup: &Lookup) -> Markup {
     let l = &entry.meta;
     entity_page(
         &l.name,
@@ -616,17 +621,18 @@ pub fn location_page(entry: &Entry<Location>) -> Markup {
         l.status,
         l.description.as_deref(),
         &[
-            ("Terrain", l.terrain.clone()),
-            ("Climate", l.climate.clone()),
-            ("Population", l.population.clone()),
-            ("Controlled by", l.controlled_by.clone()),
+            ("Terrain", l.terrain.as_deref().map(text)),
+            ("Climate", l.climate.as_deref().map(text)),
+            ("Population", l.population.as_deref().map(text)),
+            // A slug: links when public, "unnamed" when the entity is gm-only.
+            ("Controlled by", l.controlled_by.as_deref().map(|s| linked(lookup, s))),
         ],
         &l.tags,
         &entry.body_html,
     )
 }
 
-pub fn faction_page(entry: &Entry<Faction>) -> Markup {
+pub fn faction_page(entry: &Entry<Faction>, lookup: &Lookup) -> Markup {
     let f = &entry.meta;
     entity_page(
         &f.name,
@@ -635,9 +641,9 @@ pub fn faction_page(entry: &Entry<Faction>) -> Markup {
         f.status,
         f.description.as_deref(),
         &[
-            ("Leader", f.leader.clone()),
-            ("Headquarters", f.headquarters.clone()),
-            ("Motto", f.motto.clone()),
+            ("Leader", f.leader.as_deref().map(|s| linked(lookup, s))),
+            ("Headquarters", f.headquarters.as_deref().map(|s| linked(lookup, s))),
+            ("Motto", f.motto.as_deref().map(text)),
         ],
         &f.tags,
         &entry.body_html,
@@ -914,8 +920,25 @@ pub fn reference_page(
     )
 }
 
-/// Music page — port of music.astro, track list derived from character eggs.
-pub fn music_page(characters: &[Entry<Character>]) -> Markup {
+/// One entry on the music page.
+pub struct Track {
+    title: &'static str,
+    src: &'static str,
+    credits: Vec<(String, String)>,
+    gloss: Option<&'static str>,
+    page: Option<String>,
+}
+
+/// A titled section of the music page.
+pub struct MusicSection {
+    pub title: &'static str,
+    lede: Option<Markup>,
+    pub tracks: Vec<Track>,
+}
+
+/// The whole soundtrack, hand-curated: this list is the single source of
+/// truth for both the music page and the reference codex's track count.
+pub fn music_sections(characters: &[Entry<Character>]) -> Vec<MusicSection> {
     let by_slug: HashMap<&str, &Character> =
         characters.iter().map(|e| (e.slug.as_str(), &e.meta)).collect();
     let credit = |slug: &str| -> (String, String) {
@@ -925,14 +948,7 @@ pub fn music_page(characters: &[Entry<Character>]) -> Markup {
             .unwrap_or_else(|| (slug.to_string(), format!("/characters/{slug}")))
     };
 
-    struct Track {
-        title: &'static str,
-        src: &'static str,
-        credits: Vec<(String, String)>,
-        gloss: Option<&'static str>,
-        page: Option<String>,
-    }
-    let party = [
+    let party = vec![
         Track { title: "Doom and Gloom", src: "/audio/doom-and-gloom.mp3", credits: vec![credit("doom"), credit("gloomy")], gloss: Some("the McGloomface brothers"), page: Some("/characters/doom".into()) },
         Track { title: "Night-Kin", src: "/audio/night-kin.mp3", credits: vec![credit("doom"), credit("gloomy")], gloss: Some("the kin, by night"), page: None },
         Track { title: "Mighty Grozz", src: "/audio/mighty-grozz.mp3", credits: vec![credit("grozz")], gloss: None, page: Some("/characters/grozz".into()) },
@@ -941,20 +957,30 @@ pub fn music_page(characters: &[Entry<Character>]) -> Markup {
         Track { title: "Wind It Back Up", src: "/audio/wind-it-back-up.mp3", credits: vec![credit("ruby")], gloss: None, page: Some("/characters/ruby".into()) },
     ];
     // The tale, as it is told.
-    let chronicle = [
+    let chronicle = vec![
         Track { title: "Into the Dark", src: "/audio/into-the-dark.mp3", credits: vec![], gloss: Some("Episode I"), page: None },
         Track { title: "Grand Slime", src: "/audio/grand-slime.mp3", credits: vec![credit("grozz")], gloss: Some("Episode II — the race"), page: Some("/sessions".into()) },
         Track { title: "Bottled Thunder", src: "/audio/bottled-thunder.mp3", credits: vec![], gloss: Some("Episode II — a bold tactical decision"), page: Some("/sessions".into()) },
         Track { title: "Song Unreturned", src: "/audio/song-unreturned.mp3", credits: vec![credit("flumph")], gloss: Some("Episode II — the unanswered call"), page: Some("/sessions".into()) },
     ];
-    let afterdark = [
+    let afterdark = vec![
         Track { title: "Ondergang", src: "/audio/ondergang.mp3", credits: vec![], gloss: Some("the downfall"), page: None },
         Track { title: "Ondergang (Reprise)", src: "/audio/ondergang-reprise.mp3", credits: vec![], gloss: Some("and again"), page: None },
     ];
-    let table = [
+    let table = vec![
         Track { title: "It Is Tuesday", src: "/audio/eternal-tuesday.mp3", credits: vec![], gloss: Some("the anthem"), page: None },
     ];
+    vec![
+        MusicSection { title: "The Party", lede: None, tracks: party },
+        MusicSection { title: "The Chronicle", lede: Some(html! { "One track per episode, as the tale is told." }), tracks: chronicle },
+        MusicSection { title: "The Afterdark", lede: Some(html! { "The theme of the campaign itself. " em { "Ondergang" } " — the downfall." }), tracks: afterdark },
+        MusicSection { title: "The Table", lede: None, tracks: table },
+    ]
+}
 
+/// Music page — port of music.astro, rendered from `music_sections`.
+pub fn music_page(characters: &[Entry<Character>]) -> Markup {
+    let sections = music_sections(characters);
     let track_li = |t: &Track| -> Markup {
         html! {
             li class="track" {
@@ -986,23 +1012,12 @@ pub fn music_page(characters: &[Entry<Character>]) -> Markup {
                 h1 class="ptitle" { "Music" }
                 p class="psub" { "The soundtrack of the Afterdark. Every character carries a theme — the same track hidden behind their portrait." }
             }
-            section class="section" {
-                h2 class="section__title" { "The Party" }
-                ul class="tracks" { @for t in &party { (track_li(t)) } }
-            }
-            section class="section" {
-                h2 class="section__title" { "The Chronicle" }
-                p class="lede" { "One track per episode, as the tale is told." }
-                ul class="tracks" { @for t in &chronicle { (track_li(t)) } }
-            }
-            section class="section" {
-                h2 class="section__title" { "The Afterdark" }
-                p class="lede" { "The theme of the campaign itself. " em { "Ondergang" } " — the downfall." }
-                ul class="tracks" { @for t in &afterdark { (track_li(t)) } }
-            }
-            section class="section" {
-                h2 class="section__title" { "The Table" }
-                ul class="tracks" { @for t in &table { (track_li(t)) } }
+            @for s in &sections {
+                section class="section" {
+                    h2 class="section__title" { (s.title) }
+                    @if let Some(l) = &s.lede { p class="lede" { (l) } }
+                    ul class="tracks" { @for t in &s.tracks { (track_li(t)) } }
+                }
             }
             footer class="pfoot" {
                 a class="back" href="/reference" { "\u{2190} reference" }
@@ -1755,7 +1770,7 @@ pub fn dm_page() -> Markup {
 }
 
 /// The Table — session-aware landing (who you are, your character, sign out).
-pub fn table_page() -> Markup {
+pub fn table_page(indexed: usize) -> Markup {
     let body = html! {
         div class="page page--narrow" {
             (crumb(&[("The Afterdark", Some("/")), ("The Table", None)]))
@@ -1773,7 +1788,7 @@ pub fn table_page() -> Markup {
                     li { a class="plist__link" href="/sheet/" { span class="plist__name" { "Interactive Sheet" } span class="plist__meta" { "Radek, live" } } }
                     li { a class="plist__link" href="/darkness/" { span class="plist__name" { "The Darkness Clock" } span class="plist__meta" { "light is a resource" } } }
                     li { a class="plist__link" href="/party" { span class="plist__name" { "Party Tactics" } span class="plist__meta" { "combos & coverage" } } }
-                    li { a class="plist__link" href="/search" { span class="plist__name" { "Search" } span class="plist__meta" { "1,100 pages" } } }
+                    li { a class="plist__link" href="/search" { span class="plist__name" { "Search" } span class="plist__meta" { (indexed) " pages" } } }
                     li { a class="plist__link" href="/sessions" { span class="plist__name" { "The Chronicle" } span class="plist__meta" { "the tale so far" } } }
                     li { a class="plist__link" href="/dm" { span class="plist__name" { "DM Board" } span class="plist__meta" { "live party status" } } }
                     li { a class="plist__link" href="/settings/passkeys" { span class="plist__name" { "Passkeys" } span class="plist__meta" { "one-touch sign-in" } } }
@@ -2155,4 +2170,30 @@ pub fn artificer_primer_page() -> Markup {
         "A plain-language primer on the Artificer class, for a table that has never had one.",
         body,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The /table Sign out posts to the token handler, whose CSRF guard
+    /// refuses any POST without this header — silently, since the page
+    /// redirects home regardless. Keep the header or the cookie never dies.
+    #[test]
+    fn table_logout_carries_the_csrf_header() {
+        let logout = TABLE_JS.split("/auth/logout").nth(1).expect("table.js posts to /auth/logout");
+        let call: String = logout.chars().take(200).collect();
+        assert!(call.contains("'X-L42-CSRF': '1'"), "logout fetch lacks the CSRF header:\n{call}");
+        assert!(call.contains("r.ok"), "logout must only redirect on success");
+    }
+
+    /// The reference codex counts tracks from the same list the music page
+    /// renders, so adding a song is one edit.
+    #[test]
+    fn music_sections_cover_every_section() {
+        let sections = music_sections(&[]);
+        let titles: Vec<&str> = sections.iter().map(|s| s.title).collect();
+        assert_eq!(titles, ["The Party", "The Chronicle", "The Afterdark", "The Table"]);
+        assert!(sections.iter().all(|s| !s.tracks.is_empty()));
+    }
 }

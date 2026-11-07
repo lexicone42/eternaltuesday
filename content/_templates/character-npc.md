@@ -48,7 +48,7 @@ lastAppearance: ""
 tags:
   - "quest-giver"       # Useful tags: quest-giver, merchant, ally, informant
 
-# Visibility: dm-only hides from player-facing pages
+# Visibility: gm-only hides from player-facing pages
 visibility: public
 
 description: ""

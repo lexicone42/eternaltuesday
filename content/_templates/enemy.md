@@ -71,7 +71,7 @@ firstAppearance: ""     # Session slug
 lastAppearance: ""
 tags: []                # Useful: undead, flying, spellcaster, ranged
 
-visibility: public      # dm-only to hide from players
+visibility: public      # gm-only to hide from players
 description: ""
 ---
 

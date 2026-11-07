@@ -77,7 +77,7 @@ firstAppearance: ""     # Session slug where first found/mentioned
 lastAppearance: ""
 tags: []                # Useful: cursed, sentient, legendary, quest-item
 
-visibility: public      # dm-only to hide from players
+visibility: public      # gm-only to hide from players
 description: ""
 ---
 

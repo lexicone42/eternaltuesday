@@ -33,8 +33,16 @@
       out.innerHTML = html;
       actions.innerHTML = '<button id="logout" class="btn-link">Sign out</button>';
       document.getElementById('logout').addEventListener('click', function () {
-        fetch('/auth/logout', { method: 'POST', credentials: 'include' })
-          .finally(function () { location.href = '/'; });
+        // The handler's CSRF guard 403s any POST without this header; without
+        // it the redirect below would just hide a session that never died.
+        fetch('/auth/logout', { method: 'POST', credentials: 'include', headers: { 'X-L42-CSRF': '1' } })
+          .then(function (r) {
+            if (r.ok) { location.href = '/'; return; }
+            out.innerHTML = '<p class="who__line">Sign out failed (' + r.status + '). Try again.</p>';
+          })
+          .catch(function () {
+            out.innerHTML = '<p class="who__line">Sign out failed. Check your connection and try again.</p>';
+          });
       });
     })
     .catch(function () {

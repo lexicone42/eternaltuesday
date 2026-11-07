@@ -54,9 +54,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = arg("--out", "dist-rusty");
 
     // ---- Load + validate (any malformed frontmatter fails the build) ----
-    let characters: Vec<Entry<Character>> = load_collection(&content.join("characters"))?;
-    let locations: Vec<Entry<Location>> = load_collection(&content.join("locations"))?;
-    let factions: Vec<Entry<Faction>> = load_collection(&content.join("factions"))?;
+    // gm-only entities are dropped here, once, so nothing downstream — pages,
+    // search index, cast strips, link lookup, music, the bot pack — can leak
+    // one by forgetting a filter. (Enemies and items keep their full lists
+    // for the same reason their pages never did: both are filtered below.)
+    let mut characters: Vec<Entry<Character>> = load_collection(&content.join("characters"))?;
+    characters.retain(|e| e.meta.visibility == Visibility::Public);
+    let mut locations: Vec<Entry<Location>> = load_collection(&content.join("locations"))?;
+    locations.retain(|e| e.meta.visibility == Visibility::Public);
+    let mut factions: Vec<Entry<Faction>> = load_collection(&content.join("factions"))?;
+    factions.retain(|e| e.meta.visibility == Visibility::Public);
     let mut spells: Vec<Entry<Spell>> = load_collection(&content.join("spells"))?;
     spells.sort_by(|a, b| a.meta.level.cmp(&b.meta.level).then(a.meta.name.cmp(&b.meta.name)));
     let sessions: Vec<Entry<SessionLog>> = load_collection(&content.join("sessions"))?;
@@ -75,25 +82,25 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let mut pcs: Vec<&Entry<Character>> = characters
         .iter()
-        .filter(|e| e.meta.subtype == CharacterSubtype::Pc && e.meta.visibility == Visibility::Public)
+        .filter(|e| e.meta.subtype == CharacterSubtype::Pc)
         .collect();
     pcs.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
     let mut npcs: Vec<&Entry<Character>> = characters
         .iter()
-        .filter(|e| e.meta.subtype == CharacterSubtype::Npc && e.meta.visibility == Visibility::Public)
+        .filter(|e| e.meta.subtype == CharacterSubtype::Npc)
         .collect();
     npcs.sort_by(|a, b| a.meta.name.cmp(&b.meta.name));
 
-    // Cross-entity link lookup — PUBLIC entities only, so a reference from a
-    // public page to a gm-only entity renders as a placeholder, never a name.
+    // Cross-entity link lookup — PUBLIC entities only (see the loads above),
+    // so a reference to a gm-only entity renders as a placeholder, never a name.
     let mut lookup = templates::Lookup::new();
-    for e in characters.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+    for e in &characters {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/characters/{}", e.slug)));
     }
-    for e in factions.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+    for e in &factions {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/factions/{}", e.slug)));
     }
-    for e in locations.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+    for e in &locations {
         lookup.insert(e.slug.clone(), (e.meta.name.clone(), format!("/locations/{}", e.slug)));
     }
     for e in &enemies {
@@ -121,18 +128,18 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
             }
         };
-        for e in characters.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+        for e in &characters {
             let note = e.meta.race.clone().filter(|_| e.meta.subtype == CharacterSubtype::Npc);
             for s in [&e.meta.first_appearance, &e.meta.last_appearance] {
                 add(s, &e.meta.name, format!("/characters/{}", e.slug), "Cast", note.clone());
             }
         }
-        for e in locations.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+        for e in &locations {
             for s in [&e.meta.first_appearance, &e.meta.last_appearance] {
                 add(s, &e.meta.name, format!("/locations/{}", e.slug), "Places", Some(e.meta.subtype.replace('-', " ")));
             }
         }
-        for e in factions.iter().filter(|e| e.meta.visibility == Visibility::Public) {
+        for e in &factions {
             for s in [&e.meta.first_appearance, &e.meta.last_appearance] {
                 add(s, &e.meta.name, format!("/factions/{}", e.slug), "Cast", Some("faction".into()));
             }
@@ -275,7 +282,6 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "url": format!("https://ondergang.eternaltuesday.com/glossary/{}", e.meta.slug),
             })).collect::<Vec<_>>(),
             "entities": characters.iter()
-                .filter(|e| e.meta.visibility == Visibility::Public)
                 .map(|e| serde_json::json!({
                     "name": e.meta.name, "kind": "character",
                     "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
@@ -284,12 +290,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "ddb_id": e.meta.ddb_id,
                     "appearance": e.meta.appearance,
                 }))
-                .chain(factions.iter().filter(|e| e.meta.visibility == Visibility::Public).map(|e| serde_json::json!({
+                .chain(factions.iter().map(|e| serde_json::json!({
                     "name": e.meta.name, "kind": "faction",
                     "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
                     "url": format!("https://ondergang.eternaltuesday.com/factions/{}", e.slug),
                 })))
-                .chain(locations.iter().filter(|e| e.meta.visibility == Visibility::Public).map(|e| serde_json::json!({
+                .chain(locations.iter().map(|e| serde_json::json!({
                     "name": e.meta.name, "kind": "location",
                     "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
                     "url": format!("https://ondergang.eternaltuesday.com/locations/{}", e.slug),
@@ -314,11 +320,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         pages += 1;
     }
     for e in &locations {
-        write_page(&out, &format!("locations/{}", e.slug), templates::location_page(e))?;
+        write_page(&out, &format!("locations/{}", e.slug), templates::location_page(e, &lookup))?;
         pages += 1;
     }
     for e in &factions {
-        write_page(&out, &format!("factions/{}", e.slug), templates::faction_page(e))?;
+        write_page(&out, &format!("factions/{}", e.slug), templates::faction_page(e, &lookup))?;
         pages += 1;
     }
     for e in &enemies {
@@ -355,7 +361,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "mcgloomface", templates::mcgloomface_page())?;
     write_page(&out, "search", templates::search_page(search.len()))?;
     write_page(&out, "login", templates::login_page())?;
-    write_page(&out, "table", templates::table_page())?;
+    write_page(&out, "table", templates::table_page(search.len()))?;
     write_page(&out, "settings/passkeys", templates::passkeys_page())?;
     write_page(&out, "dm", templates::dm_page())?;
     write_page(&out, "screen", templates::screen_page())?;
@@ -372,11 +378,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let spell_count = spells.len();
     let glossary_count = glossary.len();
-    // Distinct character themes + Night-Kin, the episode-I chronicle track,
-    // the two Ondergang tracks, and the table anthem.
-    let theme_tracks: std::collections::HashSet<&str> =
-        characters.iter().filter_map(|e| e.meta.egg.as_deref()).collect();
-    let music_count = theme_tracks.len() + 5;
+    let music_count = templates::music_sections(&characters).iter().map(|s| s.tracks.len()).sum();
 
     write_page(
         &out,
@@ -443,7 +445,9 @@ fn write_glance_content(
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Spell-name -> mini card, joined from the site's own spellbook so the
     // sheet can answer "what does Hex do again?" without a page hop.
-    let norm = |s: &str| s.to_lowercase().replace(['\u{2019}', '\''], "");
+    // Same normaliser as the spellbook links, so SRD renames (Tasha's
+    // Hideous Laughter -> Hideous Laughter) resolve here too.
+    let norm = |s: &str| site_gen::content::normalize_name(s).to_lowercase();
     let by_name: std::collections::HashMap<String, &Entry<Spell>> =
         spellbook.iter().map(|e| (norm(&e.meta.name), e)).collect();
     let mini = |name: &str| -> serde_json::Value {

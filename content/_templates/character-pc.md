@@ -171,7 +171,7 @@ firstAppearance: ""     # Session slug
 lastAppearance: ""
 tags: []
 
-# Visibility: public = shown on site, dm-only = hidden from players
+# Visibility: public = shown on site, gm-only = hidden from players
 visibility: public
 
 # Description shown on character page (can also use markdown body below)
