@@ -669,7 +669,7 @@ async fn seed_states(args: &[String]) -> Result<()> {
             .send().await;
         match put {
             Ok(_) => { created += 1; eprintln!("  seeded {slug}"); }
-            Err(e) if format!("{e:?}").contains("ConditionalCheckFailed") => { kept += 1; }
+            Err(e) if e.as_service_error().is_some_and(|s| s.is_conditional_check_failed_exception()) => { kept += 1; }
             Err(e) => return Err(e.into()),
         }
     }

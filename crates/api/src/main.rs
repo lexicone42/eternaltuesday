@@ -15,16 +15,23 @@
 mod auth;
 
 use auth::{AuthError, Verifier};
+use aws_sdk_dynamodb::error::SdkError;
+use aws_sdk_dynamodb::operation::put_item::PutItemError;
 use aws_sdk_dynamodb::types::AttributeValue;
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, Path, State},
     http::{HeaderMap, StatusCode},
     routing::get,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sheet_model::{Action, SheetState, apply};
+use std::collections::HashMap;
 use std::sync::Arc;
+
+/// Every body this API accepts is one Action; the largest legitimate one is
+/// a GM's SetCounters list. Anything bigger is a mistake or a hostile client.
+const BODY_LIMIT: usize = 64 * 1024;
 
 struct App {
     db: aws_sdk_dynamodb::Client,
@@ -61,6 +68,7 @@ async fn main() {
         .route("/api/darkness", get(get_darkness).patch(patch_darkness))
         .route("/api/treasury", get(get_treasury).patch(patch_treasury))
         .route("/api/health", get(|| async { "ok" }))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .with_state(app);
 
     tracing::info!("live-table API starting");
@@ -89,12 +97,22 @@ async fn authenticate(app: &App, headers: &HeaderMap) -> ApiResult<auth::Claims>
     }
 }
 
-/// A stored item -> (SheetState, version).
-fn parse_item(item: &std::collections::HashMap<String, AttributeValue>) -> Option<(SheetState, u64)> {
+type Item = HashMap<String, AttributeValue>;
+
+/// A stored item -> (state, version). Every row in the table is the same
+/// shape — a JSON `state` string beside a numeric `version` — whether it
+/// holds a character, the Darkness Clock, or the treasury.
+fn parse_versioned<T: DeserializeOwned>(item: &Item) -> Option<(T, u64)> {
     let json = item.get("state")?.as_s().ok()?;
-    let state: SheetState = serde_json::from_str(json).ok()?;
+    let state: T = serde_json::from_str(json).ok()?;
     let version = item.get("version").and_then(|v| v.as_n().ok()).and_then(|n| n.parse().ok()).unwrap_or(0);
     Some((state, version))
+}
+
+/// Did a conditional put lose the version race? Typed, not a Debug-string
+/// search: the SDK's rendering of its errors is not a contract.
+fn lost_race(e: &SdkError<PutItemError>) -> bool {
+    e.as_service_error().is_some_and(|s| s.is_conditional_check_failed_exception())
 }
 
 /// One entry in a character's recent-action log (the /dm activity feed).
@@ -109,11 +127,28 @@ struct LogEntry {
 
 const LOG_KEEP: usize = 10;
 
-fn parse_log(item: &std::collections::HashMap<String, AttributeValue>) -> Vec<LogEntry> {
-    item.get("log")
-        .and_then(|v| v.as_s().ok())
-        .and_then(|j| serde_json::from_str(j).ok())
-        .unwrap_or_default()
+/// Decode the log entry by entry: one row written by an older or newer
+/// binary must not blank the whole feed. A bad entry is dropped with a warn
+/// and the rest render.
+fn parse_log(item: &Item) -> Vec<LogEntry> {
+    let Some(raw) = item.get("log").and_then(|v| v.as_s().ok()) else { return Vec::new() };
+    let entries: Vec<serde_json::Value> = match serde_json::from_str(raw) {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!(error = %e, "log column is not a JSON array; dropping it");
+            return Vec::new();
+        }
+    };
+    entries
+        .into_iter()
+        .filter_map(|v| match serde_json::from_value::<LogEntry>(v) {
+            Ok(e) => Some(e),
+            Err(e) => {
+                tracing::warn!(error = %e, "undecodable log entry dropped");
+                None
+            }
+        })
+        .collect()
 }
 
 fn now_epoch() -> u64 {
@@ -144,7 +179,7 @@ async fn get_all(State(app): State<Arc<App>>, headers: HeaderMap) -> ApiResult<J
     let out = app.db.scan().table_name(&app.table).send().await
         .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
     let mut entries: Vec<BoardEntry> = out.items().iter()
-        .filter_map(|i| parse_item(i).map(|(s, _)| BoardEntry { state: s, log: parse_log(i) }))
+        .filter_map(|i| parse_versioned(i).map(|(s, _)| BoardEntry { state: s, log: parse_log(i) }))
         .collect();
     entries.sort_by(|a, b| a.state.name.cmp(&b.state.name));
     Ok(Json(entries))
@@ -162,7 +197,7 @@ async fn get_one(
     let out = app.db.get_item().table_name(&app.table)
         .key("slug", AttributeValue::S(slug.clone())).send().await
         .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
-    let (state, version) = out.item().and_then(parse_item)
+    let (state, version) = out.item().and_then(parse_versioned)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "character not seeded"))?;
     Ok(Json(StateResponse { state, version }))
 }
@@ -170,22 +205,6 @@ async fn get_one(
 #[derive(Deserialize)]
 struct PatchBody {
     action: Action,
-}
-
-/// Per-ACTION authorization, layered on top of per-CHARACTER ownership.
-/// The hook every gated action (future SetMaxHp, slot totals) goes through.
-fn action_allowed(claims: &auth::Claims, action: &Action) -> Result<(), &'static str> {
-    match action {
-        // Resurrection is table adjudication, not a button on your own sheet.
-        Action::Revive if !claims.is_gm() => Err("the DM decides who returns"),
-        // Structure (totals, definitions) is the DM's ledger; spending is the
-        // player's. Toggle/Spend/Restore fall through to ownership rules.
-        Action::SetSlots { .. } if !claims.is_gm() => Err("slot totals are the DM's ledger"),
-        Action::SetCounters(_) if !claims.is_gm() => Err("counter definitions are the DM's ledger"),
-        Action::SetVitals { .. } if !claims.is_gm() => Err("vitals are the DM's ledger"),
-        Action::SetName(_) if !claims.is_gm() => Err("names are the DM's ledger"),
-        _ => Ok(()),
-    }
 }
 
 async fn patch_one(
@@ -198,49 +217,50 @@ async fn patch_one(
     if !claims.may_touch(&slug) {
         return Err(err(StatusCode::FORBIDDEN, "not your character"));
     }
-    if let Err(why) = action_allowed(&claims, &body.action) {
-        return Err(err(StatusCode::FORBIDDEN, why));
+    if !claims.is_gm() {
+        if let Some(why) = auth::gm_only_reason(&body.action) {
+            return Err(err(StatusCode::FORBIDDEN, why));
+        }
     }
+    // Announcements carry free text into the log; clip it at the door.
+    let action = body.action.clipped();
 
     // Read-modify-write with optimistic version locking; retry a lost race.
+    // The read is strongly consistent: an eventually-consistent read after
+    // a lost race could hand back the very version that just lost.
     for _ in 0..4 {
-        let out = app.db.get_item().table_name(&app.table)
+        let out = app.db.get_item().table_name(&app.table).consistent_read(true)
             .key("slug", AttributeValue::S(slug.clone())).send().await
             .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
-        let (state, version) = out.item().and_then(parse_item)
+        let (state, version) = out.item().and_then(parse_versioned)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "character not seeded"))?;
         let mut log = out.item().map(parse_log).unwrap_or_default();
-        log.push(LogEntry { who: claims.who(), gm: claims.is_gm(), at: now_epoch(), action: body.action.clone() });
+        log.push(LogEntry { who: claims.who(), gm: claims.is_gm(), at: now_epoch(), action: action.clone() });
         if log.len() > LOG_KEEP {
             let cut = log.len() - LOG_KEEP;
             log.drain(..cut);
         }
         let log_json = serde_json::to_string(&log).expect("serialize log");
 
-        let next = apply(state, body.action.clone());
+        let next = apply(state, action.clone());
         let next_json = serde_json::to_string(&next).expect("serialize state");
         let put = app.db.put_item().table_name(&app.table)
             .item("slug", AttributeValue::S(slug.clone()))
             .item("state", AttributeValue::S(next_json))
             .item("version", AttributeValue::N((version + 1).to_string()))
             .item("log", AttributeValue::S(log_json))
-            .item("updated_by", AttributeValue::S(claims.who()))
+            .item("updated_by", AttributeValue::S(claims.identity()))
             .condition_expression("attribute_not_exists(version) OR version = :v")
             .expression_attribute_values(":v", AttributeValue::N(version.to_string()))
             .send().await;
 
         match put {
             Ok(_) => {
-                tracing::info!(slug = %slug, by = %claims.who(), "state patched");
+                tracing::info!(slug = %slug, by = %claims.identity(), "state patched");
                 return Ok(Json(StateResponse { state: next, version: version + 1 }));
             }
-            Err(e) => {
-                let msg = format!("{e:?}");
-                if msg.contains("ConditionalCheckFailed") {
-                    continue; // someone else wrote; re-read and retry
-                }
-                return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}")));
-            }
+            Err(e) if lost_race(&e) => continue, // someone else wrote; re-read and retry
+            Err(e) => return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}"))),
         }
     }
     Err(err(StatusCode::CONFLICT, "write contention — try again"))
@@ -260,18 +280,11 @@ struct DarknessResponse {
     version: u64,
 }
 
-fn parse_darkness(item: &std::collections::HashMap<String, AttributeValue>) -> Option<(darkness_model::LightState, u64)> {
-    let json = item.get("state")?.as_s().ok()?;
-    let state = serde_json::from_str(json).ok()?;
-    let version = item.get("version").and_then(|v| v.as_n().ok()).and_then(|n| n.parse().ok()).unwrap_or(0);
-    Some((state, version))
-}
-
 async fn read_darkness(app: &App) -> ApiResult<(darkness_model::LightState, u64)> {
-    let out = app.db.get_item().table_name(&app.table)
+    let out = app.db.get_item().table_name(&app.table).consistent_read(true)
         .key("slug", AttributeValue::S(DARKNESS_KEY.into())).send().await
         .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
-    Ok(out.item().and_then(parse_darkness)
+    Ok(out.item().and_then(parse_versioned)
         .unwrap_or_else(|| (darkness_model::LightState::party(), 0)))
 }
 
@@ -304,7 +317,7 @@ async fn patch_darkness(
             .item("slug", AttributeValue::S(DARKNESS_KEY.into()))
             .item("state", AttributeValue::S(next_json))
             .item("version", AttributeValue::N((version + 1).to_string()))
-            .item("updated_by", AttributeValue::S(claims.who()));
+            .item("updated_by", AttributeValue::S(claims.identity()));
         // version 0 = no item yet; the first-ever tick creates it.
         put = if version == 0 {
             put.condition_expression("attribute_not_exists(version)")
@@ -312,17 +325,13 @@ async fn patch_darkness(
             put.condition_expression("version = :v")
                 .expression_attribute_values(":v", AttributeValue::N(version.to_string()))
         };
-        let put = put.send().await;
-        match put {
+        match put.send().await {
             Ok(_) => {
-                tracing::info!(by = %claims.who(), "darkness patched");
+                tracing::info!(by = %claims.identity(), "darkness patched");
                 return Ok(Json(DarknessResponse { state: next, version: version + 1 }));
             }
-            Err(e) => {
-                let msg = format!("{e:?}");
-                if msg.contains("ConditionalCheckFailed") { continue; }
-                return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}")));
-            }
+            Err(e) if lost_race(&e) => continue,
+            Err(e) => return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}"))),
         }
     }
     Err(err(StatusCode::CONFLICT, "write contention — try again"))
@@ -342,18 +351,11 @@ struct TreasuryResponse {
     version: u64,
 }
 
-fn parse_treasury(item: &std::collections::HashMap<String, AttributeValue>) -> Option<(sheet_model::treasury::Treasury, u64)> {
-    let json = item.get("state")?.as_s().ok()?;
-    let state = serde_json::from_str(json).ok()?;
-    let version = item.get("version").and_then(|v| v.as_n().ok()).and_then(|n| n.parse().ok()).unwrap_or(0);
-    Some((state, version))
-}
-
 async fn read_treasury(app: &App) -> ApiResult<(sheet_model::treasury::Treasury, u64)> {
-    let out = app.db.get_item().table_name(&app.table)
+    let out = app.db.get_item().table_name(&app.table).consistent_read(true)
         .key("slug", AttributeValue::S(TREASURY_KEY.into())).send().await
         .map_err(|e| err(StatusCode::BAD_GATEWAY, format!("db: {e}")))?;
-    Ok(out.item().and_then(parse_treasury).unwrap_or_default())
+    Ok(out.item().and_then(parse_versioned).unwrap_or_default())
 }
 
 async fn get_treasury(State(app): State<Arc<App>>, headers: HeaderMap) -> ApiResult<Json<TreasuryResponse>> {
@@ -381,7 +383,7 @@ async fn patch_treasury(
             .item("slug", AttributeValue::S(TREASURY_KEY.into()))
             .item("state", AttributeValue::S(next_json))
             .item("version", AttributeValue::N((version + 1).to_string()))
-            .item("updated_by", AttributeValue::S(claims.who()));
+            .item("updated_by", AttributeValue::S(claims.identity()));
         put = if version == 0 {
             put.condition_expression("attribute_not_exists(version)")
         } else {
@@ -390,15 +392,12 @@ async fn patch_treasury(
         };
         match put.send().await {
             Ok(_) => {
-                tracing::info!(by = %claims.who(), "treasury patched");
+                tracing::info!(by = %claims.identity(), "treasury patched");
                 return Ok(Json(TreasuryResponse { state: next, version: version + 1 }));
             }
-            Err(e) => {
-                let msg = format!("{e:?}");
-                if msg.contains("ConditionalCheckFailed") { continue; }
-                return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}")));
-            }
+            Err(e) if lost_race(&e) => continue,
+            Err(e) => return Err(err(StatusCode::BAD_GATEWAY, format!("db: {e}"))),
         }
     }
-    Err(err(StatusCode::CONFLICT, "write contention - try again"))
+    Err(err(StatusCode::CONFLICT, "write contention \u{2014} try again"))
 }

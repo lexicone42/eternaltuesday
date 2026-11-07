@@ -847,7 +847,7 @@ async fn loot_reply(interaction: &Value, rich: bool) -> Value {
             };
             match put.send().await {
                 Ok(_) => {}
-                Err(e) if format!("{e:?}").contains("ConditionalCheckFailed") => continue,
+                Err(e) if e.as_service_error().is_some_and(|s| s.is_conditional_check_failed_exception()) => continue,
                 Err(e) => return json!({"content": format!("The stash resisted: {e}"), "flags": 64}),
             }
         }

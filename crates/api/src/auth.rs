@@ -10,6 +10,7 @@
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{DecodingKey, Validation, decode, decode_header};
 use serde::Deserialize;
+use sheet_model::Action;
 use std::sync::RwLock;
 
 #[derive(Debug, Deserialize)]
@@ -31,8 +32,55 @@ impl Claims {
     pub fn may_touch(&self, slug: &str) -> bool {
         self.is_gm() || self.character_slug.as_deref() == Some(slug)
     }
-    pub fn who(&self) -> String {
+    /// The identity for audit fields (DynamoDB `updated_by`, logs): email,
+    /// else the Cognito subject. Never leaves the server.
+    pub fn identity(&self) -> String {
         self.email.clone().unwrap_or_else(|| self.sub.clone())
+    }
+    /// The label the TABLE sees in the action feed, which every party member
+    /// may read: the character slug, else the email's local part, else the
+    /// subject. A player's address is not the party's business.
+    pub fn who(&self) -> String {
+        if let Some(slug) = self.character_slug.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            return slug.to_string();
+        }
+        match &self.email {
+            Some(e) => e.split('@').next().unwrap_or(e).to_string(),
+            None => self.sub.clone(),
+        }
+    }
+}
+
+/// Per-ACTION authorization, layered on top of per-CHARACTER ownership: the
+/// reason a non-GM may not perform `action`, or None when ownership alone
+/// decides. Exhaustive on purpose: a new Action variant does not compile
+/// until someone has said which side of the ledger it lives on.
+pub fn gm_only_reason(action: &Action) -> Option<&'static str> {
+    match action {
+        // Resurrection is table adjudication, not a button on your own sheet.
+        Action::Revive => Some("the DM decides who returns"),
+        // Structure (totals, definitions, vitals, the name) is the DM's
+        // ledger; spending and announcing are the player's.
+        Action::SetSlots { .. } => Some("slot totals are the DM's ledger"),
+        Action::SetCounters(_) => Some("counter definitions are the DM's ledger"),
+        Action::SetVitals { .. } => Some("vitals are the DM's ledger"),
+        Action::SetName(_) => Some("names are the DM's ledger"),
+        Action::Damage(_)
+        | Action::Heal(_)
+        | Action::AddTemp(_)
+        | Action::ToggleSlot(_)
+        | Action::ShortRest
+        | Action::LongRest
+        | Action::DeathSuccess
+        | Action::DeathFailure
+        | Action::AddCondition(_)
+        | Action::RemoveCondition(_)
+        | Action::SetConcentration(_)
+        | Action::Roll { .. }
+        | Action::ToggleSlotLevel { .. }
+        | Action::TogglePactSlot(_)
+        | Action::SpendCounter { .. }
+        | Action::RestoreCounter { .. } => None,
     }
 }
 

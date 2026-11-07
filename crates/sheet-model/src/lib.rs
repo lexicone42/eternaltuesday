@@ -260,6 +260,56 @@ fn one_u8() -> u8 {
     1
 }
 
+/// Free text on a sheet is a label, not a document. These are the caps every
+/// string an Action carries is clipped to, and how long the lists it grows
+/// may get, so one wedged client cannot fill a DynamoDB row.
+pub const TEXT_CAP: usize = 64;
+/// A roll's breakdown ("d20 17 +5 (bless +2)") is the one longer field.
+pub const DETAIL_CAP: usize = 200;
+pub const CONDITIONS_CAP: usize = 16;
+pub const COUNTERS_CAP: usize = 32;
+
+/// Trim, then keep at most `cap` chars, then trim again (a cut can leave a
+/// trailing space behind).
+pub fn clip(s: &str, cap: usize) -> String {
+    let cut: String = s.trim().chars().take(cap).collect();
+    cut.trim_end().to_string()
+}
+
+impl Action {
+    /// The same action with its free text clipped. `apply` clips everything
+    /// it STORES; a Roll stores nothing and only enters the action log, so the
+    /// API runs this at the door before logging. Idempotent.
+    pub fn clipped(self) -> Action {
+        match self {
+            Action::Roll { name, total, detail } => Action::Roll {
+                name: clip(&name, TEXT_CAP),
+                total,
+                detail: clip(&detail, DETAIL_CAP),
+            },
+            Action::AddCondition(c) => Action::AddCondition(clip(&c, TEXT_CAP)),
+            Action::SetConcentration(c) => Action::SetConcentration(c.map(|x| clip(&x, TEXT_CAP))),
+            Action::SetName(n) => Action::SetName(clip(&n, TEXT_CAP)),
+            Action::SetVitals { max_hp, class_line } => Action::SetVitals {
+                max_hp,
+                class_line: class_line.map(|c| clip(&c, TEXT_CAP)),
+            },
+            Action::SpendCounter { name, n } => Action::SpendCounter { name: clip(&name, TEXT_CAP), n },
+            Action::RestoreCounter { name, n } => Action::RestoreCounter { name: clip(&name, TEXT_CAP), n },
+            Action::SetCounters(cs) => Action::SetCounters(
+                cs.into_iter()
+                    .take(COUNTERS_CAP)
+                    .map(|mut c| {
+                        c.name = clip(&c.name, TEXT_CAP);
+                        c
+                    })
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
+}
+
 /// The rules. 5e semantics:
 /// - damage consumes temp HP first, then real HP, clamped at 0
 /// - dropping to 0 breaks concentration
@@ -388,8 +438,11 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             }
         }
         Action::AddCondition(c) => {
-            let c = c.trim().to_string();
-            if !c.is_empty() && !s.conditions.iter().any(|x| x.eq_ignore_ascii_case(&c)) {
+            let c = clip(&c, TEXT_CAP);
+            if !c.is_empty()
+                && s.conditions.len() < CONDITIONS_CAP
+                && !s.conditions.iter().any(|x| x.eq_ignore_ascii_case(&c))
+            {
                 s.conditions.push(c);
             }
         }
@@ -399,7 +452,7 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             }
         }
         Action::SetConcentration(c) => {
-            s.concentration = c.filter(|x| !x.trim().is_empty());
+            s.concentration = c.map(|x| clip(&x, TEXT_CAP)).filter(|x| !x.is_empty());
         }
         Action::Revive => {
             s.hp = s.max_hp.max(1);
@@ -479,14 +532,14 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
             }
             s.hp = s.hp.min(new_max);
             if let Some(cl) = class_line {
-                let cl = cl.trim().to_string();
+                let cl = clip(&cl, TEXT_CAP);
                 if !cl.is_empty() {
                     s.class_line = cl;
                 }
             }
         }
         Action::SetName(name) => {
-            let name: String = name.trim().chars().take(64).collect();
+            let name = clip(&name, TEXT_CAP);
             if !name.is_empty() {
                 s.name = name;
             }
@@ -494,7 +547,10 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
         Action::SetCounters(counters) => {
             let mut next: Vec<Counter> = Vec::new();
             for mut c in counters {
-                c.name = c.name.trim().to_string();
+                if next.len() >= COUNTERS_CAP {
+                    break;
+                }
+                c.name = clip(&c.name, TEXT_CAP);
                 if c.name.is_empty() || next.iter().any(|x| x.name.eq_ignore_ascii_case(&c.name)) {
                     continue;
                 }
@@ -765,6 +821,40 @@ mod tests {
         assert_eq!(s, dead, "sleep does not cure death");
         s = apply(s, Action::Revive);
         assert!(!s.is_dead() && s.hp > 0, "only Revive brings them back");
+    }
+
+    #[test]
+    fn free_text_is_clipped_and_lists_are_capped() {
+        let long = "x".repeat(500);
+        let mut s = migrated_cleric();
+        s = apply(s, Action::AddCondition(format!("  {long}  ")));
+        assert_eq!(s.conditions[0].chars().count(), TEXT_CAP);
+        s = apply(s, Action::SetConcentration(Some(long.clone())));
+        assert_eq!(s.concentration.as_deref().map(str::len), Some(TEXT_CAP));
+        let max_hp = s.max_hp;
+        s = apply(s, Action::SetVitals { max_hp, class_line: Some(long.clone()) });
+        assert_eq!(s.class_line.len(), TEXT_CAP);
+        for i in 0..40 {
+            s = apply(s, Action::AddCondition(format!("c{i}")));
+        }
+        assert_eq!(s.conditions.len(), CONDITIONS_CAP);
+        let many: Vec<Counter> = (0..60)
+            .map(|i| Counter { name: format!("k{i}"), max: 1, used: 0, recharge: Recharge::Long })
+            .collect();
+        s = apply(s, Action::SetCounters(many));
+        assert_eq!(s.counters.len(), COUNTERS_CAP);
+        // Rolls store nothing, so the door clips them.
+        let r = Action::Roll { name: long.clone(), total: 1, detail: long.clone() }.clipped();
+        match r {
+            Action::Roll { name, detail, .. } => {
+                assert_eq!(name.len(), TEXT_CAP);
+                assert_eq!(detail.len(), DETAIL_CAP);
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(Action::Damage(3).clipped(), Action::Damage(3));
+        let once = Action::SetName(long).clipped();
+        assert_eq!(once.clone().clipped(), once, "idempotent");
     }
 
     #[test]
@@ -1114,6 +1204,9 @@ pub mod treasury {
         RemoveItem { index: usize, #[serde(default = "super::treasury::one")] qty: u32 },
     }
 
+    /// Distinct stacks in the wagon. Merging keeps the common case small.
+    pub const ITEMS_CAP: usize = 200;
+
     pub fn apply(mut t: Treasury, action: Action) -> Treasury {
         match action {
             Action::AdjustCoins { pp, gp, sp, cp } => {
@@ -1123,14 +1216,15 @@ pub mod treasury {
                 t.cp = t.cp.saturating_add(cp).max(0);
             }
             Action::AddItem { name, qty, holder } => {
-                let name = name.trim().to_string();
+                let name = super::clip(&name, super::TEXT_CAP);
+                let holder = holder.map(|h| super::clip(&h, super::TEXT_CAP)).filter(|h| !h.is_empty());
                 if !name.is_empty() {
                     // Merge with an existing unheld/same-holder stack.
                     if let Some(it) = t.items.iter_mut()
                         .find(|i| i.name.eq_ignore_ascii_case(&name) && i.holder == holder)
                     {
                         it.qty = it.qty.saturating_add(qty.max(1));
-                    } else {
+                    } else if t.items.len() < ITEMS_CAP {
                         t.items.push(Item { name, qty: qty.max(1), holder });
                     }
                 }
@@ -1172,6 +1266,7 @@ pub mod treasury {
                     t = apply(t, a);
                     prop_assert!(t.pp >= 0 && t.gp >= 0 && t.sp >= 0 && t.cp >= 0);
                     prop_assert!(t.items.iter().all(|i| i.qty > 0), "no zero-qty ghosts");
+                    prop_assert!(t.items.len() <= ITEMS_CAP);
                 }
             }
 
