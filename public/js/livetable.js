@@ -5,14 +5,15 @@
  *  - offline queue: actions persist to localStorage before send; a flush loop
  *    drains them when back online; survives tab close / reload
  *  - retry with backoff; server version-locking makes double-sends harmless
- *  - token auto-refresh via auth.js; a 401 refreshes-and-retries once
- *  - visibility-aware polling: pauses when backgrounded (battery + cost)
+ *  - token auto-refresh via auth.js; a 401 force-refreshes and retries once
+ *  - visibility-aware polling: one timer per poll(), parked while the tab is
+ *    hidden and restarted on return (battery + cost)
  *  - server-version reconciliation: the authoritative state always wins
  *
  * The rules (apply) live in the WASM sheet; this module is transport + queue.
  */
 import {
-  configure, hydrate, isAuthenticated, getTokens, ensureValidTokens,
+  configure, hydrate, isAuthenticated, getTokens, ensureValidTokens, refreshTokens,
   getUserGroups, getIdTokenClaims, startAutoRefresh,
 } from '/js/auth.js';
 
@@ -26,6 +27,10 @@ const CFG = {
   sessionEndpoint: '/auth/session',
   loginEndpoint: '/auth/login',
   oauthCallbackUrl: '/auth/callback',
+  // auth.js re-asks the token handler for the session every time this
+  // expires; the default 30 s meant a backgrounded DM tab paid a Lambda
+  // call twice a minute. Tokens live an hour; four minutes is plenty.
+  handlerCacheTtl: 240000,
 };
 
 const QKEY = 'afterdark-action-queue';
@@ -61,8 +66,7 @@ async function bearer() {
 }
 
 async function api(method, path, body) {
-  const token = await bearer();
-  const res = await fetch('/api' + path, {
+  const send = (token) => fetch('/api' + path, {
     method,
     credentials: 'include',
     headers: {
@@ -71,17 +75,12 @@ async function api(method, path, body) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  let res = await send(await bearer());
   if (res.status === 401) {
-    // One transparent refresh-and-retry.
-    await ensureValidTokens?.(true).catch(() => {});
-    const t2 = await bearer();
-    const retry = await fetch('/api' + path, {
-      method, credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(t2 ? { Authorization: 'Bearer ' + t2 } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!retry.ok) throw Object.assign(new Error('http ' + retry.status), { status: retry.status });
-    return retry.status === 204 ? null : retry.json();
+    // One transparent refresh-and-retry. ensureValidTokens() would hand
+    // back the same cached (rejected) token; force a real refresh.
+    await refreshTokens().catch(() => {});
+    res = await send(await bearer());
   }
   if (!res.ok) throw Object.assign(new Error('http ' + res.status), { status: res.status });
   return res.status === 204 ? null : res.json();
@@ -152,20 +151,41 @@ async function flush() {
 window.addEventListener('online', flush);
 window.addEventListener('focus', flush);
 
-/** Poll a fetcher on an interval; pauses when the tab is hidden. onData(data),
- *  onErr() for a subtle "reconnecting" pip. Returns a stop() function. */
+/** Poll a fetcher on an interval; parks while the tab is hidden and resumes
+ *  on return. onData(data), onErr() for a subtle "reconnecting" pip.
+ *  Returns a stop() function.
+ *
+ *  Exactly one timer and at most one in-flight fetch per poll(): an earlier
+ *  version rescheduled while hidden AND restarted on every visibilitychange,
+ *  so each phone app-switch added another permanent polling chain. */
 export function poll(fetcher, onData, intervalMs, onErr) {
   let stopped = false;
-  async function tick() {
-    if (stopped) return;
-    if (document.visibilityState === 'visible') {
-      try { onData(await fetcher()); } catch (e) { onErr && onErr(e); }
-    }
-    if (!stopped) setTimeout(tick, intervalMs);
+  let timer = null;
+  let busy = false;
+  function schedule() {
+    clearTimeout(timer);
+    timer = null;
+    if (stopped || document.visibilityState !== 'visible') return;
+    timer = setTimeout(tick, intervalMs);
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') tick();
-  });
+  async function tick() {
+    timer = null;
+    if (stopped || busy) return;
+    busy = true;
+    try { onData(await fetcher()); } catch (e) { onErr && onErr(e); }
+    finally { busy = false; }
+    schedule();
+  }
+  function onVis() {
+    // Resume only when idle: a fetch still in flight reschedules itself.
+    if (document.visibilityState === 'visible' && !busy && timer === null) tick();
+  }
+  document.addEventListener('visibilitychange', onVis);
   tick();
-  return () => { stopped = true; };
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    timer = null;
+    document.removeEventListener('visibilitychange', onVis);
+  };
 }
