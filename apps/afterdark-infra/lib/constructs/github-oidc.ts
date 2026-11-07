@@ -34,7 +34,7 @@ export class GithubOidc extends Construct {
   constructor(scope: Construct, id: string, props: GithubOidcProps) {
     super(scope, id);
 
-    const { githubRepo, allowedBranches = ['main'] } = props;
+    const { githubRepo } = props;
     const account = cdk.Stack.of(this).account;
     const region = cdk.Stack.of(this).region;
 
@@ -47,11 +47,11 @@ export class GithubOidc extends Construct {
       providerArn
     );
 
-    const subjectClaims = [
-      ...allowedBranches.map((b) => `repo:${githubRepo}:ref:refs/heads/${b}`),
-      `repo:${githubRepo}:pull_request`,
-      `repo:${githubRepo}:environment:production`,
-    ];
+    // Only jobs that run under the `production` environment may assume the
+    // role. GitHub's deployment-branch policy on that environment (main
+    // only) is what ties it to a branch; bare branch-ref and pull_request
+    // subjects were trusted before and nothing legitimate used them.
+    const subjectClaims = [`repo:${githubRepo}:environment:production`];
 
     this.deployRole = new iam.Role(this, 'DeployRole', {
       roleName: `github-actions-${githubRepo.replace('/', '-')}-deploy`,

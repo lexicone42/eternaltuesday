@@ -27,15 +27,21 @@ concurrency:
   group: deploy-afterdark
   cancel-in-progress: false
 
+# id-token (the right to mint prod credentials via OIDC) is granted to the
+# deploy job alone, below; build and test jobs never need it.
 permissions:
-  id-token: write
   contents: read
 
 env:
   DOMAIN_NAME: ${{ vars.DOMAIN_NAME || 'ondergang.eternaltuesday.com' }}
   HOSTED_ZONE_DOMAIN: ${{ vars.HOSTED_ZONE_DOMAIN || 'eternaltuesday.com' }}
+  # Both tools produce shipped artifacts (the WASM bundles, both Lambda
+  # zips); their release tarballs are checksum-verified before extraction.
+  # Published alongside each release as <asset>.sha256.
   TRUNK_VERSION: v0.21.14
+  TRUNK_SHA256: f2b4680cd239693a646a2795e4633c625328d7b2a044fbe749fa3a2fe9e7036b
   CL_VERSION: v1.9.2
+  CL_SHA256: b5c258c424ebaef39541c3641f33c51137ee6c426016f365628fedb2c737271d
 
 jobs:
   # ---------------------------------------------------------------- prep
@@ -165,8 +171,9 @@ jobs:
           path: ~/.cache/trunk
           key: trunk-tools-${{ runner.os }}-${{ env.TRUNK_VERSION }}
       - run: |
-          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
-            | tar -xz -C /usr/local/bin trunk
+          curl -fsSL -o /tmp/trunk.tgz "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${TRUNK_SHA256}  /tmp/trunk.tgz" | sha256sum -c -
+          tar -xzf /tmp/trunk.tgz -C /usr/local/bin trunk
           (cd crates/sheet && trunk build --release --cargo-profile wasm-release --public-url /sheet/)
           (cd crates/darkness && trunk build --release --cargo-profile wasm-release --public-url /darkness/)
           (cd crates/ambience && trunk build --release --cargo-profile wasm-release --public-url /ambience/)
@@ -196,8 +203,9 @@ jobs:
           cache-on-failure: true
       - uses: mlugg/setup-zig@v2
       - run: |
-          curl -fsSL "https://github.com/cargo-lambda/cargo-lambda/releases/download/${CL_VERSION}/cargo-lambda-${CL_VERSION}.x86_64-unknown-linux-musl.tar.gz" \
-            | tar -xz -C /usr/local/bin cargo-lambda
+          curl -fsSL -o /tmp/cargo-lambda.tgz "https://github.com/cargo-lambda/cargo-lambda/releases/download/${CL_VERSION}/cargo-lambda-${CL_VERSION}.x86_64-unknown-linux-musl.tar.gz"
+          echo "${CL_SHA256}  /tmp/cargo-lambda.tgz" | sha256sum -c -
+          tar -xzf /tmp/cargo-lambda.tgz -C /usr/local/bin cargo-lambda
           cargo lambda build --release --arm64 -p l42-token-handler -p api
           (cd target/lambda/l42-token-handler && zip -q bootstrap.zip bootstrap)
           (cd target/lambda/api && zip -q bootstrap.zip bootstrap)
@@ -215,6 +223,9 @@ jobs:
     name: Deploy Afterdark (pure Rust)
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      id-token: write
+      contents: read
     needs: [prep, test-content, test-full, build-bins, build-wasm, build-lambdas]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     steps:
