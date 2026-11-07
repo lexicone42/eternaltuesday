@@ -123,6 +123,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 Some(("s", n)) => spell_reply(n, rich),
                 Some(("l", n)) => lore_reply(n, rich),
                 Some(("e", n)) => entity_reply(n, rich),
+                // "prompt|<s3 key>": whisper the scene back to whoever asks.
+                Some(("prompt", s3key)) => prompt_reply(s3key).await,
                 // "forget|<creator id>|<s3 key>": only the one who dreamt it
                 // may un-dream it. Admins already have Discord's own delete.
                 Some(("forget", rest)) => {
@@ -588,6 +590,33 @@ mod tests {
         assert_eq!(rest.split_once('|'), Some(("740308797888921600", "conjured/afterdark-abc123def4.png")));
         // No archive (SITE_BUCKET unset) still yields a parseable id.
         assert_eq!(forget_id("1", "").strip_prefix("forget|").unwrap().split_once('|'), Some(("1", "")));
+    }
+
+    #[test]
+    fn conjure_row_offers_prompt_then_forget_and_parses_back() {
+        let row = conjure_buttons("740308797888921600", "conjured/afterdark-abc123def4.png");
+        let btns = row[0]["components"].as_array().unwrap();
+        assert_eq!(btns.len(), 2);
+        let pid = btns[0]["custom_id"].as_str().unwrap();
+        assert_eq!(pid.split_once('|'), Some(("prompt", "conjured/afterdark-abc123def4.png")));
+        assert!(pid.len() <= 100);
+        assert!(btns[1]["custom_id"].as_str().unwrap().starts_with("forget|740308797888921600|"));
+        // No archive: nothing to look a prompt up in, so only forget ships.
+        let bare = conjure_buttons("1", "");
+        let btns = bare[0]["components"].as_array().unwrap();
+        assert_eq!(btns.len(), 1);
+        assert_eq!(btns[0]["label"], "forget");
+    }
+
+    #[test]
+    fn prompt_whisper_reads_the_journal_and_clips() {
+        let e = json!({"key": "conjured/x.png", "scene": "Radek and the orb", "style": "eclipse"});
+        assert_eq!(prompt_text(Some(&e)), "\u{1f4dc} Radek and the orb\n-# style eclipse");
+        assert_eq!(prompt_text(None), "That dream has been forgotten.");
+        let long = json!({"scene": "x".repeat(5000), "style": "afterdark"});
+        let t = prompt_text(Some(&long));
+        assert!(t.chars().count() < 2000, "{}", t.chars().count());
+        assert!(t.contains('\u{2026}') && t.ends_with("-# style afterdark"));
     }
 
     #[test]
@@ -1277,20 +1306,16 @@ async fn conjure_worker(job: Value) {
         }
     }
 
-    // PATCH the deferred message with the image attached. The scene and
-    // style ride as the attachment's alt text (shown on hover, read by screen
-    // readers, 1024-char cap) so the channel sees the picture, not the prompt.
+    // PATCH the deferred message with the image attached. The channel sees
+    // the picture, not the prompt: the scene rides as the attachment's alt
+    // text (screen readers, 1024-char cap) and behind the "prompt" button,
+    // which whispers it to whoever asks.
     let caption = format!("\u{1f52e} dreamt for {}{}", job["who"].as_str().unwrap_or("someone"), permanent);
     let alt = conjure_alt(job["scene"].as_str().unwrap_or(""), job["style"].as_str().unwrap_or(""));
     let payload = json!({
         "content": caption,
         "attachments": [{"id": 0, "filename": "conjured.png", "description": alt}],
-        // The retraction ships with the creation: one tap by whoever dreamt
-        // it deletes the message and scrubs the archive.
-        "components": [{"type": 1, "components": [{
-            "type": 2, "style": 2, "label": "forget", "emoji": {"name": "\u{1f5d1}"},
-            "custom_id": forget_id(job["who_id"].as_str().unwrap_or(""), &archived_key),
-        }]}],
+        "components": conjure_buttons(job["who_id"].as_str().unwrap_or(""), &archived_key),
     });
     let form = reqwest::multipart::Form::new()
         .text("payload_json", payload.to_string())
@@ -1324,6 +1349,61 @@ fn conjure_alt(scene: &str, style: &str) -> String {
 /// Discord caps custom_id at 100 chars; ids are <= 20, keys ~35.
 fn forget_id(who_id: &str, s3key: &str) -> String {
     format!("forget|{who_id}|{s3key}")
+}
+
+/// The row under a conjure. "prompt" whispers the scene back to whoever
+/// presses it; "forget" is the creator's undo and ships with the creation.
+/// Without an archive there is no journal to look the prompt up in, so only
+/// forget is offered.
+fn conjure_buttons(who_id: &str, s3key: &str) -> Value {
+    let mut row = Vec::new();
+    if !s3key.is_empty() {
+        row.push(json!({
+            "type": 2, "style": 2, "label": "prompt", "emoji": {"name": "\u{1f4dc}"},
+            "custom_id": format!("prompt|{s3key}"),
+        }));
+    }
+    row.push(json!({
+        "type": 2, "style": 2, "label": "forget", "emoji": {"name": "\u{1f5d1}"},
+        "custom_id": forget_id(who_id, s3key),
+    }));
+    json!([{"type": 1, "components": row}])
+}
+
+/// What the "prompt" button says: the scene and style from the dream
+/// journal, ephemeral (flags 64), clipped under Discord's 2000-char body.
+/// A missing entry means the dream was forgotten.
+fn prompt_text(entry: Option<&Value>) -> String {
+    let Some(e) = entry else { return "That dream has been forgotten.".into() };
+    let scene = e["scene"].as_str().unwrap_or("?");
+    let style = e["style"].as_str().unwrap_or("?");
+    let full = format!("\u{1f4dc} {scene}\n-# style {style}");
+    if full.chars().count() <= 1900 {
+        return full;
+    }
+    let cut: String = scene.chars().take(1800).collect();
+    format!("\u{1f4dc} {}\u{2026}\n-# style {style}", cut.trim_end())
+}
+
+/// Alt text was the first home for the prompt and Discord shows it to screen
+/// readers, not on hover; the journal is the source of truth now.
+async fn prompt_reply(s3key: &str) -> Value {
+    let whisper = |s: String| json!({"content": s, "flags": 64});
+    if s3key.is_empty() || !s3key.starts_with("conjured/") {
+        return whisper("The flumph has no record of that dream.".into());
+    }
+    let Ok(bucket) = std::env::var("SITE_BUCKET") else {
+        return whisper("The dream journal is closed.".into());
+    };
+    let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
+    let s3 = aws_sdk_s3::Client::new(&cfg);
+    let entries: Vec<Value> = match s3.get_object().bucket(&bucket).key("conjured/manifest.json").send().await {
+        Ok(o) => o.body.collect().await.ok()
+            .and_then(|b| serde_json::from_slice(&b.into_bytes()).ok())
+            .unwrap_or_default(),
+        Err(e) => { eprintln!("prompt: manifest read failed: {e}"); Vec::new() }
+    };
+    whisper(prompt_text(entries.iter().find(|e| e["key"].as_str() == Some(s3key))))
 }
 
 /// The forget worker. A component interaction's own token may edit or
