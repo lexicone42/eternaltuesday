@@ -309,6 +309,18 @@ async fn deploy(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// Prefixes the site sync must never delete from. `_lambda/`: bootstrap
+/// subcommands stage function zips there, and a concurrent CI sync once
+/// swept a key out between put_object and CloudFormation's GetObject (bot
+/// stack rollback, NoSuchKey); staged zips are content-addressed and tiny,
+/// so leaving them is cheaper than the race. `conjured/`: the flumph's dream
+/// archive, written by the bot, not by the build.
+const PROTECTED_PREFIXES: [&str; 2] = ["_lambda/", "conjured/"];
+
+fn is_protected(key: &str) -> bool {
+    PROTECTED_PREFIXES.iter().any(|p| key.starts_with(p))
+}
+
 /// The cache-control rules — the 4-pass shell scheme as one typed function.
 /// (memory: s3-cache-policy — media is never immutable.)
 fn cache_control(key: &str) -> &'static str {
@@ -402,14 +414,10 @@ async fn sync(config: &aws_config::SdkConfig, dist: &Path, bucket: &str) -> Resu
         uploaded += 1;
     }
 
-    // Delete stale — but NEVER the _lambda/ staging prefix: bootstrap
-    // subcommands stage function zips there, and a concurrent CI sync once
-    // swept a key out between put_object and CloudFormation's GetObject
-    // (bot stack rollback, NoSuchKey). Staged zips are content-addressed
-    // and tiny; leaving them is cheaper than the race.
+    // Delete stale — but never under a protected prefix.
     let mut deleted = 0;
     for key in remote.keys() {
-        if !local.contains_key(key) && !key.starts_with("_lambda/") && !key.starts_with("conjured/") {
+        if !local.contains_key(key) && !is_protected(key) {
             client.delete_object().bucket(bucket).key(key).send().await?;
             deleted += 1;
         }
@@ -831,16 +839,24 @@ async fn invite(args: &[String]) -> Result<()> {
     let email = required(args, "--email")?;
     let slug = required(args, "--slug")?;
     let stack = arg(args, "--stack").unwrap_or_else(|| "AfterdarkAuthStack".into());
+    let api_stack = arg(args, "--api-stack").unwrap_or_else(|| "AfterdarkApiStack".into());
     let resend = args.iter().any(|a| a == "--resend");
-
-    // The slug must be a seeded character, or /sheet will 404 on them.
-    const KNOWN: [&str; 7] = ["doom", "gloomy", "grozz", "hiram", "radek", "rhylfryn", "ruby"];
-    if !KNOWN.contains(&slug.as_str()) {
-        return Err(format!("unknown character slug {slug} (expected one of {KNOWN:?})").into());
-    }
 
     let config = aws().await;
     let client = cfn::Client::new(&config);
+
+    // The slug must be a seeded character, or /sheet will 404 on them. The
+    // live table is the authority, not a list copied by hand.
+    let table = stack_output(&client, &api_stack, "StateTableOutput").await?;
+    let db = aws_sdk_dynamodb::Client::new(&config);
+    let seeded = db.get_item().table_name(&table)
+        .key("slug", aws_sdk_dynamodb::types::AttributeValue::S(slug.clone()))
+        .send().await?
+        .item.is_some_and(|i| i.contains_key("state"));
+    if !seeded {
+        return Err(format!("character {slug} is not seeded in {table} (seed-states first)").into());
+    }
+
     let pool_id = stack_output(&client, &stack, "UserPoolIdOutput").await?;
     let idp = aws_sdk_cognitoidentityprovider::Client::new(&config);
 
@@ -886,12 +902,14 @@ async fn invite(args: &[String]) -> Result<()> {
 async fn bot_bootstrap(args: &[String]) -> Result<()> {
     let stack = arg(args, "--stack").unwrap_or_else(|| "AfterdarkBotStack".into());
     let site_stack = arg(args, "--site-stack").unwrap_or_else(|| "AfterdarkSiteStack".into());
+    let api_stack = arg(args, "--api-stack").unwrap_or_else(|| "AfterdarkApiStack".into());
     let zip = required(args, "--lambda-zip")?;
     let public_key = required(args, "--discord-public-key")?;
 
     let config = aws().await;
     let client = cfn::Client::new(&config);
     let bucket = stack_output(&client, &site_stack, "SiteBucketNameOutput").await?;
+    let state_table = stack_output(&client, &api_stack, "StateTableOutput").await?;
 
     let bytes = std::fs::read(&zip)?;
     let key = format!("_lambda/flumph-{:x}.zip", Md5::digest(&bytes));
@@ -899,13 +917,27 @@ async fn bot_bootstrap(args: &[String]) -> Result<()> {
     s3c.put_object().bucket(&bucket).key(&key).body(bytes.into()).send().await?;
     eprintln!("staged bot bootstrap: s3://{bucket}/{key}");
 
+    let status = stack_status(&client, &stack).await;
+    let exists = status.as_deref().is_some_and(|s| s != "DELETE_COMPLETE" && s != "ROLLBACK_COMPLETE");
+
     // /conjure config: the OpenAI key comes from the OPERATOR'S env (never a
-    // CLI arg — keeps it out of shell history); worker gate token is random.
-    let openai_api_key = std::env::var("OPENAI_API_KEY").unwrap_or_else(|_| {
-        eprintln!("WARNING: OPENAI_API_KEY not in env — /conjure will be dark until re-bootstrap");
-        String::new()
-    });
-    let internal_token = temp_password()?;
+    // CLI arg — keeps it out of shell history) and travels as a NoEcho
+    // parameter. Env unset on an update keeps the key the stack already has;
+    // worker gate token is random and rotates every bootstrap.
+    let param = |k: &str| cfn::types::Parameter::builder().parameter_key(k);
+    let openai = match std::env::var("OPENAI_API_KEY").ok().filter(|k| !k.trim().is_empty()) {
+        Some(k) => param(template::BOT_OPENAI_PARAM).parameter_value(k).build(),
+        None if exists => {
+            eprintln!("OPENAI_API_KEY not in env — keeping the key the stack already holds");
+            param(template::BOT_OPENAI_PARAM).use_previous_value(true).build()
+        }
+        None => {
+            eprintln!("WARNING: OPENAI_API_KEY not in env — /conjure will be dark until re-bootstrap");
+            param(template::BOT_OPENAI_PARAM).parameter_value("").build()
+        }
+    };
+    let internal = param(template::BOT_INTERNAL_TOKEN_PARAM).parameter_value(temp_password()?).build();
+    let parameters = vec![openai, internal];
     let conjure_allow = arg(args, "--conjure-allow").unwrap_or_else(|| "740308797888921600".into());
     // /loot writes are refused outside this server; unset = refused everywhere.
     let party_guild = arg(args, "--party-guild").unwrap_or_else(|| {
@@ -914,11 +946,11 @@ async fn bot_bootstrap(args: &[String]) -> Result<()> {
     });
     let params = template::BotParams {
         lambda_s3_bucket: bucket, lambda_s3_key: key, discord_public_key: public_key,
-        openai_api_key, internal_token, conjure_allow, party_guild,
+        conjure_allow, party_guild, state_table,
     };
     let body = serde_json::to_string(&template::bot_stack(&params))?;
 
-    if stack_status(&client, &stack).await.as_deref() == Some("ROLLBACK_COMPLETE") {
+    if status.as_deref() == Some("ROLLBACK_COMPLETE") {
         client.delete_stack().stack_name(&stack).send().await?;
         wait_settled(&client, &stack, true).await?;
     }
@@ -927,6 +959,7 @@ async fn bot_bootstrap(args: &[String]) -> Result<()> {
             eprintln!("creating bot stack {stack}\u{2026}");
             client.create_stack().stack_name(&stack)
                 .capabilities(cfn::types::Capability::CapabilityNamedIam)
+                .set_parameters(Some(parameters))
                 .template_body(&body).send().await?;
             wait_settled(&client, &stack, false).await?;
         }
@@ -934,6 +967,7 @@ async fn bot_bootstrap(args: &[String]) -> Result<()> {
             eprintln!("updating bot stack {stack}\u{2026}");
             match client.update_stack().stack_name(&stack)
                 .capabilities(cfn::types::Capability::CapabilityNamedIam)
+                .set_parameters(Some(parameters))
                 .template_body(&body).send().await {
                 Ok(_) => wait_settled(&client, &stack, false).await?,
                 Err(e) if format!("{e:?}").contains("No updates are to be performed") => eprintln!("  unchanged"),
@@ -948,4 +982,41 @@ async fn bot_bootstrap(args: &[String]) -> Result<()> {
     eprintln!("bot stack ready. Paste InteractionsUrl into the Discord app's Interactions Endpoint URL,");
     eprintln!("then register commands: flumph register --app-id <id> --bot-token <token>");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// memory: s3-cache-policy — media is never immutable; only content-hashed
+    /// WASM-app assets are.
+    #[test]
+    fn cache_control_follows_the_policy() {
+        assert_eq!(cache_control("sheet/sheet-abc123.wasm"), "public, max-age=31536000, immutable");
+        assert_eq!(cache_control("darkness/darkness-abc123.js"), "public, max-age=31536000, immutable");
+        assert_eq!(cache_control("sheet/index.html"), "public, max-age=0, must-revalidate");
+        assert_eq!(cache_control("img/radek.webp"), "public, max-age=86400");
+        assert_eq!(cache_control("audio/theme.mp3"), "public, max-age=86400");
+        assert_eq!(cache_control("index.html"), "public, max-age=0, must-revalidate");
+        assert_eq!(cache_control("js/livetable.js"), "public, max-age=0, must-revalidate", "unhashed js is mutable");
+    }
+
+    #[test]
+    fn content_types_cover_what_the_build_emits() {
+        assert_eq!(content_type("sheet/sheet.wasm"), "application/wasm");
+        assert_eq!(content_type("img/a.webp"), "image/webp");
+        assert_eq!(content_type("a/b.html"), "text/html; charset=utf-8");
+        assert_eq!(content_type("js/x.mjs"), "text/javascript; charset=utf-8");
+        assert_eq!(content_type("mystery"), "application/octet-stream");
+    }
+
+    /// The sync must never sweep staged zips or the dream archive.
+    #[test]
+    fn protected_prefixes_survive_the_sync() {
+        assert!(is_protected("_lambda/flumph-abc.zip"));
+        assert!(is_protected("conjured/afterdark-abc.png"));
+        assert!(is_protected("conjured/manifest.json"));
+        assert!(!is_protected("img/conjured.png"));
+        assert!(!is_protected("index.html"));
+    }
 }

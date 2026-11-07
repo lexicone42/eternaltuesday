@@ -843,20 +843,35 @@ pub struct BotParams {
     pub lambda_s3_key: String,
     /// The Discord application's public key (hex, from the developer portal).
     pub discord_public_key: String,
-    /// OpenAI key for /conjure (read from the operator's env, never CLI args).
-    pub openai_api_key: String,
-    /// Shared secret gating the self-invoked /internal/conjure worker path.
-    pub internal_token: String,
     /// Comma-separated Discord user ids allowed to /conjure (DM only for now).
     pub conjure_allow: String,
     /// The party's Discord server id: /loot writes are refused elsewhere.
     pub party_guild: String,
+    /// The live table (the API stack's StateTableOutput): /loot and
+    /// /darkness read it, /loot writes it.
+    pub state_table: String,
 }
+
+/// The bot stack's secrets travel as NoEcho PARAMETERS, not template text:
+/// GetTemplate and the console show `****`, and an update may keep the
+/// previous value (UsePreviousValue) when the operator's env has none.
+pub const BOT_OPENAI_PARAM: &str = "OpenAiApiKey";
+pub const BOT_INTERNAL_TOKEN_PARAM: &str = "InternalToken";
 
 pub fn bot_stack(b: &BotParams) -> Value {
     json!({
         "AWSTemplateFormatVersion": "2010-09-09",
         "Description": "Afterdark Discord bot (flumph): interactions-endpoint Lambda (synthesized by crates/deploy; bootstrapped locally)",
+        "Parameters": {
+            BOT_OPENAI_PARAM: {
+                "Type": "String", "NoEcho": true, "Default": "",
+                "Description": "OpenAI key for /conjure (empty = /conjure dark)"
+            },
+            BOT_INTERNAL_TOKEN_PARAM: {
+                "Type": "String", "NoEcho": true,
+                "Description": "Shared secret gating the self-invoked worker legs"
+            }
+        },
         "Resources": {
             "BotRole": {
                 "Type": "AWS::IAM::Role",
@@ -869,14 +884,25 @@ pub fn bot_stack(b: &BotParams) -> Value {
                     "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],
                     // /loot writes the party stash straight to the live table
                     // with the same shared rules + version lock as the API.
+                    // The table also holds every character sheet; the role is
+                    // scoped by partition key so a bot bug cannot touch them:
+                    // the stash and the clock are readable, only the stash
+                    // is writable.
                     "Policies": [{
                         "PolicyName": "treasury",
                         "PolicyDocument": {
                             "Version": "2012-10-17",
                             "Statement": [{
                                 "Effect": "Allow",
-                                "Action": ["dynamodb:GetItem", "dynamodb:PutItem"],
-                                "Resource": { "Fn::Sub": "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/AfterdarkApiStack-character-state" }
+                                "Action": "dynamodb:GetItem",
+                                "Resource": { "Fn::Sub": format!("arn:aws:dynamodb:${{AWS::Region}}:${{AWS::AccountId}}:table/{}", b.state_table) },
+                                "Condition": { "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["treasury", "darkness"] } }
+                            },
+                            {
+                                "Effect": "Allow",
+                                "Action": "dynamodb:PutItem",
+                                "Resource": { "Fn::Sub": format!("arn:aws:dynamodb:${{AWS::Region}}:${{AWS::AccountId}}:table/{}", b.state_table) },
+                                "Condition": { "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["treasury"] } }
                             },
                             // /conjure: defer -> self-invoke the worker leg.
                             {
@@ -910,9 +936,9 @@ pub fn bot_stack(b: &BotParams) -> Value {
                     "Code": { "S3Bucket": b.lambda_s3_bucket, "S3Key": b.lambda_s3_key },
                     "Environment": { "Variables": {
                         "DISCORD_PUBLIC_KEY": b.discord_public_key,
-                        "STATE_TABLE": "AfterdarkApiStack-character-state",
-                        "OPENAI_API_KEY": b.openai_api_key,
-                        "INTERNAL_TOKEN": b.internal_token,
+                        "STATE_TABLE": b.state_table,
+                        "OPENAI_API_KEY": { "Ref": BOT_OPENAI_PARAM },
+                        "INTERNAL_TOKEN": { "Ref": BOT_INTERNAL_TOKEN_PARAM },
                         "CONJURE_ALLOW": b.conjure_allow,
                         "PARTY_GUILD": b.party_guild,
                         "SITE_BUCKET": b.lambda_s3_bucket,
@@ -982,9 +1008,50 @@ mod tests {
     fn bot() -> Value {
         bot_stack(&BotParams {
             lambda_s3_bucket: "b".into(), lambda_s3_key: "k".into(), discord_public_key: "pk".into(),
-            openai_api_key: String::new(), internal_token: "t".into(), conjure_allow: "1".into(),
-            party_guild: "2".into(),
+            conjure_allow: "1".into(), party_guild: "2".into(), state_table: "Api-state".into(),
         })
+    }
+
+    fn bot_statements() -> Vec<Value> {
+        bot()["Resources"]["BotRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+            .as_array().unwrap().clone()
+    }
+
+    /// The bot shares the table with every character sheet. It may read the
+    /// stash and the clock and write only the stash; every DynamoDB grant
+    /// is pinned to those partition keys and to the table the API stack
+    /// actually exported.
+    #[test]
+    fn bot_role_is_scoped_to_the_stash_and_the_clock() {
+        let ddb: Vec<Value> = bot_statements().into_iter()
+            .filter(|s| s["Action"].as_str().is_some_and(|a| a.starts_with("dynamodb:")))
+            .collect();
+        assert_eq!(ddb.len(), 2, "{ddb:?}");
+        for s in &ddb {
+            assert!(s["Resource"]["Fn::Sub"].as_str().unwrap().ends_with(":table/Api-state"));
+            let keys = &s["Condition"]["ForAllValues:StringEquals"]["dynamodb:LeadingKeys"];
+            let keys: Vec<&str> = keys.as_array().expect("LeadingKeys").iter().filter_map(Value::as_str).collect();
+            match s["Action"].as_str().unwrap() {
+                "dynamodb:GetItem" => assert_eq!(keys, ["treasury", "darkness"]),
+                "dynamodb:PutItem" => assert_eq!(keys, ["treasury"]),
+                other => panic!("unexpected grant {other}"),
+            }
+        }
+        assert_eq!(bot()["Resources"]["BotHandler"]["Properties"]["Environment"]["Variables"]["STATE_TABLE"], "Api-state");
+    }
+
+    /// Secrets never sit in the template body.
+    #[test]
+    fn bot_secrets_are_noecho_parameters() {
+        let tpl = bot();
+        for p in [BOT_OPENAI_PARAM, BOT_INTERNAL_TOKEN_PARAM] {
+            assert_eq!(tpl["Parameters"][p]["NoEcho"], true, "{p}");
+        }
+        let env = &tpl["Resources"]["BotHandler"]["Properties"]["Environment"]["Variables"];
+        assert_eq!(env["OPENAI_API_KEY"]["Ref"], BOT_OPENAI_PARAM);
+        assert_eq!(env["INTERNAL_TOKEN"]["Ref"], BOT_INTERNAL_TOKEN_PARAM);
+        let body = serde_json::to_string(&tpl).unwrap();
+        assert!(!body.contains("sk-"), "no key-shaped text in the template");
     }
 
     /// A player must never be able to rewrite custom:characterSlug: the API
@@ -1006,9 +1073,7 @@ mod tests {
     /// forget deletes the archived image; the role has to allow it.
     #[test]
     fn bot_role_may_delete_conjured_objects() {
-        let tpl = bot();
-        let stmts = tpl["Resources"]["BotRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
-            .as_array().unwrap().clone();
+        let stmts = bot_statements();
         let s3 = stmts.iter().find(|s| s["Resource"].as_str().is_some_and(|r| r.ends_with("/conjured/*"))).unwrap();
         let actions: Vec<&str> = s3["Action"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
         assert!(actions.contains(&"s3:DeleteObject"), "{actions:?}");
