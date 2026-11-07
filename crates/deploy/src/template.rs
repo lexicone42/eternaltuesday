@@ -131,6 +131,13 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                     "AllowedOAuthFlowsUserPoolClient": true,
                     "AllowedOAuthFlows": ["code"],
                     "AllowedOAuthScopes": ["email", "openid", "profile", "aws.cognito.signin.user.admin"],
+                    // The signin.user.admin scope lets a signed-in user call
+                    // UpdateUserAttributes on themselves; without this list
+                    // a player could rewrite custom:characterSlug and pass
+                    // the API's ownership gate. No explicit ReadAttributes:
+                    // a hand list that misses the slug drops it from every
+                    // id_token.
+                    "WriteAttributes": ["email"],
                     "CallbackURLs": [format!("https://{domain}/auth/callback")],
                     "LogoutURLs": [format!("https://{domain}/")],
                     "SupportedIdentityProviders": ["COGNITO"],
@@ -842,6 +849,8 @@ pub struct BotParams {
     pub internal_token: String,
     /// Comma-separated Discord user ids allowed to /conjure (DM only for now).
     pub conjure_allow: String,
+    /// The party's Discord server id: /loot writes are refused elsewhere.
+    pub party_guild: String,
 }
 
 pub fn bot_stack(b: &BotParams) -> Value {
@@ -879,7 +888,7 @@ pub fn bot_stack(b: &BotParams) -> Value {
                             // site sync never deletes that prefix).
                             {
                                 "Effect": "Allow",
-                                "Action": ["s3:PutObject", "s3:GetObject"],
+                                "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
                                 "Resource": format!("arn:aws:s3:::{}/conjured/*", b.lambda_s3_bucket)
                             }]
                         }
@@ -894,7 +903,9 @@ pub fn bot_stack(b: &BotParams) -> Value {
                     "Architectures": ["arm64"],
                     "Handler": "bootstrap",
                     "MemorySize": 256,
-                    "Timeout": 120,
+                    // The conjure worker bounds its own HTTP at 100 s and
+                    // must still get to its failure PATCH.
+                    "Timeout": 180,
                     "Role": { "Fn::GetAtt": ["BotRole", "Arn"] },
                     "Code": { "S3Bucket": b.lambda_s3_bucket, "S3Key": b.lambda_s3_key },
                     "Environment": { "Variables": {
@@ -903,9 +914,22 @@ pub fn bot_stack(b: &BotParams) -> Value {
                         "OPENAI_API_KEY": b.openai_api_key,
                         "INTERNAL_TOKEN": b.internal_token,
                         "CONJURE_ALLOW": b.conjure_allow,
+                        "PARTY_GUILD": b.party_guild,
                         "SITE_BUCKET": b.lambda_s3_bucket,
                         "RUST_LOG": "info"
                     }}
+                }
+            },
+            // The worker leg is an async self-invoke; without this, a worker
+            // that dies at the timeout is retried twice more by Lambda, each
+            // a paid image generation the channel never sees.
+            "BotInvokeConfig": {
+                "Type": "AWS::Lambda::EventInvokeConfig",
+                "Properties": {
+                    "FunctionName": { "Ref": "BotHandler" },
+                    "Qualifier": "$LATEST",
+                    "MaximumRetryAttempts": 0,
+                    "MaximumEventAgeInSeconds": 900
                 }
             },
             "BotUrl": {
@@ -949,4 +973,53 @@ pub fn bot_stack(b: &BotParams) -> Value {
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bot() -> Value {
+        bot_stack(&BotParams {
+            lambda_s3_bucket: "b".into(), lambda_s3_key: "k".into(), discord_public_key: "pk".into(),
+            openai_api_key: String::new(), internal_token: "t".into(), conjure_allow: "1".into(),
+            party_guild: "2".into(),
+        })
+    }
+
+    /// A player must never be able to rewrite custom:characterSlug: the API
+    /// trusts it as the ownership claim.
+    #[test]
+    fn players_cannot_write_their_character_slug() {
+        let tpl = auth_stack(&AuthParams {
+            lambda_s3_bucket: "b".into(), lambda_s3_key: "k".into(), cognito_domain_prefix: "p".into(),
+            apex_domain: "example.com".into(), site_domain: "site.example.com".into(),
+            gm_email: "gm@example.com".into(), distribution_id: None,
+        });
+        let client = &tpl["Resources"]["UserPoolClient"]["Properties"];
+        let writable: Vec<&str> = client["WriteAttributes"].as_array().expect("WriteAttributes set")
+            .iter().filter_map(Value::as_str).collect();
+        assert_eq!(writable, ["email"]);
+        assert!(client.get("ReadAttributes").is_none(), "an explicit ReadAttributes list would drop the slug claim");
+    }
+
+    /// forget deletes the archived image; the role has to allow it.
+    #[test]
+    fn bot_role_may_delete_conjured_objects() {
+        let tpl = bot();
+        let stmts = tpl["Resources"]["BotRole"]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+            .as_array().unwrap().clone();
+        let s3 = stmts.iter().find(|s| s["Resource"].as_str().is_some_and(|r| r.ends_with("/conjured/*"))).unwrap();
+        let actions: Vec<&str> = s3["Action"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert!(actions.contains(&"s3:DeleteObject"), "{actions:?}");
+    }
+
+    /// The async worker leg must not be retried by Lambda.
+    #[test]
+    fn bot_worker_is_never_retried() {
+        let tpl = bot();
+        let cfg = &tpl["Resources"]["BotInvokeConfig"]["Properties"];
+        assert_eq!(cfg["MaximumRetryAttempts"], 0);
+        assert_eq!(tpl["Resources"]["BotHandler"]["Properties"]["Environment"]["Variables"]["PARTY_GUILD"], "2");
+    }
 }

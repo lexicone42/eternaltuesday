@@ -92,15 +92,21 @@ async fn stack_status(client: &cfn::Client, name: &str) -> Option<String> {
 }
 
 /// True when the existing stack was synthesized by THIS crate (vs CDK).
-async fn is_ours(client: &cfn::Client, name: &str) -> bool {
-    client
-        .describe_stacks()
-        .stack_name(name)
-        .send()
-        .await
-        .ok()
-        .and_then(|o| o.stacks().first().and_then(|s| s.description().map(String::from)))
-        .is_some_and(|d| d.contains("synthesized by crates/deploy"))
+/// A transport or IAM failure is an error, not "foreign": with
+/// --replace-foreign the foreign verdict deletes the production stack.
+async fn is_ours(client: &cfn::Client, name: &str) -> Result<bool> {
+    let out = client.describe_stacks().stack_name(name).send().await?;
+    Ok(out
+        .stacks()
+        .first()
+        .and_then(|s| s.description())
+        .is_some_and(|d| d.contains("synthesized by crates/deploy")))
+}
+
+/// CloudFormation's "no such stack" is a ValidationError whose message says
+/// so; everything else (throttle, IAM, network) must not be mistaken for it.
+fn is_missing_stack(e: &(dyn std::error::Error + 'static)) -> bool {
+    e.to_string().contains("does not exist")
 }
 
 /// Poll until the stack settles; error on any FAILED/ROLLBACK terminal state.
@@ -157,12 +163,15 @@ async fn deploy(args: &[String]) -> Result<()> {
     // Lambda's code (one permission) and reads outputs to wire the edge.
     let mut auth_url_domain: Option<String> = None;
     if let Some(auth_stack) = arg(args, "--auth-stack") {
+        // Only a missing stack is a soft miss. Any other failure here used to
+        // strip /auth routing from the edge and still report green.
         match stack_output(&client, &auth_stack, "FunctionUrlDomainOutput").await {
             Ok(d) => auth_url_domain = Some(d),
-            Err(_) => {
+            Err(e) if is_missing_stack(e.as_ref()) => {
                 eprintln!("auth stack {auth_stack} not found — deploying WITHOUT auth routing.");
                 eprintln!("(bootstrap it locally: deploy auth --gm-email … --lambda-zip …)");
             }
+            Err(e) => return Err(format!("auth stack {auth_stack}: {e}").into()),
         }
         if auth_url_domain.is_some() && arg(args, "--auth-lambda-zip").is_some() {
             let zip = arg(args, "--auth-lambda-zip").unwrap();
@@ -191,7 +200,10 @@ async fn deploy(args: &[String]) -> Result<()> {
     if let Some(api_stack) = arg(args, "--api-stack") {
         match stack_output(&client, &api_stack, "FunctionUrlDomainOutput").await {
             Ok(d) => api_url_domain = Some(d),
-            Err(_) => eprintln!("api stack {api_stack} not found — deploying WITHOUT /api routing."),
+            Err(e) if is_missing_stack(e.as_ref()) => {
+                eprintln!("api stack {api_stack} not found — deploying WITHOUT /api routing.")
+            }
+            Err(e) => return Err(format!("api stack {api_stack}: {e}").into()),
         }
         if api_url_domain.is_some() {
             if let Some(zip) = arg(args, "--api-lambda-zip") {
@@ -225,7 +237,7 @@ async fn deploy(args: &[String]) -> Result<()> {
     // update would try to REPLACE the distribution while the old one still
     // holds the domain alias (CNAMEAlreadyExists). Requires --replace-foreign.
     if let Some(s) = status.as_deref() {
-        if s != "DELETE_COMPLETE" && !is_ours(&client, &stack).await {
+        if s != "DELETE_COMPLETE" && !is_ours(&client, &stack).await? {
             if !args.iter().any(|a| a == "--replace-foreign") {
                 return Err(format!(
                     "stack {stack} exists but was not synthesized by this crate (CDK?). \
@@ -895,9 +907,14 @@ async fn bot_bootstrap(args: &[String]) -> Result<()> {
     });
     let internal_token = temp_password()?;
     let conjure_allow = arg(args, "--conjure-allow").unwrap_or_else(|| "740308797888921600".into());
+    // /loot writes are refused outside this server; unset = refused everywhere.
+    let party_guild = arg(args, "--party-guild").unwrap_or_else(|| {
+        eprintln!("WARNING: --party-guild not given — /loot will refuse every write until re-bootstrap");
+        String::new()
+    });
     let params = template::BotParams {
         lambda_s3_bucket: bucket, lambda_s3_key: key, discord_public_key: public_key,
-        openai_api_key, internal_token, conjure_allow,
+        openai_api_key, internal_token, conjure_allow, party_guild,
     };
     let body = serde_json::to_string(&template::bot_stack(&params))?;
 
