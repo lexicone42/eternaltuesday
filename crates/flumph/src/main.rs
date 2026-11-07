@@ -620,6 +620,14 @@ mod tests {
     }
 
     #[test]
+    fn reference_images_are_labelled_by_extension() {
+        assert_eq!(image_mime("radek.webp"), "image/webp");
+        assert_eq!(image_mime("grozz.PNG"), "image/png");
+        assert_eq!(image_mime("doom.jpeg"), "image/jpeg");
+        assert_eq!(image_mime("ref"), "image/webp", "site art is WebP by policy");
+    }
+
+    #[test]
     fn conjure_alt_text_fits_discord_cap() {
         assert_eq!(conjure_alt("Radek and the orb", "eclipse"), "Radek and the orb \u{2014} style eclipse");
         let long = conjure_alt(&"x".repeat(2000), "afterdark");
@@ -780,12 +788,29 @@ mod tests {
 // writers, one compiled rulebook. The bot's IAM role has Get/PutItem on
 // this one table; STATE_TABLE arrives via env.
 
+/// The SDK config (region, credentials provider) is resolved once per warm
+/// container; every AWS client in this binary is built from it.
+async fn aws_cfg() -> &'static aws_config::SdkConfig {
+    use tokio::sync::OnceCell;
+    static CFG: OnceCell<aws_config::SdkConfig> = OnceCell::const_new();
+    CFG.get_or_init(|| aws_config::load_defaults(aws_config::BehaviorVersion::latest())).await
+}
+
+/// One shared HTTP client for the short reads (D&D Beyond): connection
+/// reuse across a warm container's invocations. The worker legs build
+/// their own with the timeouts their jobs need.
+fn http() -> &'static reqwest::Client {
+    use std::sync::OnceLock;
+    static HTTP: OnceLock<reqwest::Client> = OnceLock::new();
+    HTTP.get_or_init(reqwest::Client::new)
+}
+
 async fn dynamo() -> &'static aws_sdk_dynamodb::Client {
     use tokio::sync::OnceCell;
     static CLIENT: OnceCell<aws_sdk_dynamodb::Client> = OnceCell::const_new();
     CLIENT.get_or_init(|| async {
-        let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
-        aws_sdk_dynamodb::Client::new(&cfg)
+        let cfg = aws_cfg().await;
+        aws_sdk_dynamodb::Client::new(cfg)
     }).await
 }
 
@@ -908,24 +933,30 @@ fn treasury_card(t: &sheet_model::treasury::Treasury, rich: bool) -> Value {
 // the one ddb-import uses) with a short warm-container cache.
 
 async fn beyond_fetch(id: u64) -> Result<Value, String> {
-    use std::sync::Mutex;
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
     use std::time::{Duration, Instant};
-    static CACHE: Mutex<Option<(u64, Instant, Value)>> = Mutex::new(None);
-    if let Some((cid, at, v)) = CACHE.lock().unwrap().as_ref() {
-        if *cid == id && at.elapsed() < Duration::from_secs(120) {
-            return Ok(v.clone());
-        }
+    const TTL: Duration = Duration::from_secs(120);
+    // Keyed by character: the party asks about several sheets in a row, and
+    // a one-slot cache thrashed between them. Stale entries are swept on
+    // insert; the party is seven ids.
+    type Cached = HashMap<u64, (Instant, Value)>;
+    static CACHE: LazyLock<Mutex<Cached>> = LazyLock::new(Default::default);
+    if let Some(v) = CACHE.lock().unwrap().get(&id).filter(|(at, _)| at.elapsed() < TTL).map(|(_, v)| v.clone()) {
+        return Ok(v);
     }
     let url = format!("https://character-service.dndbeyond.com/character/v5/character/{id}");
-    let resp = reqwest::Client::new().get(&url)
-        .timeout(std::time::Duration::from_secs(2))
+    let resp = http().get(&url)
+        .timeout(Duration::from_secs(2))
         .send().await.map_err(|e| e.to_string())?;
     let body: Value = resp.json().await.map_err(|e| e.to_string())?;
     if body["success"] == false || body["data"].is_null() {
         return Err("sheet is not public or not found".into());
     }
     let data = body["data"].clone();
-    *CACHE.lock().unwrap() = Some((id, Instant::now(), data.clone()));
+    let mut cache = CACHE.lock().unwrap();
+    cache.retain(|_, (at, _)| at.elapsed() < TTL);
+    cache.insert(id, (Instant::now(), data.clone()));
     Ok(data)
 }
 
@@ -1192,8 +1223,8 @@ async fn self_invoke(path: &str, job: &Value) -> Result<(), String> {
         "isBase64Encoded": false
     });
     let fname = std::env::var("AWS_LAMBDA_FUNCTION_NAME").unwrap_or_default();
-    let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
-    let lam = aws_sdk_lambda::Client::new(&cfg);
+    let cfg = aws_cfg().await;
+    let lam = aws_sdk_lambda::Client::new(cfg);
     lam.invoke()
         .function_name(&fname)
         .invocation_type(aws_sdk_lambda::types::InvocationType::Event)
@@ -1230,7 +1261,7 @@ async fn conjure_worker(job: Value) {
         if let Some(url) = u.as_str() {
             if let Ok(r) = http.get(url).send().await {
                 if let Ok(b) = r.bytes().await {
-                    let name = url.rsplit('/').next().unwrap_or("ref.png").to_string();
+                    let name = url.rsplit('/').next().unwrap_or("ref.webp").to_string();
                     refs.push((name, b.to_vec()));
                 }
             }
@@ -1241,7 +1272,7 @@ async fn conjure_worker(job: Value) {
         if refs.is_empty() {
             http.post("https://api.openai.com/v1/images/generations")
                 .bearer_auth(&key)
-                .json(&json!({"model": "gpt-image-2", "prompt": prompt, "size": "1024x1024", "quality": "medium"}))
+                .json(&json!({"model": "gpt-image-2", "prompt": prompt, "size": "1024x1024", "quality": "medium", "output_format": "webp"}))
                 .send().await.map_err(|e| e.to_string())?
                 .json::<Value>().await.map_err(|e| e.to_string())
         } else {
@@ -1249,11 +1280,11 @@ async fn conjure_worker(job: Value) {
                 .text("model", "gpt-image-2")
                 .text("prompt", prompt.to_string())
                 .text("size", "1024x1024")
-                .text("quality", "medium");
+                .text("quality", "medium")
+                .text("output_format", "webp");
             for (name, bytes) in &refs {
-                let mime = if name.ends_with(".png") { "image/png" } else { "image/jpeg" };
                 form = form.part("image[]", reqwest::multipart::Part::bytes(bytes.clone())
-                    .file_name(name.clone()).mime_str(mime).unwrap());
+                    .file_name(name.clone()).mime_str(image_mime(name)).unwrap());
             }
             http.post("https://api.openai.com/v1/images/edits")
                 .bearer_auth(&key).multipart(form)
@@ -1275,7 +1306,9 @@ async fn conjure_worker(job: Value) {
         return;
     };
     use base64::Engine;
-    let png = match base64::engine::general_purpose::STANDARD.decode(b64) {
+    // WebP: a quarter the bytes of the PNG for the same picture, so the
+    // Discord upload, the archive and every /dreams visit pay less.
+    let image = match base64::engine::general_purpose::STANDARD.decode(b64) {
         Ok(b) => b,
         Err(e) => { fail(http, followup, e.to_string()).await; return; }
     };
@@ -1286,14 +1319,14 @@ async fn conjure_worker(job: Value) {
     if let Ok(bucket) = std::env::var("SITE_BUCKET") {
         use rand::Rng;
         let id: String = rand::thread_rng().sample_iter(rand::distributions::Alphanumeric).take(10).map(char::from).collect();
-        let s3key = format!("conjured/{}-{}.png", job["style"].as_str().unwrap_or("x"), id.to_lowercase());
-        let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
-        let s3 = aws_sdk_s3::Client::new(&cfg);
+        let s3key = format!("conjured/{}-{}.webp", job["style"].as_str().unwrap_or("x"), id.to_lowercase());
+        let cfg = aws_cfg().await;
+        let s3 = aws_sdk_s3::Client::new(cfg);
         // A day, not a year: forget deletes the object, and immutable would
         // keep the edge serving it long after.
         match s3.put_object().bucket(&bucket).key(&s3key)
-            .body(aws_sdk_s3::primitives::ByteStream::from(png.clone()))
-            .content_type("image/png")
+            .body(aws_sdk_s3::primitives::ByteStream::from(image.clone()))
+            .content_type("image/webp")
             .cache_control("public, max-age=86400")
             .send().await
         {
@@ -1336,13 +1369,13 @@ async fn conjure_worker(job: Value) {
     let alt = conjure_alt(job["scene"].as_str().unwrap_or(""), job["style"].as_str().unwrap_or(""));
     let payload = json!({
         "content": caption,
-        "attachments": [{"id": 0, "filename": "conjured.png", "description": alt}],
+        "attachments": [{"id": 0, "filename": "conjured.webp", "description": alt}],
         "components": conjure_buttons(job["who_id"].as_str().unwrap_or(""), &archived_key),
     });
     let form = reqwest::multipart::Form::new()
         .text("payload_json", payload.to_string())
-        .part("files[0]", reqwest::multipart::Part::bytes(png)
-            .file_name("conjured.png").mime_str("image/png").unwrap());
+        .part("files[0]", reqwest::multipart::Part::bytes(image)
+            .file_name("conjured.webp").mime_str("image/webp").unwrap());
     // Never log a reqwest error's Display for Discord calls: the URL carries
     // the interaction token. without_url() strips it.
     match http.patch(&followup).multipart(form).send().await {
@@ -1358,6 +1391,17 @@ async fn conjure_worker(job: Value) {
 
 /// Hover text for a conjured image: "<scene> \u{2014} style <style>", trimmed
 /// to Discord's 1024-char attachment-description limit on a char boundary.
+/// The MIME type a reference image is labelled with on the way to OpenAI.
+/// Site portraits are WebP; the old code called everything but PNG a JPEG.
+fn image_mime(name: &str) -> &'static str {
+    match name.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        _ => "image/webp",
+    }
+}
+
 fn conjure_alt(scene: &str, style: &str) -> String {
     let full = format!("{scene} \u{2014} style {style}");
     if full.chars().count() <= 1024 {
@@ -1417,8 +1461,8 @@ async fn prompt_reply(s3key: &str) -> Value {
     let Ok(bucket) = std::env::var("SITE_BUCKET") else {
         return whisper("The dream journal is closed.".into());
     };
-    let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
-    let s3 = aws_sdk_s3::Client::new(&cfg);
+    let cfg = aws_cfg().await;
+    let s3 = aws_sdk_s3::Client::new(cfg);
     let entries: Vec<Value> = match s3.get_object().bucket(&bucket).key("conjured/manifest.json").send().await {
         Ok(o) => o.body.collect().await.ok()
             .and_then(|b| serde_json::from_slice(&b.into_bytes()).ok())
@@ -1453,8 +1497,8 @@ async fn forget_worker(job: Value) {
     if s3key.is_empty() || !s3key.starts_with("conjured/") {
         return;
     }
-    let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
-    let s3 = aws_sdk_s3::Client::new(&cfg);
+    let cfg = aws_cfg().await;
+    let s3 = aws_sdk_s3::Client::new(cfg);
     // Logged, not dropped: this delete silently failed on AccessDenied for
     // months while the message and manifest entry vanished around it.
     if let Err(e) = s3.delete_object().bucket(&bucket).key(s3key).send().await {

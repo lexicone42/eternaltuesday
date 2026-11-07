@@ -217,10 +217,8 @@ async fn patch_one(
     if !claims.may_touch(&slug) {
         return Err(err(StatusCode::FORBIDDEN, "not your character"));
     }
-    if !claims.is_gm() {
-        if let Some(why) = auth::gm_only_reason(&body.action) {
-            return Err(err(StatusCode::FORBIDDEN, why));
-        }
+    if let Some(why) = auth::gm_only_reason(&body.action).filter(|_| !claims.is_gm()) {
+        return Err(err(StatusCode::FORBIDDEN, why));
     }
     // Announcements carry free text into the log; clip it at the door.
     let action = body.action.clipped();
