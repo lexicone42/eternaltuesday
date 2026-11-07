@@ -101,7 +101,9 @@
 
     <!-- Bridge: the resilient JS client owns auth/queue/poll; the WASM owns the
          rules + UI. Exposes window.sheet{Boot,Latest,Enqueue,Pending} that the
-         WASM reads. Runs before the WASM's first reconcile tick. -->
+         WASM reads. The functions exist before the WASM mounts, but the state
+         behind them arrives after two network round trips (session, then
+         GET /state); the WASM shows a loading line until then. -->
     <script type="module">
       import {
         initAuth, claims, getState, enqueue, onServerState, onSyncStatus, poll, pendingCount,

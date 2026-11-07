@@ -22,9 +22,11 @@ export function sheet_latest() { return window.sheetLatest ? window.sheetLatest(
 export function sheet_enqueue(j) { if (window.sheetEnqueue) window.sheetEnqueue(j); }
 export function sheet_pending() { return window.sheetPending ? window.sheetPending() : false; }
 export function sheet_glance() { return window.sheetGlance ? window.sheetGlance() : null; }
+export function sheet_has_bridge() { return !!window.sheetBoot; }
 "#)]
 extern "C" {
     fn sheet_boot() -> Option<String>;
+    fn sheet_has_bridge() -> bool;
     fn sheet_latest() -> Option<String>;
     fn sheet_enqueue(action_json: &str);
     fn sheet_pending() -> bool;
@@ -56,11 +58,34 @@ fn latest_state() -> Option<SheetState> {
     serde_json::from_value(v.get("state")?.clone()).ok()
 }
 
+/// Until the bridge has handed over the player's real sheet, adopt the first
+/// state it produces — whoever it belongs to — then let the slug-guarded
+/// reconcile take over. Polls fast so the loading line is brief.
+fn boot_poll(sheet: RwSignal<SheetState>, booted: RwSignal<bool>) {
+    if booted.get_untracked() {
+        return;
+    }
+    if let Some(next) = latest_state().or_else(boot_state) {
+        sheet.set(next);
+        booted.set(true);
+        return;
+    }
+    gloo_timers::callback::Timeout::new(200, move || boot_poll(sheet, booted)).forget();
+}
+
 #[component]
 fn App() -> impl IntoView {
     // Start from whatever the bridge already loaded; fall back to the demo
-    // Radek if the page is opened standalone (no auth/API).
-    let sheet = RwSignal::new(boot_state().unwrap_or_else(SheetState::radek));
+    // Radek if the page is opened standalone (no auth/API). With a bridge
+    // but no state yet, the demo is a placeholder that is never shown and
+    // never written to: the slug guard below would otherwise keep a
+    // non-Radek player on Radek's sheet for the whole session.
+    let boot = boot_state();
+    let booted = RwSignal::new(boot.is_some() || !sheet_has_bridge());
+    let sheet = RwSignal::new(boot.unwrap_or_else(SheetState::radek));
+    if !booted.get_untracked() {
+        boot_poll(sheet, booted);
+    }
 
     // The read layer: static per-character reference JSON (AC, saves, skills,
     // spells, gear) built from the imported sheets — cache-first via the
@@ -83,11 +108,22 @@ fn App() -> impl IntoView {
             if sheet_pending() { return; }
             let incoming = latest_state().or_else(boot_state);
             if let Some(next) = incoming {
-                // Only replace when the identity matches and it actually differs,
-                // so we don't clobber an in-flight optimistic edit needlessly.
-                sheet.update(|s| {
+                if !booted.get_untracked() {
+                    sheet.set(next);
+                    booted.set(true);
+                    return;
+                }
+                // Only replace when the identity matches and it actually
+                // differs. maybe_update, not update: a plain update notifies
+                // every tick even when nothing changed, and every nested
+                // closure child (pips, counter rows, the Lay on Hands input)
+                // is rebuilt from scratch — focus lost, keyboard closed.
+                sheet.maybe_update(|s| {
                     if s.slug == next.slug && *s != next {
                         *s = next;
+                        true
+                    } else {
+                        false
                     }
                 });
             }
@@ -96,7 +132,11 @@ fn App() -> impl IntoView {
     });
 
     // Every action: optimistic local apply + durable enqueue to the server.
+    // Nothing is queued before the real sheet is in hand.
     let dispatch = move |a: Action| {
+        if !booted.get_untracked() {
+            return;
+        }
         if let Ok(json) = serde_json::to_string(&a) {
             sheet_enqueue(&json);
         }
@@ -111,11 +151,12 @@ fn App() -> impl IntoView {
     view! {
         <main class="sheet-app">
             <header class="head">
-                <h1>{move || title().0}</h1>
-                <p class="sub">{move || title().1} " · " <em>"live sheet — forged in Rust, running as WASM"</em>
+                <h1>{move || if booted.get() { title().0 } else { "Fetching your sheet\u{2026}".to_string() }}</h1>
+                <p class="sub">{move || if booted.get() { title().1 } else { String::new() }} " · " <em>"live sheet — forged in Rust, running as WASM"</em>
                     " " <span id="sync" class="sync">"○"</span></p>
             </header>
 
+            <Show when=move || booted.get()>
             <GlanceStrip glance />
             <HpPanel sheet dispatch />
             <SlotsPanel sheet dispatch />
@@ -125,6 +166,7 @@ fn App() -> impl IntoView {
             <DeathPanel sheet dispatch />
             <RestPanel dispatch />
             <GlanceDetails glance dispatch />
+            </Show>
 
             <footer class="foot">
                 <a href="/">"← back to the dark"</a>

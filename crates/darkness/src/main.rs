@@ -82,9 +82,14 @@ fn App() -> impl IntoView {
             }
             if m != Mode::Solo && !darkness_pending() {
                 if let Some(next) = latest_from_bridge() {
-                    clock.update(|s| {
+                    // maybe_update: a plain update notifies every tick and
+                    // rebuilds the burning list even when nothing changed.
+                    clock.maybe_update(|s| {
                         if *s != next {
                             *s = next;
+                            true
+                        } else {
+                            false
                         }
                     });
                 }
@@ -142,7 +147,12 @@ fn App() -> impl IntoView {
                         view! {
                             <p class="dark-line">
                                 "Nothing burns. "
-                                <strong>"Doom, Gloomy, and Rhylfryn can see. The other three cannot."</strong>
+                                // Roster copy: keep in step with "The Dark
+                                // Itself" on the party page (site-gen
+                                // templates.rs) whenever the walking party
+                                // changes. Darkvision: Doom, Gloomy, Sparkly,
+                                // Ruby. Human and halfling: Radek, Hiram.
+                                <strong>"Doom, Gloomy, Sparkly, and Ruby can see. Radek and Hiram cannot."</strong>
                             </p>
                         }.into_any()
                     } else {
