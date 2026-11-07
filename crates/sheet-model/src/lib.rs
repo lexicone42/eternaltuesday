@@ -295,7 +295,9 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
                 s.death_successes = 0;
                 s.death_failures = 0;
             }
-            s.hp = (s.hp + n).min(s.max_hp);
+            // saturating: Heal(i32::MAX) must not wrap negative, which is
+            // not "down" and would skip death saves and concentration.
+            s.hp = s.hp.saturating_add(n).min(s.max_hp);
         }
         Action::AddTemp(n) => {
             s.temp_hp = s.temp_hp.max(n.max(0));
@@ -529,6 +531,10 @@ mod tests {
         prop_oneof![
             (0i32..50).prop_map(Action::Damage),
             (0i32..50).prop_map(Action::Heal),
+            // The wire accepts any i32; the edges must not wrap.
+            Just(Action::Heal(i32::MAX)),
+            Just(Action::Heal(i32::MIN)),
+            Just(Action::Damage(i32::MAX)),
             (0i32..20).prop_map(Action::AddTemp),
             (0u8..4).prop_map(Action::ToggleSlot),
             Just(Action::ShortRest),
@@ -1111,10 +1117,10 @@ pub mod treasury {
     pub fn apply(mut t: Treasury, action: Action) -> Treasury {
         match action {
             Action::AdjustCoins { pp, gp, sp, cp } => {
-                t.pp = (t.pp + pp).max(0);
-                t.gp = (t.gp + gp).max(0);
-                t.sp = (t.sp + sp).max(0);
-                t.cp = (t.cp + cp).max(0);
+                t.pp = t.pp.saturating_add(pp).max(0);
+                t.gp = t.gp.saturating_add(gp).max(0);
+                t.sp = t.sp.saturating_add(sp).max(0);
+                t.cp = t.cp.saturating_add(cp).max(0);
             }
             Action::AddItem { name, qty, holder } => {
                 let name = name.trim().to_string();
@@ -1151,6 +1157,8 @@ pub mod treasury {
             prop_oneof![
                 (-50i64..50, -50i64..50, -50i64..50, -50i64..50)
                     .prop_map(|(pp, gp, sp, cp)| Action::AdjustCoins { pp, gp, sp, cp }),
+                Just(Action::AdjustCoins { pp: i64::MAX, gp: i64::MAX, sp: 0, cp: 0 }),
+                Just(Action::AdjustCoins { pp: 0, gp: i64::MIN, sp: i64::MIN, cp: 0 }),
                 ("[a-z]{1,8}", 1u32..5).prop_map(|(name, qty)| Action::AddItem { name, qty, holder: None }),
                 (0usize..6, 1u32..5).prop_map(|(index, qty)| Action::RemoveItem { index, qty }),
             ]
