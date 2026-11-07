@@ -51,11 +51,9 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
     // carry INTERNAL_TOKEN — unknowable externally, checked before anything.
     let path = req.uri().path().to_string();
     if path.contains("/internal/") {
-        let ok = req.headers().get("x-internal-token").and_then(|v| v.to_str().ok())
-            .zip(std::env::var("INTERNAL_TOKEN").ok())
-            .map(|(a, b)| !b.is_empty() && a == b)
-            .unwrap_or(false);
-        if !ok {
+        let presented = req.headers().get("x-internal-token").and_then(|v| v.to_str().ok());
+        let expected = std::env::var("INTERNAL_TOKEN").ok();
+        if !internal_token_ok(presented, expected.as_deref()) {
             return respond(401, json!({"error": "no"}));
         }
         match serde_json::from_slice::<Value>(&body) {
@@ -224,6 +222,28 @@ fn verify_signature_with(key_hex: &str, req: &Request, body: &[u8]) -> bool {
     let mut msg = ts.as_bytes().to_vec();
     msg.extend_from_slice(body);
     UnparsedPublicKey::new(&ED25519, &key_bytes).verify(&msg, &sig_bytes).is_ok()
+}
+
+/// The worker gate: the only check on the public Function URL's /internal/*
+/// path, which skips the Discord signature. Constant-time, and an unset or
+/// empty token on the Lambda fails closed.
+fn internal_token_ok(presented: Option<&str>, expected: Option<&str>) -> bool {
+    match (presented, expected) {
+        (Some(a), Some(b)) if !b.is_empty() => {
+            aws_lc_rs::constant_time::verify_slices_are_equal(a.as_bytes(), b.as_bytes()).is_ok()
+        }
+        _ => false,
+    }
+}
+
+/// /loot writes go to the same row the API guards with Cognito; on Discord
+/// the guard is "from the party's own server". The command is user-installed
+/// and so runs anywhere its users do, which is why the check is explicit.
+/// PARTY_GUILD unset fails closed.
+fn may_write_stash(interaction: &Value) -> bool {
+    let Ok(guild) = std::env::var("PARTY_GUILD") else { return false };
+    let guild = guild.trim();
+    !guild.is_empty() && interaction["guild_id"].as_str() == Some(guild)
 }
 
 fn respond(status: u16, body: Value) -> Result<Response<Body>, Error> {
@@ -611,6 +631,28 @@ mod tests {
     }
 
     #[test]
+    fn internal_token_gate_is_strict() {
+        assert!(internal_token_ok(Some("s3cret"), Some("s3cret")));
+        assert!(!internal_token_ok(Some("s3cret"), Some("s3cret!")));
+        assert!(!internal_token_ok(Some("s3cre"), Some("s3cret")));
+        assert!(!internal_token_ok(None, Some("s3cret")));
+        assert!(!internal_token_ok(Some(""), Some("")), "empty token must not match empty header");
+        assert!(!internal_token_ok(Some("x"), None));
+    }
+
+    #[test]
+    fn stash_writes_need_the_party_guild() {
+        // Env is process-wide; run the three cases in one test, in order.
+        unsafe { std::env::remove_var("PARTY_GUILD") };
+        assert!(!may_write_stash(&json!({"guild_id": "123"})), "unset fails closed");
+        unsafe { std::env::set_var("PARTY_GUILD", "123") };
+        assert!(may_write_stash(&json!({"guild_id": "123"})));
+        assert!(!may_write_stash(&json!({"guild_id": "999"})), "another server");
+        assert!(!may_write_stash(&json!({"user": {"id": "1"}})), "DM / no guild");
+        unsafe { std::env::remove_var("PARTY_GUILD") };
+    }
+
+    #[test]
     fn guild_context_gets_a_components_v2_card() {
         let r = spell_reply("acid splash", true);
         assert_eq!(r["flags"], 1u64 << 15, "IS_COMPONENTS_V2 flag required");
@@ -714,6 +756,9 @@ async fn loot_reply(interaction: &Value, rich: bool) -> Value {
     };
     let sub = &interaction["data"]["options"][0];
     let subname = sub["name"].as_str().unwrap_or("view");
+    if subname != "view" && !may_write_stash(interaction) {
+        return json!({"content": "The stash only opens at the party's own table.", "flags": 64});
+    }
     let opt = |k: &str| sub["options"].as_array()
         .and_then(|os| os.iter().find(|o| o["name"] == k))
         .map(|o| o["value"].clone());
@@ -764,7 +809,7 @@ async fn loot_reply(interaction: &Value, rich: bool) -> Value {
                 .item("slug", AttributeValue::S("treasury".into()))
                 .item("state", AttributeValue::S(serde_json::to_string(&next).unwrap()))
                 .item("version", AttributeValue::N((version + 1).to_string()))
-                .item("updated_by", AttributeValue::S(format!("discord:{}", invoker(interaction))));
+                .item("updated_by", AttributeValue::S(format!("discord:{}:{}", invoker_id(interaction), invoker(interaction))));
             put = if version == 0 {
                 put.condition_expression("attribute_not_exists(version)")
             } else {
@@ -1111,7 +1156,12 @@ async fn self_invoke(path: &str, job: &Value) -> Result<(), String> {
 async fn conjure_worker(job: Value) {
     let token = job["token"].as_str().unwrap_or_default().to_string();
     let followup = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
-    let http = reqwest::Client::new();
+    // Bounded: past the Lambda's own timeout the worker dies before fail()
+    // runs and the channel stays on "thinking…" forever.
+    let http = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(100))
+        .build()
+        .unwrap_or_default();
 
     let fail = |http: reqwest::Client, followup: String, msg: String| async move {
         let _ = http.patch(&followup).json(&json!({"content": format!("The dream dissolved: {msg}")})).send().await;
@@ -1188,12 +1238,16 @@ async fn conjure_worker(job: Value) {
         let s3key = format!("conjured/{}-{}.png", job["style"].as_str().unwrap_or("x"), id.to_lowercase());
         let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
         let s3 = aws_sdk_s3::Client::new(&cfg);
-        if s3.put_object().bucket(&bucket).key(&s3key)
+        // A day, not a year: forget deletes the object, and immutable would
+        // keep the edge serving it long after.
+        match s3.put_object().bucket(&bucket).key(&s3key)
             .body(aws_sdk_s3::primitives::ByteStream::from(png.clone()))
             .content_type("image/png")
-            .cache_control("public, max-age=31536000, immutable")
-            .send().await.is_ok()
+            .cache_control("public, max-age=86400")
+            .send().await
         {
+          Err(e) => eprintln!("conjure: archive put failed for {s3key}: {}", e),
+          Ok(_) => {
             permanent = format!("\n<https://ondergang.eternaltuesday.com/{s3key}>");
             archived_key = s3key.clone();
             // Append to the dream journal manifest (best-effort; conjures are
@@ -1220,6 +1274,7 @@ async fn conjure_worker(job: Value) {
                 .cache_control("no-cache")
                 .send().await;
         }
+        }
     }
 
     // PATCH the deferred message with the image attached. The scene and
@@ -1241,7 +1296,17 @@ async fn conjure_worker(job: Value) {
         .text("payload_json", payload.to_string())
         .part("files[0]", reqwest::multipart::Part::bytes(png)
             .file_name("conjured.png").mime_str("image/png").unwrap());
-    let _ = http.patch(&followup).multipart(form).send().await;
+    // Never log a reqwest error's Display for Discord calls: the URL carries
+    // the interaction token. without_url() strips it.
+    match http.patch(&followup).multipart(form).send().await {
+        Ok(r) if r.status().is_success() => {}
+        Ok(r) => {
+            let status = r.status();
+            let body: String = r.text().await.unwrap_or_default().chars().take(300).collect();
+            eprintln!("conjure: final PATCH rejected ({status}): {body}");
+        }
+        Err(e) => eprintln!("conjure: final PATCH failed: {}", e.without_url()),
+    }
 }
 
 /// Hover text for a conjured image: "<scene> \u{2014} style <style>", trimmed
@@ -1269,7 +1334,10 @@ fn forget_id(who_id: &str, s3key: &str) -> String {
 async fn forget_worker(job: Value) {
     let token = job["token"].as_str().unwrap_or_default();
     let url = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
-    let http = reqwest::Client::new();
+    let http = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .unwrap_or_default();
     // The type-6 acknowledgement races this invocation; give Discord a beat.
     for attempt in 0..3u64 {
         if matches!(http.delete(&url).send().await, Ok(r) if r.status().is_success()) {
@@ -1285,18 +1353,30 @@ async fn forget_worker(job: Value) {
     }
     let cfg = aws_config::load_defaults(aws_config::BehaviorVersion::latest()).await;
     let s3 = aws_sdk_s3::Client::new(&cfg);
-    let _ = s3.delete_object().bucket(&bucket).key(s3key).send().await;
+    // Logged, not dropped: this delete silently failed on AccessDenied for
+    // months while the message and manifest entry vanished around it.
+    if let Err(e) = s3.delete_object().bucket(&bucket).key(s3key).send().await {
+        eprintln!("forget: delete {s3key} failed: {}", e);
+    }
     let mkey = "conjured/manifest.json";
-    if let Ok(o) = s3.get_object().bucket(&bucket).key(mkey).send().await {
-        if let Some(mut entries) = o.body.collect().await.ok()
-            .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b.into_bytes()).ok())
-        {
+    match s3.get_object().bucket(&bucket).key(mkey).send().await {
+        Err(e) => eprintln!("forget: manifest read failed: {}", e),
+        Ok(o) => {
+            let Some(mut entries) = o.body.collect().await.ok()
+                .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b.into_bytes()).ok())
+            else {
+                eprintln!("forget: manifest unreadable; {s3key} stays listed");
+                return;
+            };
             entries.retain(|e| e["key"].as_str() != Some(s3key));
-            let _ = s3.put_object().bucket(&bucket).key(mkey)
+            if let Err(e) = s3.put_object().bucket(&bucket).key(mkey)
                 .body(aws_sdk_s3::primitives::ByteStream::from(serde_json::to_vec(&entries).unwrap_or_default()))
                 .content_type("application/json")
                 .cache_control("no-cache")
-                .send().await;
+                .send().await
+            {
+                eprintln!("forget: manifest write failed: {}", e);
+            }
         }
     }
 }
