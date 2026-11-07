@@ -637,6 +637,28 @@ mod tests {
         assert!(!c["entities"].as_array().unwrap().is_empty());
     }
 
+    /// Deny-listing monsters was the first gate; this is the allowlist. A
+    /// new top-level collection or a new entity kind must be added HERE on
+    /// purpose, with the player-safety question asked, before the bot will
+    /// pass its tests with it baked in.
+    #[test]
+    fn content_pack_carries_only_the_allowlisted_shapes() {
+        let c = content();
+        let mut keys: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["entities", "glossary", "spells"]);
+        for e in c["entities"].as_array().unwrap() {
+            let kind = e["kind"].as_str().unwrap_or("?");
+            assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}");
+            for k in e.as_object().unwrap().keys() {
+                assert!(
+                    matches!(k.as_str(), "appearance" | "ddb_id" | "kind" | "name" | "portrait" | "summary" | "url"),
+                    "entity field {k} is not allowlisted for the bot"
+                );
+            }
+        }
+    }
+
     #[test]
     fn fuzzy_find_works() {
         let spells = content()["spells"].as_array().unwrap();

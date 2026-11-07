@@ -254,3 +254,53 @@ fn glossary_see_also_resolves() {
         }
     }
 }
+
+/// The realm beyond the Mists is never named on the public site or in the
+/// bot pack: the table learns it at the table. The names are rot13 here so
+/// this file does not spell them either. Delete this test when the party
+/// crosses over.
+#[test]
+fn the_realm_beyond_the_mists_is_never_named() {
+    fn rot13(s: &str) -> String {
+        s.chars().map(|c| match c {
+            'a'..='m' | 'A'..='M' => (c as u8 + 13) as char,
+            'n'..='z' | 'N'..='Z' => (c as u8 - 13) as char,
+            _ => c,
+        }).collect()
+    }
+    let banned: Vec<String> = ["onebivn", "fgenuq", "gnebxxn", "eniraybsg"].iter().map(|w| rot13(w)).collect();
+    let campaign_initials = "PbF";
+
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "md") {
+                out.push(p);
+            }
+        }
+    }
+    let root = repo_root();
+    let mut files = Vec::new();
+    walk(&root.join("content"), &mut files);
+    files.push(root.join("crates/flumph/content.json"));
+    assert!(files.len() > 100, "the content tree should be here: {}", files.len());
+
+    let initials = rot13(campaign_initials);
+    let mut leaks = Vec::new();
+    for f in &files {
+        let text = std::fs::read_to_string(f).unwrap();
+        let lower = text.to_lowercase();
+        for w in &banned {
+            if lower.contains(w.as_str()) {
+                leaks.push(format!("{}: {}", f.display(), w));
+            }
+        }
+        // The campaign's initials, as a standalone word (case-sensitive).
+        if text.split(|c: char| !c.is_alphanumeric()).any(|t| t == initials) {
+            leaks.push(format!("{}: initials", f.display()));
+        }
+    }
+    assert!(leaks.is_empty(), "the Mists parted early:\n{}", leaks.join("\n"));
+}

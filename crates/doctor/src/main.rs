@@ -183,13 +183,22 @@ async fn logs(args: &[String]) -> Result<()> {
         let ts = e.timestamp().unwrap_or(0);
         let secs = ts / 1000;
         let msg = e.message().unwrap_or("");
-        println!("{}  {}", fmt_ts(secs), unwrap_log_line(msg));
+        println!("{}  {}", fmt_ts(secs), clean(&unwrap_log_line(msg)));
     }
     if out.events().is_empty() {
         println!("(no events in the last {since_min}m{})",
             filter.map(|f| format!(" matching \"{f}\"")).unwrap_or_default());
     }
     Ok(())
+}
+
+/// Log and table text is written by whoever reached the server. Before it
+/// hits a terminal, every control character (escape sequences, carriage
+/// returns, bells) becomes U+FFFD so a hostile string cannot repaint the
+/// operator's screen. Tabs and newlines included: doctor prints one record
+/// per line.
+fn clean(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() { '\u{fffd}' } else { c }).collect()
 }
 
 fn fmt_ts(epoch_secs: i64) -> String {
@@ -234,7 +243,7 @@ async fn state(args: &[String]) -> Result<()> {
             }
         }
         let version = item.get("version").and_then(|v| v.as_n().ok()).cloned().unwrap_or_default();
-        let by = item.get("updated_by").and_then(|v| v.as_s().ok()).cloned().unwrap_or_default();
+        let by = clean(item.get("updated_by").and_then(|v| v.as_s().ok()).map(String::as_str).unwrap_or_default());
         let st: Value = item.get("state").and_then(|v| v.as_s().ok())
             .and_then(|s| serde_json::from_str(s).ok()).unwrap_or(Value::Null);
 
@@ -246,11 +255,11 @@ async fn state(args: &[String]) -> Result<()> {
         } else {
             println!("{slug:<9} v{version:<4} by {by}");
             println!("    {}  hp {}/{}(+{})  slots {}/{}  death {}✓/{}✗  conditions {}",
-                st["name"].as_str().unwrap_or("?"),
+                clean(st["name"].as_str().unwrap_or("?")),
                 st["hp"], st["max_hp"], st["temp_hp"],
                 st["slots_expended"], st["slots_total"],
                 st["death_successes"], st["death_failures"],
-                serde_json::to_string(&st["conditions"]).unwrap_or_default());
+                clean(&serde_json::to_string(&st["conditions"]).unwrap_or_default()));
             // Wave-c typed pools, when migrated (the flat line above is the mirror).
             let mut typed: Vec<String> = st["spell_slots"].as_array().into_iter().flatten()
                 .map(|l| format!("L{} {}/{}", l["level"], l["expended"], l["total"]))
@@ -259,7 +268,7 @@ async fn state(args: &[String]) -> Result<()> {
                 typed.push(format!("pact {}/{}", st["pact"]["expended"], st["pact"]["total"]));
             }
             let counters: Vec<String> = st["counters"].as_array().into_iter().flatten()
-                .map(|c| format!("{} {}/{}", c["name"].as_str().unwrap_or("?"), c["used"], c["max"]))
+                .map(|c| format!("{} {}/{}", clean(c["name"].as_str().unwrap_or("?")), c["used"], c["max"]))
                 .collect();
             if !typed.is_empty() || !counters.is_empty() {
                 println!("    typed: {}  counters: {}",
@@ -273,9 +282,9 @@ async fn state(args: &[String]) -> Result<()> {
             for e in log.iter().rev().take(3) {
                 println!("      {} {} by {}{}",
                     e["action"]["kind"].as_str().unwrap_or("?"),
-                    e["action"]["value"].as_str().map(String::from)
-                        .unwrap_or_else(|| e["action"]["value"].to_string()),
-                    e["who"].as_str().unwrap_or("?"),
+                    clean(&e["action"]["value"].as_str().map(String::from)
+                        .unwrap_or_else(|| e["action"]["value"].to_string())),
+                    clean(e["who"].as_str().unwrap_or("?")),
                     if e["gm"].as_bool().unwrap_or(false) { " (gm)" } else { "" });
             }
         }
@@ -364,4 +373,27 @@ async fn users(_args: &[String]) -> Result<()> {
             });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_escapes_never_reach_the_screen() {
+        assert_eq!(clean("plain text"), "plain text");
+        assert_eq!(clean("a\u{1b}[2Jb"), "a\u{fffd}[2Jb");
+        assert_eq!(clean("line\r\nnext\x07"), "line\u{fffd}\u{fffd}next\u{fffd}");
+        assert_eq!(clean("Radek \u{2014} \u{1f52e}"), "Radek \u{2014} \u{1f52e}", "non-ASCII is not control");
+    }
+
+    #[test]
+    fn log_lines_unwrap_tracing_and_ocsf() {
+        assert_eq!(unwrap_log_line("  not json  "), "not json");
+        let tracing = r#"{"level":"INFO","fields":{"message":"state patched"}}"#;
+        assert_eq!(unwrap_log_line(tracing), "[INFO] state patched");
+        let ocsf = serde_json::json!({"level": "WARN", "fields": {"message":
+            r#"{"class_name":"Authentication","status":"Failure","message":"Signing key not found"}"#}});
+        assert_eq!(unwrap_log_line(&ocsf.to_string()), "[WARN] Authentication/Failure: Signing key not found");
+    }
 }

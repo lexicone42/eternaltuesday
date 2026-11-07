@@ -133,10 +133,15 @@ theirs and the Darkness Clock goes live for them.
    ```bash
    cargo lambda build --release --arm64 -p flumph
    (cd target/lambda/flumph && zip -q bootstrap.zip bootstrap)
+   source ~/.zshenv   # OPENAI_API_KEY for /conjure; env only, never a flag
    cargo run --release -p deploy -- bot-bootstrap \
      --lambda-zip target/lambda/flumph/bootstrap.zip \
-     --discord-public-key <PUBLIC_KEY>
+     --discord-public-key <PUBLIC_KEY> \
+     --party-guild <SERVER_ID>        # /loot writes are refused elsewhere
    ```
+   The live table comes from `--api-stack` (default AfterdarkApiStack).
+   Secrets travel as NoEcho parameters; re-running without OPENAI_API_KEY
+   in the env keeps the key the stack already holds.
 3. Paste the printed InteractionsUrl into the app's **Interactions Endpoint
    URL** (General Information) — Discord PINGs it and should turn green.
 4. Register the slash commands (global; ~1h to propagate):
