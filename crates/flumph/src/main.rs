@@ -1272,12 +1272,12 @@ async fn conjure_worker(job: Value) {
         if refs.is_empty() {
             http.post("https://api.openai.com/v1/images/generations")
                 .bearer_auth(&key)
-                .json(&json!({"model": "gpt-image-2", "prompt": prompt, "size": "1024x1024", "quality": "medium", "output_format": "webp"}))
+                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": "1024x1024", "quality": "medium", "output_format": "webp"}))
                 .send().await.map_err(|e| e.to_string())?
                 .json::<Value>().await.map_err(|e| e.to_string())
         } else {
             let mut form = reqwest::multipart::Form::new()
-                .text("model", "gpt-image-2")
+                .text("model", "gpt-image-2.6-sunburst")
                 .text("prompt", prompt.to_string())
                 .text("size", "1024x1024")
                 .text("quality", "medium")

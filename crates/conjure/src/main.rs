@@ -1,4 +1,4 @@
-//! conjure — summon campaign art from gpt-image-2, grounded in the content
+//! conjure — summon campaign art from gpt-image-2.6-sunburst, grounded in the content
 //! model. Characters' descriptions become prompt preambles; their PORTRAITS
 //! ride along as reference images (the edits endpoint), so the generated
 //! scene keeps everyone on-model.
@@ -138,13 +138,13 @@ async fn run() -> Result<()> {
         client.post("https://api.openai.com/v1/images/generations")
             .bearer_auth(&key)
             .json(&serde_json::json!({
-                "model": "gpt-image-2", "prompt": prompt,
+                "model": "gpt-image-2.6-sunburst", "prompt": prompt,
                 "size": size, "quality": quality
             }))
             .send().await?.json().await?
     } else {
         let mut form = reqwest::multipart::Form::new()
-            .text("model", "gpt-image-2")
+            .text("model", "gpt-image-2.6-sunburst")
             .text("prompt", prompt.clone())
             .text("size", size.clone())
             .text("quality", quality.clone());
