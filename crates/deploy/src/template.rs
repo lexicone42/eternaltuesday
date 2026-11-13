@@ -942,6 +942,11 @@ pub fn bot_stack(b: &BotParams) -> Value {
                         "CONJURE_ALLOW": b.conjure_allow,
                         "PARTY_GUILD": b.party_guild,
                         "SITE_BUCKET": b.lambda_s3_bucket,
+                        // Components V2 cards in guild context. The switch
+                        // used to be set by hand on the function, and every
+                        // bootstrap silently dropped it; the template is the
+                        // only place an env var survives.
+                        "FLUMPH_RICH_EMBEDS": "1",
                         "RUST_LOG": "info"
                     }}
                 }
@@ -1086,5 +1091,6 @@ mod tests {
         let cfg = &tpl["Resources"]["BotInvokeConfig"]["Properties"];
         assert_eq!(cfg["MaximumRetryAttempts"], 0);
         assert_eq!(tpl["Resources"]["BotHandler"]["Properties"]["Environment"]["Variables"]["PARTY_GUILD"], "2");
+        assert_eq!(tpl["Resources"]["BotHandler"]["Properties"]["Environment"]["Variables"]["FLUMPH_RICH_EMBEDS"], "1", "rich cards survive a bootstrap");
     }
 }
