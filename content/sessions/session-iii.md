@@ -17,7 +17,8 @@ comic:
       violet, glowing moss ran down the walls like rivers, and every drip of
       water bloomed into rings of green light.
   - scene: >-
-      In a field of glowing crystals and lantern-cap mushrooms, two elf
+      Deep underground, a cavern ceiling of stalactites overhead and no sky:
+      in a field of glowing crystals and lantern-cap mushrooms, two elf
       brothers, Doom in paladin plate and Gloomy in a dark ranger's cloak,
       share a solemn high-five while the crystals around them echo whispered
       secrets as drifting motes of light. Nearby, one stubborn mushroom sucks
@@ -96,11 +97,11 @@ comic:
       Auntie Moth wanted no gold. She wanted glow.
   - scene: >-
       Seen from behind the party, small against it: a cold fog rolls across a
-      fey forest clearing, moving as if it is aware of the five adventurers
-      and the lantern cart beside them. Overhead the Feywild's stars wink out
-      one by one. Through the mist stands the silhouette of a lone building
-      in the dark woods.
-    cast: []
+      fey forest clearing, moving as if it is aware of the five adventurers,
+      Radek, Doom, Gloomy, Grozz and Hiram, and the lantern cart beside them.
+      Overhead the Feywild's stars wink out one by one. Through the mist
+      stands the silhouette of a lone building in the dark woods.
+    cast: [radek, doom, gloomy, grozz, hiram]
     caption: >-
       And through the mist, the party could just make out the silhouette of a
       lone building, standing in the dark woods. Waiting.
