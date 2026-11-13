@@ -3,6 +3,107 @@ name: "Episode III: What the Dark Remembers"
 number: 3
 date: "2026-10-30"
 track: /audio/i-got-flumpfed.mp3
+# The comic storyboard: scenes are art direction, captions are the recap's
+# own words. /comic draws these in order.
+comic:
+  - scene: >-
+      The party stands at the mouth of the Underdark beneath the Feywild, five
+      small figures dwarfed by mushrooms the size of houses pulsing blue and
+      violet. Glowing moss runs down the cavern walls like rivers and every
+      drip of water blooms into rings of green light. They stare up in awe.
+    cast: [radek, doom, gloomy, grozz, hiram]
+    caption: >-
+      The Underdark was not dark. Mushrooms the size of houses pulsed blue and
+      violet, glowing moss ran down the walls like rivers, and every drip of
+      water bloomed into rings of green light.
+  - scene: >-
+      In a field of glowing crystals and lantern-cap mushrooms, two elf
+      brothers, Doom in paladin plate and Gloomy in a dark ranger's cloak,
+      share a solemn high-five while the crystals around them echo whispered
+      secrets as drifting motes of light. Nearby, one stubborn mushroom sucks
+      itself back into the ground away from a disappointed Grozz.
+    cast: [doom, gloomy, grozz]
+    caption: >-
+      Doomy leaned in and whispered, "I don't think I'm cool enough for my
+      brother." Gloomy, in his heavy Scandinavian accent: "I said that tooo."
+      They high-fived. The crystals were deeply moved.
+  - scene: >-
+      A narrow bridge of pale living spore-fungus arcs over a black chasm in
+      the glowing cavern. Halfway across, Gloomy, a dark-cloaked elf ranger
+      with a longbow on his back, and Hiram, a small halfling, cling to each
+      other, faces dusted with golden giggle-spores, both cackling helplessly
+      at the chasm below. The rest of the party waits at the bridgehead,
+      unimpressed.
+    cast: [gloomy, hiram]
+    caption: >-
+      Gloomy and Hiram caught a face-full of giggle-spores and crossed the
+      chasm clinging to each other, cackling at absolutely everything.
+      Including the chasm.
+  - scene: >-
+      A shimmering clearing where the fallen stars are fire beetles. Grozz,
+      mid snot-rocket, blasts a fire beetle out of his nose so hard it
+      explodes in a burst of sparks, while Radek, deeply unamused, incinerates
+      the remaining beetles and two darkmantles with a single flick of one
+      hand.
+    cast: [grozz, radek]
+    caption: >-
+      Grozz answered with a snot rocket of such force that the beetle
+      exploded. Meanwhile, Radek incinerated the remaining enemies with a
+      single, deeply unamused flick of the hand. Even he admitted the snot
+      rocket was impressive.
+  - scene: >-
+      Beside a vast underground lake that glows pale green from within, Pell
+      the flumph, a gentle jellyfish-like creature with a pale dome and
+      trailing tentacles, hovers humming toward a second flumph on the shore.
+      The second flumph is a lie: it casts no reflection in the still water,
+      and its glow is subtly wrong. In the far shadows of the cavern wall,
+      barely visible, a small brain on four crab legs watches.
+    cast: [flumph]
+    caption: >-
+      Except the mate cast no reflection. Its hum came half a beat too late.
+      It was a lie.
+  - scene: >-
+      Beside the glowing lake the party closes ranks around Pell the flumph as
+      an intellect devourer, a bare brain scuttling on four crab legs, lunges
+      at it with its last strength. Hiram the halfling, grinning, brings down
+      the final blow while Pell, tentacles wrapped around itself, apologizes.
+    cast: [hiram, flumph, doom, gloomy]
+    caption: >-
+      With its last ounce of strength, the devourer lunged for Pell, and the
+      party closed ranks around their new friend. The final blow boiled the
+      nefarious brain like a crab pot. Justice, and possibly dinner.
+  - scene: >-
+      A collapsing cavern tunnel, rocks raining from the ceiling. A hook
+      horror, nine feet tall with a glowing turquoise carapace and two massive
+      hooked arms, charges into the narrow tunnel mouth as the ceiling comes
+      down on it. Ahead, Gloomy, a dark-cloaked elf ranger with a longbow,
+      squeezes through the last gap at the very last second, triumphantly
+      clutching a shard of glowing turquoise carapace.
+    cast: [gloomy]
+    caption: >-
+      Gloomy squeezed through at the very last second, and emerged clutching a
+      piece of the beast's glowing carapace. Legend.
+  - scene: >-
+      In a quiet root-choked chamber lit by glowing fungi, Auntie Moth, a
+      kindly moth-winged old fey merchant in layered patchwork robes with huge
+      feathery antennae, rides a ramshackle wooden cart hung with dozens of
+      mismatched glowing lanterns, a little bell at its front. The cart is
+      pulled, at a heroic crawl, by Biscuit: a very large, very slow snail in a
+      tiny knitted scarf. Auntie Moth weeps happy tears while sniffing a
+      glowing beetle gland.
+    cast: [auntie-moth, biscuit]
+    caption: >-
+      Auntie Moth wanted no gold. She wanted glow.
+  - scene: >-
+      Seen from behind the party, small against it: a cold fog rolls across a
+      fey forest clearing, moving as if it is aware of the five adventurers
+      and the lantern cart beside them. Overhead the Feywild's stars wink out
+      one by one. Through the mist stands the silhouette of a lone building
+      in the dark woods.
+    cast: []
+    caption: >-
+      And through the mist, the party could just make out the silhouette of a
+      lone building, standing in the dark woods. Waiting.
 description: Down into the Glowdeep — giggle-spores, a snot rocket for the ages, a false mate by a glowing lake, a hook horror under a collapsing tunnel, Auntie Moth's lantern cart, and a fog that knows your name.
 ---
 

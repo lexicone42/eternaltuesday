@@ -697,6 +697,21 @@ pub struct SessionLog {
     pub description: Option<String>,
     #[serde(default)]
     pub track: Option<String>,
+    /// The comic storyboard, drawn in order by the bot's /comic. Scenes are
+    /// art direction; captions are the recap's own words, never rewritten.
+    #[serde(default)]
+    pub comic: Vec<Panel>,
+}
+
+/// One comic panel of a session's storyboard.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Panel {
+    pub scene: String,
+    /// Character slugs grounding the panel (portraits ride as references).
+    #[serde(default)]
+    pub cast: Vec<String>,
+    pub caption: String,
 }
 
 /// A weapon or spell attack line — to-hit and damage precomputed by

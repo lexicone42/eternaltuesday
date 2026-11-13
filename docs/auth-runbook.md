@@ -161,4 +161,4 @@ rebuild flumph, re-run bot-bootstrap (or wire CI UpdateFunctionCode later).
 darkness + treasury every 3s. Treasury is managed from Discord (/loot) or
 API; personal loot lives on D&D Beyond (/char, /inventory read it live —
 sheets must be PUBLIC on DDB). Command-shape changes always need
-`flumph register` re-run.
+`flumph register` re-run. (`/comic` arrived 2026-11-13: a register run is needed once before it appears in Discord.)

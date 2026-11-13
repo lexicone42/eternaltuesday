@@ -60,6 +60,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
             Ok(job) => {
                 if path.ends_with("/internal/forget") {
                     forget_worker(job).await;
+                } else if path.ends_with("/internal/comic") {
+                    comic_worker(job).await;
                 } else {
                     conjure_worker(job).await;
                 }
@@ -102,8 +104,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "loot" => loot_reply(&interaction, rich).await,
                 "roll" => roll_reply(&interaction),
                 "darkness" => darkness_reply(rich).await,
-                "conjure" => {
-                    let r = conjure_dispatch(&interaction).await;
+                "conjure" | "comic" => {
+                    let r = if name == "conjure" { conjure_dispatch(&interaction).await } else { comic_dispatch(&interaction).await };
                     if r.get("__defer").is_some() {
                         // Type 5: "flumph is thinking…" — the worker PATCHes it.
                         return respond(200, json!({"type": 5}));
@@ -472,6 +474,12 @@ async fn register(args: &[String]) -> Result<(), Error> {
     let coin_opts: Vec<Value> = ["pp", "gp", "sp", "cp"].iter().map(|c| json!({
         "type": 4, "name": c, "description": format!("{c} delta (negative to spend)"), "required": false
     })).collect();
+    let style_choices = json!([
+        {"name": "afterdark (dark oil painting)", "value": "afterdark"},
+        {"name": "eclipse (90s dark anime cel)", "value": "eclipse"},
+        {"name": "pastoral (as Radek tells it)", "value": "pastoral"},
+        {"name": "venice (Sydney's AU)", "value": "venice"}
+    ]);
     let mut commands = json!([
         cmd("spell", "Look up a spell from the Afterdark reference", "Spell name"),
         cmd("lore", "Look up a rules/lore term from the glossary", "Term"),
@@ -496,15 +504,19 @@ async fn register(args: &[String]) -> Result<(), Error> {
             "integration_types": [0, 1], "contexts": [0, 1, 2],
             "options": [
                 {"type": 3, "name": "prompt", "description": "Describe the scene", "required": true},
-                {"type": 3, "name": "style", "description": "House style", "required": false, "choices": [
-                    {"name": "afterdark (dark oil painting)", "value": "afterdark"},
-                    {"name": "eclipse (90s dark anime cel)", "value": "eclipse"},
-                    {"name": "pastoral (as Radek tells it)", "value": "pastoral"},
-                    {"name": "venice (Sydney's AU)", "value": "venice"}
-                ]},
+                {"type": 3, "name": "style", "description": "House style", "required": false, "choices": style_choices},
                 {"type": 3, "name": "character", "description": "Ground on a character (uses their portrait)", "required": false, "autocomplete": true},
                 {"type": 3, "name": "character2", "description": "A second character in the scene", "required": false, "autocomplete": true},
                 {"type": 3, "name": "character3", "description": "A third character in the scene", "required": false, "autocomplete": true}
+            ]
+        },
+        {
+            "name": "comic", "description": "The flumph draws an episode as a comic, panel by panel (DM only)",
+            "integration_types": [0, 1], "contexts": [0, 1, 2],
+            "options": [
+                {"type": 4, "name": "episode", "description": "Episode number", "required": true, "min_value": 1},
+                {"type": 3, "name": "style", "description": "House style (default eclipse)", "required": false, "choices": style_choices},
+                {"type": 4, "name": "panel", "description": "Redraw one panel only (1-based)", "required": false, "min_value": 1}
             ]
         },
         {
@@ -654,7 +666,17 @@ mod tests {
         let c = content();
         let mut keys: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["entities", "glossary", "spells"]);
+        assert_eq!(keys, ["comics", "entities", "glossary", "spells"]);
+        for b in c["comics"].as_array().unwrap() {
+            for k in b.as_object().unwrap().keys() {
+                assert!(matches!(k.as_str(), "name" | "number" | "panels" | "slug"), "comic field {k} is not allowlisted for the bot");
+            }
+            for p in b["panels"].as_array().unwrap() {
+                for k in p.as_object().unwrap().keys() {
+                    assert!(matches!(k.as_str(), "scene" | "cast" | "caption"), "panel field {k} is not allowlisted for the bot");
+                }
+            }
+        }
         for e in c["entities"].as_array().unwrap() {
             let kind = e["kind"].as_str().unwrap_or("?");
             assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}");
@@ -665,6 +687,42 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_storyboard_is_drawn_in_order_and_stops() {
+        let book = comic_book(3).expect("Episode III has a storyboard");
+        let n = book["panels"].as_array().unwrap().len();
+        assert!(n >= 6, "{n} panels");
+        // Every cast name grounds on a pack entity (portraits are optional).
+        let entities = content()["entities"].as_array().unwrap();
+        for p in book["panels"].as_array().unwrap() {
+            for c in p["cast"].as_array().unwrap() {
+                let (hit, _) = find(entities, c.as_str().unwrap());
+                assert!(hit.is_some(), "cast {c} is not in the pack");
+            }
+        }
+        assert_eq!(panel_range(n, None).unwrap(), (0, n));
+        assert_eq!(panel_range(n, Some(1)).unwrap(), (0, 1));
+        assert_eq!(panel_range(n, Some(n as u64)).unwrap(), (n - 1, n));
+        assert!(panel_range(n, Some(0)).is_err() && panel_range(n, Some(n as u64 + 1)).is_err());
+        assert!(comic_book(99).is_none());
+
+        let job = json!({"index": 0, "first": 0, "last": 3, "token": "t"});
+        let j1 = next_job(&job).unwrap();
+        assert_eq!(j1["index"], 1);
+        let j2 = next_job(&j1).unwrap();
+        assert_eq!(j2["index"], 2);
+        assert!(next_job(&j2).is_none(), "the book ends at `last`");
+        assert!(next_job(&json!({"index": 4, "first": 4, "last": 5})).is_none(), "a single-panel redraw stops after one");
+    }
+
+    #[test]
+    fn panel_captions_quote_the_recap_and_fit() {
+        let c = comic_caption("Episode III: What the Dark Remembers", 2, 9, "Line one.\nLine two.", "\nhttps://x/y.webp");
+        assert!(c.starts_with("\u{1f4d6} **Episode III: What the Dark Remembers** \u{b7} panel 3/9\n> Line one.\n> Line two.\nhttps://x/y.webp"), "{c}");
+        let long = comic_caption("E", 0, 1, &"w".repeat(5000), "");
+        assert!(long.chars().count() <= 2000 && long.ends_with('\u{2026}'));
     }
 
     #[test]
@@ -1141,7 +1199,7 @@ async fn darkness_reply(rich: bool) -> Value {
 const APP_ID: &str = "1526753531670036521";
 
 const STYLES: &[(&str, &str)] = &[
-    ("afterdark", "Dark fantasy oil painting, deep blacks, crimson candlelight and red rim lighting, gothic architecture receding into darkness, painterly, dramatic chiaroscuro, rich detail. The mood of a campaign called The Afterdark."),
+    ("afterdark", "Dark fantasy oil painting: deep blacks, crimson candlelight and red rim lighting, painterly, dramatic chiaroscuro, rich detail. The setting is whatever the scene describes, rendered in that light. The mood of a campaign called The Afterdark."),
     ("eclipse", "1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics."),
     ("pastoral", "Sunlit storybook painting in the style of a gentle animated film: rolling green hills, soft clouds, warm light, wildflowers — an incongruously lovely retelling."),
     ("venice", "Sun-bleached comic illustration of a modern boardwalk by the sea, palm trees, pastel storefronts, detailed linework, one impossible fantasy element treated as completely normal."),
@@ -1152,12 +1210,52 @@ fn invoker_id(interaction: &Value) -> String {
     u["id"].as_str().unwrap_or("").to_string()
 }
 
-/// /conjure command: authorize, assemble the job, defer, self-invoke.
-async fn conjure_dispatch(interaction: &Value) -> Value {
+/// The dreaming commands are the DM's: CONJURE_ALLOW lists who may. The
+/// refusal to send everyone else, or None to proceed.
+fn dm_gate(interaction: &Value) -> Option<Value> {
     let allow = std::env::var("CONJURE_ALLOW").unwrap_or_default();
     let who = invoker_id(interaction);
-    if !allow.split(',').any(|id| id.trim() == who) {
-        return json!({"content": "The flumph does not dream on command for you. (Ask the DM.)", "flags": 64});
+    if allow.split(',').any(|id| id.trim() == who) {
+        None
+    } else {
+        Some(json!({"content": "The flumph does not dream on command for you. (Ask the DM.)", "flags": 64}))
+    }
+}
+
+/// The style text for a style name; unknown names fall back to the house default.
+fn style_text(name: &str) -> &'static str {
+    STYLES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or(STYLES[0].1)
+}
+
+/// Character grounding from the baked pack: a preamble line per character
+/// (name, kind, appearance) and their portraits as reference URLs.
+fn ground(names: &[String]) -> (String, Vec<String>) {
+    let mut preamble = String::new();
+    let mut refs: Vec<String> = vec![];
+    let entities = content()["entities"].as_array().unwrap();
+    for cq in names {
+        if let (Some(e), _) = find(entities, cq) {
+            let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("");
+            preamble.push_str(&format!("{} ({}): {look}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or("")));
+            if let Some(p) = e["portrait"].as_str() {
+                refs.push(p.to_string());
+            }
+        }
+    }
+    (preamble, refs)
+}
+
+/// The prompt the model sees: grounding, the scene, a reference note when
+/// portraits ride along, and the style.
+fn compose(preamble: &str, scene: &str, has_refs: bool, style: &str) -> String {
+    let ref_note = if has_refs { "Match each character's appearance to the reference images provided. " } else { "" };
+    format!("{preamble}Scene: {scene}\n{ref_note}Style: {style}")
+}
+
+/// /conjure command: authorize, assemble the job, defer, self-invoke.
+async fn conjure_dispatch(interaction: &Value) -> Value {
+    if let Some(refusal) = dm_gate(interaction) {
+        return refusal;
     }
     let opts = interaction["data"]["options"].as_array().cloned().unwrap_or_default();
     let get = |k: &str| opts.iter().find(|o| o["name"] == k).and_then(|o| o["value"].as_str()).map(String::from);
@@ -1165,24 +1263,12 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
         return json!({"content": "Describe the dream.", "flags": 64});
     };
     let style_name = get("style").unwrap_or_else(|| "afterdark".into());
-    let style = STYLES.iter().find(|(n, _)| *n == style_name).map(|(_, s)| *s).unwrap_or(STYLES[0].1);
+    let style = style_text(&style_name);
 
     // Optional character grounding from the baked pack (+ portrait as ref).
-    let mut preamble = String::new();
-    let mut ref_urls: Vec<String> = vec![];
-    for key in ["character", "character2", "character3"] {
-        let Some(cq) = get(key) else { continue };
-        let entities = content()["entities"].as_array().unwrap();
-        if let (Some(e), _) = find(entities, &cq) {
-            let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("");
-            preamble.push_str(&format!("{} ({}): {look}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or("")));
-            if let Some(p) = e["portrait"].as_str() {
-                ref_urls.push(p.to_string());
-            }
-        }
-    }
-    let ref_note = if ref_urls.is_empty() { "" } else { "Match each character's appearance to the reference images provided. " };
-    let prompt = format!("{preamble}Scene: {scene}\n{ref_note}Style: {style}");
+    let cast: Vec<String> = ["character", "character2", "character3"].iter().filter_map(|k| get(k)).collect();
+    let (preamble, ref_urls) = ground(&cast);
+    let prompt = compose(&preamble, &scene, !ref_urls.is_empty(), style);
 
     let job = json!({
         "token": interaction["token"],
@@ -1234,36 +1320,26 @@ async fn self_invoke(path: &str, job: &Value) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// The worker invocation: generate, archive to S3, PATCH the follow-up.
-async fn conjure_worker(job: Value) {
-    let token = job["token"].as_str().unwrap_or_default().to_string();
-    let followup = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
-    // Bounded: past the Lambda's own timeout the worker dies before fail()
-    // runs and the channel stays on "thinking…" forever.
-    let http = reqwest::Client::builder()
+/// A worker's HTTP client. Bounded: past the Lambda's own timeout the worker
+/// dies before it can report, and the channel stays on "thinking…" forever.
+fn worker_http() -> reqwest::Client {
+    reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(100))
         .build()
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
 
-    let fail = |http: reqwest::Client, followup: String, msg: String| async move {
-        let _ = http.patch(&followup).json(&json!({"content": format!("The dream dissolved: {msg}")})).send().await;
-    };
-
-    let Ok(key) = std::env::var("OPENAI_API_KEY") else {
-        fail(http, followup, "no OPENAI_API_KEY on the Lambda".into()).await;
-        return;
-    };
-    let prompt = job["prompt"].as_str().unwrap_or_default();
+/// One dream: fetch the reference portraits, ask the model, decode the WebP.
+async fn dream(http: &reqwest::Client, prompt: &str, ref_urls: &[String]) -> std::result::Result<Vec<u8>, String> {
+    let key = std::env::var("OPENAI_API_KEY").map_err(|_| "no OPENAI_API_KEY on the Lambda".to_string())?;
 
     // Fetch reference images (site URLs from the pack).
     let mut refs: Vec<(String, Vec<u8>)> = vec![];
-    for u in job["refs"].as_array().cloned().unwrap_or_default() {
-        if let Some(url) = u.as_str() {
-            if let Ok(r) = http.get(url).send().await {
-                if let Ok(b) = r.bytes().await {
-                    let name = url.rsplit('/').next().unwrap_or("ref.webp").to_string();
-                    refs.push((name, b.to_vec()));
-                }
+    for url in ref_urls {
+        if let Ok(r) = http.get(url).send().await {
+            if let Ok(b) = r.bytes().await {
+                let name = url.rsplit('/').next().unwrap_or("ref.webp").to_string();
+                refs.push((name, b.to_vec()));
             }
         }
     }
@@ -1293,99 +1369,251 @@ async fn conjure_worker(job: Value) {
         }
     }.await;
 
-    let resp = match resp {
-        Ok(v) => v,
-        Err(e) => { fail(http, followup, e).await; return; }
-    };
+    let resp = resp?;
     if let Some(err) = resp.get("error") {
-        fail(http, followup, err["message"].as_str().unwrap_or("?").to_string()).await;
-        return;
+        return Err(err["message"].as_str().unwrap_or("?").to_string());
     }
-    let Some(b64) = resp["data"][0]["b64_json"].as_str() else {
-        fail(http, followup, "no image in response".into()).await;
-        return;
-    };
+    let b64 = resp["data"][0]["b64_json"].as_str().ok_or_else(|| "no image in response".to_string())?;
     use base64::Engine;
     // WebP: a quarter the bytes of the PNG for the same picture, so the
     // Discord upload, the archive and every /dreams visit pay less.
-    let image = match base64::engine::general_purpose::STANDARD.decode(b64) {
-        Ok(b) => b,
-        Err(e) => { fail(http, followup, e.to_string()).await; return; }
-    };
+    base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())
+}
 
-    // Archive to S3 -> permanent URL on the site.
-    let mut permanent = String::new();
-    let mut archived_key = String::new();
-    if let Ok(bucket) = std::env::var("SITE_BUCKET") {
-        use rand::Rng;
-        let id: String = rand::thread_rng().sample_iter(rand::distributions::Alphanumeric).take(10).map(char::from).collect();
-        let s3key = format!("conjured/{}-{}.webp", job["style"].as_str().unwrap_or("x"), id.to_lowercase());
-        let cfg = aws_cfg().await;
-        let s3 = aws_sdk_s3::Client::new(cfg);
-        // A day, not a year: forget deletes the object, and immutable would
-        // keep the edge serving it long after.
-        match s3.put_object().bucket(&bucket).key(&s3key)
-            .body(aws_sdk_s3::primitives::ByteStream::from(image.clone()))
-            .content_type("image/webp")
-            .cache_control("public, max-age=86400")
-            .send().await
-        {
-          Err(e) => eprintln!("conjure: archive put failed for {s3key}: {}", e),
-          Ok(_) => {
-            permanent = format!("\n<https://ondergang.eternaltuesday.com/{s3key}>");
-            archived_key = s3key.clone();
-            // Append to the dream journal manifest (best-effort; conjures are
-            // DM-only and serial, so read-modify-write is race-safe enough).
-            let mkey = "conjured/manifest.json";
-            let mut entries: Vec<Value> = match s3.get_object().bucket(&bucket).key(mkey).send().await {
-                Ok(o) => o.body.collect().await.ok()
-                    .and_then(|b| serde_json::from_slice(&b.into_bytes()).ok())
-                    .unwrap_or_default(),
-                Err(_) => Vec::new(),
-            };
-            // NB: no `who` here — the manifest is world-readable, and Discord
-            // display names are not ours to publish (the Discord caption keeps
-            // the attribution where consent is obvious).
-            entries.push(json!({
-                "key": s3key,
-                "scene": job["scene"],
-                "style": job["style"],
-                "at": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
-            }));
-            let _ = s3.put_object().bucket(&bucket).key(mkey)
-                .body(aws_sdk_s3::primitives::ByteStream::from(serde_json::to_vec(&entries).unwrap()))
-                .content_type("application/json")
-                .cache_control("no-cache")
-                .send().await;
-        }
-        }
+/// Archive a dream to the site bucket under conjured/<prefix>-<id>.webp and
+/// append `entry` to the journal manifest. Returns the permanent-link line
+/// for the caption and the archive key (both empty when there is no bucket
+/// or the put failed).
+async fn archive(image: &[u8], prefix: &str, mut entry: Value) -> (String, String) {
+    let Ok(bucket) = std::env::var("SITE_BUCKET") else { return (String::new(), String::new()) };
+    use rand::Rng;
+    let id: String = rand::thread_rng().sample_iter(rand::distributions::Alphanumeric).take(10).map(char::from).collect();
+    let s3key = format!("conjured/{prefix}-{}.webp", id.to_lowercase());
+    let cfg = aws_cfg().await;
+    let s3 = aws_sdk_s3::Client::new(cfg);
+    // A day, not a year: forget deletes the object, and immutable would
+    // keep the edge serving it long after.
+    if let Err(e) = s3.put_object().bucket(&bucket).key(&s3key)
+        .body(aws_sdk_s3::primitives::ByteStream::from(image.to_vec()))
+        .content_type("image/webp")
+        .cache_control("public, max-age=86400")
+        .send().await
+    {
+        eprintln!("conjure: archive put failed for {s3key}: {}", e);
+        return (String::new(), String::new());
     }
+    // Append to the dream journal manifest (best-effort; dreams are DM-only
+    // and serial, so read-modify-write is race-safe enough).
+    let mkey = "conjured/manifest.json";
+    let mut entries: Vec<Value> = match s3.get_object().bucket(&bucket).key(mkey).send().await {
+        Ok(o) => o.body.collect().await.ok()
+            .and_then(|b| serde_json::from_slice(&b.into_bytes()).ok())
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    // NB: no `who` here — the manifest is world-readable, and Discord
+    // display names are not ours to publish (the Discord caption keeps
+    // the attribution where consent is obvious).
+    entry["key"] = json!(s3key);
+    entry["at"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
+    entries.push(entry);
+    let _ = s3.put_object().bucket(&bucket).key(mkey)
+        .body(aws_sdk_s3::primitives::ByteStream::from(serde_json::to_vec(&entries).unwrap()))
+        .content_type("application/json")
+        .cache_control("no-cache")
+        .send().await;
+    (format!("\n<https://ondergang.eternaltuesday.com/{s3key}>"), s3key)
+}
 
-    // PATCH the deferred message with the image attached. The channel sees
-    // the picture, not the prompt: the scene rides as the attachment's alt
-    // text (screen readers, 1024-char cap) and behind the "prompt" button,
-    // which whispers it to whoever asks.
+/// Send a message with the image attached: PATCH the deferred @original, or
+/// POST a follow-up. The channel sees the picture, not the prompt: the scene
+/// rides as the attachment's alt text (screen readers, 1024-char cap) and
+/// behind the "prompt" button, which whispers it to whoever asks.
+async fn post_image(http: &reqwest::Client, url: &str, patch: bool, payload: Value, image: Vec<u8>) {
+    let form = reqwest::multipart::Form::new()
+        .text("payload_json", payload.to_string())
+        .part("files[0]", reqwest::multipart::Part::bytes(image)
+            .file_name("conjured.webp").mime_str("image/webp").unwrap());
+    let req = if patch { http.patch(url) } else { http.post(url) };
+    // Never log a reqwest error's Display for Discord calls: the URL carries
+    // the interaction token. without_url() strips it.
+    match req.multipart(form).send().await {
+        Ok(r) if r.status().is_success() => {}
+        Ok(r) => {
+            let status = r.status();
+            let body: String = r.text().await.unwrap_or_default().chars().take(300).collect();
+            eprintln!("dream: final send rejected ({status}): {body}");
+        }
+        Err(e) => eprintln!("dream: final send failed: {}", e.without_url()),
+    }
+}
+
+/// A plain-text message in place of an image: the dream dissolved.
+async fn post_text(http: &reqwest::Client, url: &str, patch: bool, text: String) {
+    let req = if patch { http.patch(url) } else { http.post(url) };
+    if let Err(e) = req.json(&json!({"content": text})).send().await {
+        eprintln!("dream: text send failed: {}", e.without_url());
+    }
+}
+
+/// The /conjure worker invocation: dream, archive, PATCH the follow-up.
+async fn conjure_worker(job: Value) {
+    let token = job["token"].as_str().unwrap_or_default();
+    let original = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
+    let http = worker_http();
+    let prompt = job["prompt"].as_str().unwrap_or_default();
+    let refs: Vec<String> = job["refs"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
+    let image = match dream(&http, prompt, &refs).await {
+        Ok(b) => b,
+        Err(e) => { post_text(&http, &original, true, format!("The dream dissolved: {e}")).await; return; }
+    };
+    let style = job["style"].as_str().unwrap_or("x");
+    let (permanent, archived_key) = archive(&image, style, json!({"scene": job["scene"], "style": job["style"]})).await;
     let caption = format!("\u{1f52e} dreamt for {}{}", job["who"].as_str().unwrap_or("someone"), permanent);
-    let alt = conjure_alt(job["scene"].as_str().unwrap_or(""), job["style"].as_str().unwrap_or(""));
+    let alt = conjure_alt(job["scene"].as_str().unwrap_or(""), style);
     let payload = json!({
         "content": caption,
         "attachments": [{"id": 0, "filename": "conjured.webp", "description": alt}],
         "components": conjure_buttons(job["who_id"].as_str().unwrap_or(""), &archived_key),
     });
-    let form = reqwest::multipart::Form::new()
-        .text("payload_json", payload.to_string())
-        .part("files[0]", reqwest::multipart::Part::bytes(image)
-            .file_name("conjured.webp").mime_str("image/webp").unwrap());
-    // Never log a reqwest error's Display for Discord calls: the URL carries
-    // the interaction token. without_url() strips it.
-    match http.patch(&followup).multipart(form).send().await {
-        Ok(r) if r.status().is_success() => {}
-        Ok(r) => {
-            let status = r.status();
-            let body: String = r.text().await.unwrap_or_default().chars().take(300).collect();
-            eprintln!("conjure: final PATCH rejected ({status}): {body}");
+    post_image(&http, &original, true, payload, image).await;
+}
+
+// ---------- /comic: an episode's storyboard, drawn panel by panel ----------
+//
+// The storyboard lives in the session's frontmatter and ships in the pack.
+// Each worker invocation draws ONE panel and posts it, then self-invokes for
+// the next, so no panel ever races the Lambda timeout and the book arrives
+// in order. The first panel PATCHes the deferred reply; the rest are
+// follow-ups on the same interaction token, which Discord honours for
+// fifteen minutes — room for a dozen panels at the model's current pace.
+
+/// The storyboard for an episode number, from the baked pack.
+fn comic_book(episode: u64) -> Option<&'static Value> {
+    content()["comics"].as_array()?.iter().find(|b| b["number"].as_u64() == Some(episode))
+}
+
+/// Which panels to draw: all of them, or exactly the one asked for.
+/// Returns the half-open index range, or the complaint to whisper back.
+fn panel_range(panels: usize, only: Option<u64>) -> std::result::Result<(usize, usize), String> {
+    match only {
+        None => Ok((0, panels)),
+        Some(p) if (1..=panels as u64).contains(&p) => Ok((p as usize - 1, p as usize)),
+        Some(_) => Err(format!("That episode has {panels} panels.")),
+    }
+}
+
+/// The job for the panel after this one, or None when the book is done.
+fn next_job(job: &Value) -> Option<Value> {
+    let index = job["index"].as_u64()? + 1;
+    if index >= job["last"].as_u64()? {
+        return None;
+    }
+    let mut next = job.clone();
+    next["index"] = json!(index);
+    Some(next)
+}
+
+/// The caption under a panel: the episode and panel number, then the
+/// recap's own words as a quote, then the permanent link. Clipped under
+/// Discord's 2000-char body on a char boundary.
+fn comic_caption(book: &str, index: usize, panels: usize, caption: &str, permanent: &str) -> String {
+    let head = format!("\u{1f4d6} **{book}** \u{b7} panel {}/{panels}\n", index + 1);
+    let room = 1900usize.saturating_sub(head.chars().count() + permanent.chars().count());
+    let quote: String = if caption.chars().count() <= room {
+        caption.to_string()
+    } else {
+        format!("{}\u{2026}", caption.chars().take(room.saturating_sub(1)).collect::<String>().trim_end())
+    };
+    let quoted = quote.lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n");
+    format!("{head}{quoted}{permanent}")
+}
+
+/// /comic command: authorize, find the storyboard, defer, self-invoke panel one.
+async fn comic_dispatch(interaction: &Value) -> Value {
+    if let Some(refusal) = dm_gate(interaction) {
+        return refusal;
+    }
+    let whisper = |s: String| json!({"content": s, "flags": 64});
+    let opts = interaction["data"]["options"].as_array().cloned().unwrap_or_default();
+    let get = |k: &str| opts.iter().find(|o| o["name"] == k).map(|o| o["value"].clone());
+    let Some(episode) = get("episode").and_then(|v| v.as_u64()) else {
+        return whisper("Which episode?".into());
+    };
+    let Some(book) = comic_book(episode) else {
+        let known: Vec<String> = content()["comics"].as_array().map(|a| a.iter().filter_map(|b| b["number"].as_u64()).map(|n| n.to_string()).collect()).unwrap_or_default();
+        return whisper(format!("No storyboard for episode {episode}. Drawn so far: {}.", if known.is_empty() { "none".to_string() } else { known.join(", ") }));
+    };
+    let panels = book["panels"].as_array().map(Vec::len).unwrap_or(0);
+    let (first, last) = match panel_range(panels, get("panel").and_then(|v| v.as_u64())) {
+        Ok(r) => r,
+        Err(why) => return whisper(why),
+    };
+    let style = get("style").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "eclipse".into());
+    let job = json!({
+        "token": interaction["token"],
+        "episode": episode,
+        "style": style,
+        "index": first,
+        "first": first,
+        "last": last,
+        "who": invoker(interaction),
+        "who_id": invoker_id(interaction),
+    });
+    match self_invoke("/internal/comic", &job).await {
+        Ok(()) => json!({"__defer": true}),
+        Err(e) => whisper(format!("The book would not open: {e}")),
+    }
+}
+
+/// The /comic worker: draw this job's panel, post it, hand off to the next.
+async fn comic_worker(job: Value) {
+    let token = job["token"].as_str().unwrap_or_default();
+    let original = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
+    let followup = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}");
+    let http = worker_http();
+    let index = job["index"].as_u64().unwrap_or(0) as usize;
+    let patch = job["first"].as_u64().map(|f| f as usize) == Some(index);
+    let url = if patch { original.as_str() } else { followup.as_str() };
+
+    let episode = job["episode"].as_u64().unwrap_or(0);
+    let Some(book) = comic_book(episode) else {
+        post_text(&http, url, patch, "The flumph has lost the storyboard.".into()).await;
+        return;
+    };
+    let panels = book["panels"].as_array().map(Vec::len).unwrap_or(0);
+    let Some(panel) = book["panels"].get(index) else {
+        post_text(&http, url, patch, "The flumph has run out of panels.".into()).await;
+        return;
+    };
+    let name = book["name"].as_str().unwrap_or("Episode");
+    let scene = panel["scene"].as_str().unwrap_or("");
+    let caption = panel["caption"].as_str().unwrap_or("");
+    let style_name = job["style"].as_str().unwrap_or("eclipse");
+    let cast: Vec<String> = panel["cast"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default();
+    let (preamble, refs) = ground(&cast);
+    let prompt = compose(&preamble, scene, !refs.is_empty(), style_text(style_name));
+
+    match dream(&http, &prompt, &refs).await {
+        Ok(image) => {
+            let prefix = format!("comic-{episode}-{:02}-{style_name}", index + 1);
+            let entry = json!({"scene": scene, "style": style_name, "comic": {"episode": episode, "panel": index + 1, "caption": caption}});
+            let (permanent, key) = archive(&image, &prefix, entry).await;
+            let payload = json!({
+                "content": comic_caption(name, index, panels, caption, &permanent),
+                "attachments": [{"id": 0, "filename": "conjured.webp", "description": conjure_alt(scene, style_name)}],
+                "components": conjure_buttons(job["who_id"].as_str().unwrap_or(""), &key),
+            });
+            post_image(&http, url, patch, payload, image).await;
         }
-        Err(e) => eprintln!("conjure: final PATCH failed: {}", e.without_url()),
+        // One lost panel does not close the book: say so, and draw on.
+        Err(e) => post_text(&http, url, patch, format!("\u{1f4d6} **{name}** \u{b7} panel {}/{panels} dissolved: {e}", index + 1)).await,
+    }
+
+    if let Some(next) = next_job(&job) {
+        if let Err(e) = self_invoke("/internal/comic", &next).await {
+            post_text(&http, &followup, false, format!("The book closed early: {e}")).await;
+        }
     }
 }
 

@@ -281,6 +281,23 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "summary": trunc(&e.meta.description, 350),
                 "url": format!("https://ondergang.eternaltuesday.com/glossary/{}", e.meta.slug),
             })).collect::<Vec<_>>(),
+            // Storyboards for /comic: public recaps only, cast as names the
+            // bot can ground on, in episode order.
+            "comics": sessions.iter()
+                .filter(|e| !e.meta.comic.is_empty())
+                .map(|e| serde_json::json!({
+                    "number": e.meta.number,
+                    "name": e.meta.name,
+                    "slug": e.slug,
+                    "panels": e.meta.comic.iter().map(|p| serde_json::json!({
+                        "scene": p.scene,
+                        "cast": p.cast.iter().map(|slug| characters.iter()
+                            .find(|c| &c.slug == slug)
+                            .map(|c| c.meta.name.clone())
+                            .unwrap_or_else(|| slug.clone())).collect::<Vec<_>>(),
+                        "caption": p.caption,
+                    })).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
             "entities": characters.iter()
                 .map(|e| serde_json::json!({
                     "name": e.meta.name, "kind": "character",
