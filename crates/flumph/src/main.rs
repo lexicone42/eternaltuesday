@@ -551,7 +551,9 @@ async fn register(args: &[String]) -> Result<(), Error> {
     if !status.is_success() {
         return Err(Error::from(format!("register failed: {status} {body}")));
     }
-    eprintln!("registered {} global commands (allow up to an hour to propagate)", 3);
+    // Discord echoes the full command list back; count that, not a literal.
+    let n = serde_json::from_str::<Value>(&body).ok().and_then(|v| v.as_array().map(Vec::len)).unwrap_or(0);
+    eprintln!("registered {n} global commands (usually live within minutes; up to an hour)");
     Ok(())
 }
 
