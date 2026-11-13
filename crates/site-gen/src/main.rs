@@ -291,10 +291,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "slug": e.slug,
                     "panels": e.meta.comic.iter().map(|p| serde_json::json!({
                         "scene": p.scene,
-                        "cast": p.cast.iter().map(|slug| characters.iter()
+                        // `characters` is already the PUBLIC set: a slug that
+                        // does not resolve is dropped, never echoed.
+                        "cast": p.cast.iter().filter_map(|slug| characters.iter()
                             .find(|c| &c.slug == slug)
-                            .map(|c| c.meta.name.clone())
-                            .unwrap_or_else(|| slug.clone())).collect::<Vec<_>>(),
+                            .map(|c| c.meta.name.clone())).collect::<Vec<_>>(),
                         "caption": p.caption,
                     })).collect::<Vec<_>>(),
                 })).collect::<Vec<_>>(),

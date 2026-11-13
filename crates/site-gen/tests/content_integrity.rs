@@ -180,12 +180,16 @@ fn appearances_point_at_real_episodes() {
 #[test]
 fn comic_casts_are_characters_with_captions() {
     let w = load();
-    let chars: std::collections::HashSet<&str> = w.characters.iter().map(|e| e.slug.as_str()).collect();
+    // Storyboards ship in the bot pack, so a cast member must be a PUBLIC
+    // character: a GM-only one would leak by name.
+    let public: std::collections::HashSet<&str> = w.characters.iter()
+        .filter(|e| e.meta.visibility == site_gen::models::Visibility::Public)
+        .map(|e| e.slug.as_str()).collect();
     for s in &w.sessions {
         for (i, p) in s.meta.comic.iter().enumerate() {
             assert!(!p.scene.trim().is_empty() && !p.caption.trim().is_empty(), "{}: panel {} is blank", s.slug, i + 1);
             for c in &p.cast {
-                assert!(chars.contains(c.as_str()), "{}: panel {} casts unknown character {c}", s.slug, i + 1);
+                assert!(public.contains(c.as_str()), "{}: panel {} casts {c}, which is not a public character", s.slug, i + 1);
             }
         }
     }
