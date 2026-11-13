@@ -962,7 +962,7 @@ pub fn music_sections(characters: &[Entry<Character>]) -> Vec<MusicSection> {
         Track { title: "Grand Slime", src: "/audio/grand-slime.mp3", credits: vec![credit("grozz")], gloss: Some("Episode II — the race"), page: Some("/sessions".into()) },
         Track { title: "Bottled Thunder", src: "/audio/bottled-thunder.mp3", credits: vec![], gloss: Some("Episode II — a bold tactical decision"), page: Some("/sessions".into()) },
         Track { title: "Song Unreturned", src: "/audio/song-unreturned.mp3", credits: vec![credit("flumph")], gloss: Some("Episode II — the unanswered call"), page: Some("/sessions".into()) },
-        Track { title: "I Got Flumphed", src: "/audio/i-got-flumphed.mp3", credits: vec![credit("flumph"), credit("gloomy")], gloss: Some("Episode III — the stench spray"), page: Some("/sessions".into()) },
+        Track { title: "I Got Flumpfed", src: "/audio/i-got-flumpfed.mp3", credits: vec![credit("flumph"), credit("gloomy")], gloss: Some("Episode III — the stench spray"), page: Some("/sessions".into()) },
     ];
     let afterdark = vec![
         Track { title: "Ondergang", src: "/audio/ondergang.mp3", credits: vec![], gloss: Some("the downfall"), page: None },
