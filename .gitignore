@@ -35,3 +35,4 @@ private/
 # Rust
 /target/
 /dist-rusty/
+.playwright-mcp/

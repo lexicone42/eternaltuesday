@@ -25,6 +25,7 @@ const TABLE_JS: &str = include_str!("../assets/table.js");
 const DM_JS: &str = include_str!("../assets/dm.js");
 const SCREEN_JS: &str = include_str!("../assets/screen.js");
 const DREAMS_JS: &str = include_str!("../assets/dreams.js");
+const COMIC_JS: &str = include_str!("../assets/comic.js");
 const LOGIN_JS: &str = include_str!("../assets/login.js");
 const PASSKEYS_JS: &str = include_str!("../assets/passkeys.js");
 
@@ -1978,6 +1979,24 @@ pub fn session_page(e: &Entry<crate::models::SessionLog>, cast: &[CastEntry]) ->
                 }
             }
             div class="prose-body" { (PreEscaped(e.body_html.clone())) }
+            @if !m.comic.is_empty() {
+                // The storyboard's frames, captions in the chronicle's own
+                // words. Hidden until comic.js finds drawn panels in the
+                // dream journal, so an undrawn book is simply absent.
+                section id="comic" class="comic" hidden data-episode=(m.number) aria-labelledby="comic-title" {
+                    h2 id="comic-title" class="comic__title" { "The episode, drawn" }
+                    p class="comic__lede" { "The flumph dreamt it in panels. The words beneath are the chronicle's own." }
+                    ol class="comic__panels" {
+                        @for (i, p) in m.comic.iter().enumerate() {
+                            li class="comic__panel" data-panel=(i + 1) {
+                                a class="comic__frame" { img loading="lazy" alt=(p.scene) width="1024" height="1024"; }
+                                p class="comic__caption" { (p.caption) }
+                            }
+                        }
+                    }
+                }
+                script { (PreEscaped(COMIC_JS)) }
+            }
             @if !cast.is_empty() {
                 aside class="cast" {
                     h2 class="cast__title" { "Appearing in this episode" }
@@ -2196,5 +2215,31 @@ mod tests {
         let titles: Vec<&str> = sections.iter().map(|s| s.title).collect();
         assert_eq!(titles, ["The Party", "The Chronicle", "The Afterdark", "The Table"]);
         assert!(sections.iter().all(|s| !s.tracks.is_empty()));
+    }
+
+    /// A session with a storyboard renders one frame per panel, numbered
+    /// from 1 to match the manifest's `comic.panel`, tagged with the episode
+    /// comic.js filters on, and hidden until something is drawn. A session
+    /// without one carries no comic at all.
+    #[test]
+    fn session_page_frames_the_storyboard_and_hides_it_until_drawn() {
+        use crate::models::{Panel, SessionLog};
+        let panel = |n: usize| Panel { scene: format!("scene {n}"), cast: vec![], caption: format!("The chronicle said {n}.") };
+        let meta = SessionLog { name: "Episode IX".into(), number: 9, date: None, description: None, track: None, comic: vec![panel(1), panel(2), panel(3)] };
+        let entry = crate::content::Entry { slug: "session-ix".into(), meta, body_html: String::new() };
+        let page = session_page(&entry, &[]).into_string();
+        assert!(page.contains(r#"<section id="comic" class="comic" hidden data-episode="9""#), "{page}");
+        for n in 1..=3 {
+            assert!(page.contains(&format!(r#"data-panel="{n}""#)), "panel {n} missing");
+            assert!(page.contains(&format!("The chronicle said {n}.")), "caption {n} missing");
+        }
+        assert!(!page.contains(r#"data-panel="4""#));
+        assert!(page.contains("/conjured/manifest.json"), "comic.js must be inlined");
+
+        let bare = SessionLog { name: "Episode X".into(), number: 10, date: None, description: None, track: None, comic: vec![] };
+        let entry = crate::content::Entry { slug: "session-x".into(), meta: bare, body_html: String::new() };
+        let page = session_page(&entry, &[]).into_string();
+        assert!(!page.contains(r#"id="comic""#));
+        assert!(!page.contains("manifest.json"));
     }
 }
