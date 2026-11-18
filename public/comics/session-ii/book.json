@@ -1,0 +1,97 @@
+{
+  "title": "The Afterdark",
+  "issue": 2,
+  "subtitle": "Episode II: The Grand Slime",
+  "style": "eclipse",
+  "size": "1024x1536",
+  "quality": "high",
+  "model": "gpt-image-2.6-sunburst",
+  "pages": [
+    {
+      "file": "page-01.webp",
+      "cover": true,
+      "text": [
+        "THE AFTERDARK",
+        "Episode II: The Grand Slime",
+        "No. 2"
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 3251,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-02.webp",
+      "cover": false,
+      "text": [
+        "You followed the bright, laughing stream through the Feywild and reached the Bridge of Milady Inconvenient Consequences.",
+        "There, Pip and Gerald demanded three riddles. You named a map, footsteps, and fire, earned passage, and received an important diplomatic instruction.",
+        "Pip: THREE RIDDLES, OR NO PASSAGE!",
+        "Tell Bramblecup that Pip says hello, while Gerald says nothing, because Gerald cannot talk.",
+        "Gerald: ..."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 4663,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-03.webp",
+      "cover": false,
+      "text": [
+        "Beyond the bridge stood Shellthorn Hollow, a riotous village built into a colossal hollow stump, preparing for its beloved Grand Slime snail race.",
+        "At a shrine to Eilistraee you met the travel-worn drow Sparkly McTwilight.",
+        "Magistrate Bramblecup offered information on the missing flumph in exchange for your participation in the race."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 6482,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-04.webp",
+      "cover": false,
+      "text": [
+        "Naturally, you chose Gloom Slaad, a jet-black, deeply melancholic snail with surprising speed and a tendency to contemplate the void, and introduced it to Bottled Thunder, giving it shifting cuttlefish colors and glittering farts.",
+        "A bold tactical decision that science may someday understand.",
+        "Grozz Ulmhauer: GO! GO! GO!"
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 3925,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-05.webp",
+      "cover": false,
+      "text": [
+        "Against all reasonable expectations, Grozz won the Grand Slime.",
+        "Bramblecup paid the prize (20 gp) and revealed what he knew.",
+        "The frightened flumph is being drawn down through the roots into the Underdark, as though something below has hooked it and is reeling it in."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 4709,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-06.webp",
+      "cover": false,
+      "text": [
+        "Its bonded mate vanished some time ago, and Bramblecup fears that loss is being used as bait.",
+        "Worse: whoever hired you may not care whether the flumph is rescued or led straight into a trap.",
+        "With the dour deep gnome Wrenn hired to guide you as far as the Trembling Gate, you have one day to gather light and supplies before descending into the Deep Dark."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 6159,
+        "output_tokens": 1372
+      }
+    }
+  ]
+}

@@ -86,11 +86,18 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
     let mut failed = 0;
     for i in range {
         if i >= script.pages.len() { eprintln!("no page {}", i + 1); failed += 1; continue; }
-        let prev_file = if i > 0 { Some(out.join(page_file(i - 1))) } else { None };
-        let prev = continuity && prev_file.as_ref().is_some_and(|p| p.exists());
-        let compiled = match script.compile(i, &base, prev) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
+        // Earlier pages that ride along: the previous page, and the cover
+        // (page 1) as a palette anchor once there is a page between them.
+        let mut earlier: Vec<PathBuf> = vec![];
+        if continuity && i > 0 {
+            let cover = out.join(page_file(0));
+            if i >= 2 && cover.exists() { earlier.push(cover); }
+            let prev = out.join(page_file(i - 1));
+            if prev.exists() { earlier.push(prev); } else { earlier.clear(); }
+        }
+        let compiled = match script.compile(i, &base, earlier.len()) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
         if dry {
-            println!("=== page {} ({} refs{})\n{}\n", i + 1, compiled.refs.len() + usize::from(prev), if prev { " + previous page" } else { "" }, compiled.text);
+            println!("=== page {} ({} refs + {} earlier pages)\n{}\n", i + 1, compiled.refs.len(), earlier.len(), compiled.text);
             continue;
         }
         let mut refs = vec![];
@@ -99,7 +106,7 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
             match load_ref(&http, src).await { Ok(r) => refs.push(r), Err(e) => { eprintln!("page {}: reference {src:?}: {e}", i + 1); ok = false; } }
         }
         if !ok { failed += 1; continue; }
-        if prev { refs.push(("previous-page.webp".into(), std::fs::read(prev_file.unwrap()).unwrap_or_default())); }
+        for (k, p) in earlier.iter().enumerate() { refs.push((format!("earlier-page-{k}.webp"), std::fs::read(p).unwrap_or_default())); }
         let t0 = Instant::now();
         match draw(&http, &compiled.text, &refs, &script.size, &script.quality, script.compression).await {
             Ok((bytes, usage)) => {

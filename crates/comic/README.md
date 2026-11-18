@@ -81,8 +81,10 @@ What the experiments taught about writing scenes:
 - **Keep bubbles short and captions verbatim.** Long captions still render,
   but a page reads better with one caption and one line per panel.
 - **Continuity is on by default:** each page rides the previous page's
-  image along as a reference so designs and lettering stay consistent.
-  Draw in order; redraw one page with `--page N` and it still sees N-1.
+  image along as a reference, and from page 3 on the cover as well, so
+  designs, palette and lettering stay consistent instead of wandering a
+  little further every page. Draw in order; redraw one page with
+  `--page N` and it still sees the cover and N-1.
 
 ## Commands
 

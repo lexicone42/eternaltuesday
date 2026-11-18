@@ -21,6 +21,7 @@ pub const DEFAULT_MODEL: &str = "gpt-image-2.6-sunburst";
 
 const LETTERING_RULES: &str = "Lettering rules: every word of text must appear exactly as written here, spelled correctly, in a clean, legible, bold comic-book font. No other words, signs, logos, or stray letters anywhere in the image.";
 const CONTINUITY: &str = "The LAST reference image is the previous page of this same comic: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
+const CONTINUITY2: &str = "The LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
 
 /// A whole book. Field names are the YAML keys.
 #[derive(Debug, Clone, Deserialize)]
@@ -192,12 +193,15 @@ impl Script {
         errs
     }
 
-    /// The prompt and reference order for one page. `prev` is true when the
-    /// previous page's image will ride along as the last reference.
-    pub fn compile(&self, index: usize, base: &Path, prev: bool) -> Result<Compiled, String> {
+    /// The prompt and reference order for one page. `earlier` is how many
+    /// earlier pages ride along after the portraits: 0, 1 (the previous
+    /// page) or 2 (the cover, then the previous page). Riding the cover too
+    /// anchors the palette: with only the previous page, colours wander a
+    /// little further every page.
+    pub fn compile(&self, index: usize, base: &Path, earlier: usize) -> Result<Compiled, String> {
         let page = self.pages.get(index).ok_or_else(|| format!("no page {}", index + 1))?;
         let style = self.style_text()?;
-        let prev = prev && page.continuity.unwrap_or(true) && index > 0;
+        let earlier = if page.continuity.unwrap_or(true) && index > 0 { earlier.min(2) } else { 0 };
 
         // Cast lines in order of first appearance, each once.
         let mut order: Vec<String> = vec![];
@@ -217,7 +221,7 @@ impl Script {
                 None => text.push_str(&format!("{}: {}.\n", m.name, m.look.trim_end_matches('.'))),
             }
         }
-        if prev { text.push_str(CONTINUITY); text.push('\n'); }
+        match earlier { 1 => { text.push_str(CONTINUITY); text.push('\n'); } 2 => { text.push_str(CONTINUITY2); text.push('\n'); } _ => {} }
 
         if page.cover {
             text.push_str(&format!("Scene: the front cover of a comic book. {}", page.scene.as_deref().unwrap_or("").trim()));
@@ -495,7 +499,7 @@ pages:
     #[test]
     fn a_panel_page_quotes_every_word_and_orders_the_references() {
         let s = script();
-        let c = s.compile(1, Path::new("/book"), true).unwrap();
+        let c = s.compile(1, Path::new("/book"), 1).unwrap();
         // Cast lines once each, first appearance first; the frog has no portrait.
         assert!(c.text.starts_with("Radek (human wizard, clean-shaven, black hair): match the reference image.\nGerald: a frog.\nDoom McGloomface (drow paladin): match the reference image.\n"), "{}", c.text);
         assert_eq!(c.refs, vec![RefSource::Path(PathBuf::from("/book/refs/radek.webp")), RefSource::Url("https://example.test/doom.jpeg".into())]);
@@ -512,7 +516,7 @@ pages:
     #[test]
     fn a_cover_letters_title_subtitle_and_badge_and_never_rides_a_previous_page() {
         let s = script();
-        let c = s.compile(0, Path::new("/book"), true).unwrap();
+        let c = s.compile(0, Path::new("/book"), 2).unwrap();
         assert!(!c.text.contains(CONTINUITY), "page 1 has no previous page");
         assert!(c.text.contains("the front cover of a comic book. the party descends.  Across the top, large stylized title lettering that says exactly: \"THE AFTERDARK\"  Beneath it, smaller lettering that says exactly: \"Episode III: What the Dark Remembers\"  In the bottom-right corner, a small circular badge that says exactly: \"No. 3\""), "{}", c.text);
         assert_eq!(c.refs.len(), 2);
@@ -522,7 +526,14 @@ pages:
     fn continuity_can_be_switched_off_per_page() {
         let mut s = script();
         s.pages[1].continuity = Some(false);
-        assert!(!s.compile(1, Path::new("/b"), true).unwrap().text.contains(CONTINUITY));
+        assert!(!s.compile(1, Path::new("/b"), 1).unwrap().text.contains(CONTINUITY));
+    }
+
+    #[test]
+    fn two_earlier_pages_means_the_cover_and_the_previous_page() {
+        let s = script();
+        let c = s.compile(1, Path::new("/b"), 2).unwrap();
+        assert!(c.text.contains(CONTINUITY2) && !c.text.contains(CONTINUITY));
     }
 
     #[test]
