@@ -1,0 +1,110 @@
+# comic — a campaign comic book from a script
+
+`comic` turns a YAML script into drawn comic-book pages with real lettering:
+caption boxes in the chronicle's own words, speech bubbles with the exact
+lines you wrote, a cover with the title. It knows nothing about any site,
+bot or bucket, so it works for any campaign: a script, a folder of portrait
+references, an output directory.
+
+The one lesson behind it (measured 2026-11-18 on gpt-image-2.6-sunburst):
+the model letters text perfectly when handed the exact words, and garbles
+it when left to invent them. So every word a reader sees is in the script,
+quoted into the prompt as "says exactly", and the prompt forbids any other
+text. A full page at 1024x1536, high quality, costs roughly a dime and
+takes under a minute.
+
+## Install
+
+From this repository (private; needs git access):
+
+    cargo install --git ssh://git@github.com/lexicone42/eternaltuesday comic
+
+or from a checkout: `cargo install --path crates/comic`. One binary, no
+runtime dependencies. `OPENAI_API_KEY` must be in the environment; it is
+read there and never printed or written anywhere.
+
+## Script
+
+```yaml
+title: The Afterdark          # lettered on the cover by `title:` on the cover page, not this
+issue: 3
+subtitle: "Episode III: What the Dark Remembers"
+style: eclipse                # which of `styles` to draw in
+styles:
+  eclipse: "1990s dark fantasy anime cel animation still: ..."
+size: 1024x1536               # WxH, multiples of 16, ratio within 1:3..3:1 (1664x2496 for print-ish)
+quality: high                 # low | medium | high | xhigh | max
+compression: 85               # WebP 0-100; 85 ≈ 0.5 MB a page, 100 ≈ 2.3 MB
+
+cast:                         # everyone who may appear; slugs are yours
+  radek:
+    name: Radek
+    look: "human warlock, about twenty-seven, tousled black hair, clean-shaven, dark hooded robes, glowing red orb"
+    portrait: ../../public/img/radek.webp     # path relative to this file, or an https URL
+  gerald:
+    name: Gerald
+    look: "a large, unbothered frog"           # no portrait: the look alone grounds him
+
+pages:
+  - cover: true
+    title: "THE AFTERDARK"                     # exact lettering
+    subtitle: "Episode III: What the Dark Remembers"
+    badge: "No. 3"
+    cast: [radek]
+    scene: "the party descends a root-choked tunnel toward a glowing cavern"
+
+  - rows: [1, 3]                               # panels per row, top to bottom (1 = full width)
+    panels:
+      - scene: "a tall splash panel: the party dwarfed by house-sized glowing mushrooms"
+        cast: [radek]
+        caption: "The Underdark was not dark."  # narration, set in a caption box verbatim
+      - scene: "Doom whispers to Gloomy among crystals"
+        cast: [doom, gloomy]
+        say:                                   # speech, set in bubbles verbatim
+          - who: doom
+            text: "I don't think I'm cool enough for my brother."
+```
+
+Rules the checker enforces: every cast slug used must be declared; `rows`
+must sum to the panel count (omit `rows` for a sensible default); a cover
+has `title` and `scene` and no panels; captions and lines may not contain a
+double quote (use “curly” ones); portraits must exist.
+
+What the experiments taught about writing scenes:
+
+- **Carry the full look.** Anything unsaid drifts: a wizard described as
+  "human wizard" grows a beard; say "clean-shaven, about twenty-seven".
+- **Write the negative space.** Underground means "no sky, a ceiling of
+  stalactites", or a moon appears.
+- **Name everyone in the panel.** An empty `cast` is an invitation to
+  invent strangers.
+- **Keep bubbles short and captions verbatim.** Long captions still render,
+  but a page reads better with one caption and one line per panel.
+- **Continuity is on by default:** each page rides the previous page's
+  image along as a reference so designs and lettering stay consistent.
+  Draw in order; redraw one page with `--page N` and it still sees N-1.
+
+## Commands
+
+    comic check  book.yaml
+    comic draw   book.yaml --out out/book [--page N] [--quality Q] [--size WxH] [--compression C] [--no-continuity] [--dry-run]
+    comic reader out/book
+
+`draw` writes `page-NN.webp`, `book.json` (title, pages, the lettering as
+text for alt/captions, token usage) and `index.html`, a self-contained dark
+reader with arrow-key page turns. A page that fails is reported and the
+rest continue; rerun with `--page N`. `--dry-run` prints the compiled
+prompts and spends nothing.
+
+## Using it from another campaign
+
+1. Put a script next to your content, e.g. `content/comics/session-07.yaml`,
+   with portraits pointed at your own image folder.
+2. `comic check`, then `comic draw --out public/comics/session-07`.
+3. Either serve `index.html` as is, or read `book.json` in your site
+   generator and render the pages in your own chrome (this repository's
+   site-gen does that: `ComicBook` in `crates/site-gen/src/models.rs`,
+   `comic_page` in `templates.rs`).
+
+The script and the pages are ordinary files: commit them, and the book is
+part of the campaign's record.

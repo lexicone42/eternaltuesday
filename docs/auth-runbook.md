@@ -162,3 +162,13 @@ darkness + treasury every 3s. Treasury is managed from Discord (/loot) or
 API; personal loot lives on D&D Beyond (/char, /inventory read it live —
 sheets must be PUBLIC on DDB). Command-shape changes always need
 `flumph register` re-run. (`/comic` arrived 2026-11-13: a register run is needed once before it appears in Discord.)
+
+## Comic books (2026-11-18)
+
+Whole episodes are drawn as comic books by the `comic` crate, which is
+campaign-agnostic: a YAML script (cast looks + portraits, pages of panels,
+captions verbatim, exact bubbles) in `content/comics/<session-slug>.yaml`,
+drawn locally with `target/release/comic draw <script> --out public/comics/<slug>`
+(OPENAI_API_KEY from ~/.zshenv, never on the command line), pages committed.
+site-gen reads `public/comics/<slug>/book.json` and renders `/sessions/<slug>/comic`
+plus a door on the episode page. Format and lessons: `crates/comic/README.md`.

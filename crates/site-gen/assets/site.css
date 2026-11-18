@@ -667,6 +667,21 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .session-track audio { width: 100%; }
 
 /* ---- episode cast strip: who and what the chronicle met ---- */
+/* The comic book: a door on the episode page, a reader of stacked pages. */
+.book-door { display: grid; grid-template-columns: 7rem 1fr; gap: var(--space-md); align-items: center; margin: var(--space-xl) 0; padding: var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-secondary); color: var(--color-text); text-decoration: none; }
+.book-door:hover { border-color: var(--ember); }
+.book-door__cover { width: 100%; height: auto; display: block; border-radius: var(--radius-sm, 4px); box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+.book-door__text { display: flex; flex-direction: column; gap: 0.2rem; }
+.book-door__kicker { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ember); }
+.book-door__title { font-family: var(--font-display); font-size: var(--text-lg); }
+.book-door__meta { font-size: var(--text-sm); color: var(--color-text-muted); }
+.book .book__pages { max-width: 52rem; margin: 0 auto; }
+.book__page { margin: 0 0 var(--space-lg); }
+.book__page img { width: 100%; height: auto; display: block; border-radius: 4px; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+.book__folio { font-size: var(--text-xs); color: var(--color-text-muted); text-align: right; padding-top: var(--space-xs); }
+.book__note { text-align: center; }
+@media (max-width: 480px) { .book-door { grid-template-columns: 5rem 1fr; } }
+
 /* The episode, drawn: the storyboard frames, filled from the dream journal
    by comic.js. Panels are square (the bot draws 1024x1024). */
 .comic { margin: var(--space-2xl) 0 var(--space-xl); }

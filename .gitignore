@@ -36,3 +36,6 @@ private/
 /target/
 /dist-rusty/
 .playwright-mcp/
+
+# comic draw writes a standalone reader beside the pages; the site renders its own
+public/comics/*/index.html

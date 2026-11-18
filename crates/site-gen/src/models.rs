@@ -703,6 +703,36 @@ pub struct SessionLog {
     pub comic: Vec<Panel>,
 }
 
+/// A drawn comic book, as `comic draw` writes it to
+/// public/comics/<session-slug>/book.json. Read, never written, here: the
+/// pages are files beside it. Unknown fields are tolerated so the CLI can
+/// grow without a site change.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ComicBook {
+    pub title: String,
+    #[serde(default)]
+    pub issue: Option<u32>,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    pub pages: Vec<ComicPage>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ComicPage {
+    pub file: String,
+    #[serde(default)]
+    pub cover: bool,
+    /// Every word lettered on the page, in reading order.
+    #[serde(default)]
+    pub text: Vec<String>,
+    #[serde(default)]
+    pub drawn: bool,
+}
+
+impl ComicBook {
+    pub fn drawn(&self) -> Vec<&ComicPage> { self.pages.iter().filter(|p| p.drawn).collect() }
+}
+
 /// One comic panel of a session's storyboard.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

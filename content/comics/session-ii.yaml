@@ -1,0 +1,209 @@
+# The Afterdark, No. 2 — a comic book of Episode II.
+#
+# Captions are the chronicle's own sentences, verbatim (bold stripped).
+# Scenes are art direction; bubbles quote the recap or keep to a word or two.
+# Draw with: comic draw content/comics/session-ii.yaml --out public/comics/session-ii
+title: The Afterdark
+issue: 2
+subtitle: "Episode II: The Grand Slime"
+style: eclipse
+size: 1024x1536
+quality: high
+compression: 85
+styles:
+  eclipse: "1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics."
+
+cast:
+  radek:
+    name: Radek
+    look: "human warlock, a man of about twenty-seven, tousled black hair, sharp tired eyes, clean-shaven, no beard; dark hooded robes with worn gold trim; carries a glowing red crackled orb"
+    portrait: ../../public/img/radek.webp
+  doom:
+    name: Doom McGloomface
+    look: "drow paladin, long white hair, dark grey skin, chainmail and breastplate with a crescent-moon emblem, blue cloak, a blue crescent-moon shield and a sword"
+    portrait: ../../public/img/doom.jpeg
+  gloomy:
+    name: Gloomy McGloomface
+    look: "drow ranger, Doom's brother, white hair under a dark hood, dark grey skin, ragged dark cloak, longbow and quiver, watchful and deadpan"
+  grozz:
+    name: Grozz Ulmhauer
+    look: "huge bald human fighter with a thick black beard, scarred arms, leather harness over a dark tunic, warhammer"
+    portrait: ../../public/img/grozz.webp
+  hiram:
+    name: Hiram Hibernia Hellion
+    look: "small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, wooden flute, staff on his back"
+    portrait: ../../public/img/hiram.jpeg
+  sparkly:
+    name: Sparkly McTwilight
+    look: "drow cleric, a tall man with slate-blue skin, white hair swept up and back, golden eyes, pale ritual markings across his face, chain shirt under a dark mantle, warhammer and holy symbol at his belt, travel-worn"
+    portrait: ../../public/img/rhylfryn.jpeg
+  pip:
+    name: Pip
+    look: "a tiny sprite knight the size of a hand, gleaming miniature plate armour, red plume, dragonfly wings, a needle-thin sword, enormously self-important"
+  gerald:
+    name: Gerald
+    look: "a large, placid, utterly unbothered frog on a tasselled cushion"
+  bramblecup:
+    name: Magistrate Bramblecup
+    look: "a pompous little fey magistrate, round and ruddy, in an oversized sash and spectacles, powdered curls"
+  gloom-slaad:
+    name: Gloom Slaad
+    look: "a jet-black racing snail with a mournful, contemplative face, its shell shimmering with shifting cuttlefish stripes of violet, teal and gold"
+  wrenn:
+    name: Wrenn
+    look: "a dour deep gnome woman, a guide, small and wiry, grey skin, silver braid, hooded travelling cloak, heavy pack and a hooded lantern"
+
+pages:
+  - cover: true
+    title: "THE AFTERDARK"
+    subtitle: "Episode II: The Grand Slime"
+    badge: "No. 2"
+    cast: [grozz, gloom-slaad, radek, hiram]
+    scene: >-
+      A dramatic full-bleed cover illustration inside a colossal hollow tree
+      stump hung with lanterns and snail banners: Grozz roaring in triumph
+      with both arms raised beside a jet-black racing snail streaking across
+      a red finish ribbon in a spray of glitter, while Radek and Hiram watch
+      from the rail, one unamused and one delighted.
+
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide establishing panel: a bright, laughing stream winds through a
+          sunlit Feywild of oversized flowers to an absurdly over-decorated
+          stone footbridge; Radek and Hiram approach along the bank, and on
+          the parapet a tiny sprite knight strikes a pose beside a large frog.
+        cast: [radek, hiram, pip, gerald]
+        caption: >-
+          You followed the bright, laughing stream through the Feywild and
+          reached the Bridge of Milady Inconvenient Consequences.
+      - scene: >-
+          The sprite knight on the parapet, puffed up, sword aloft; the frog
+          beside him silent on a cushion. Floating above as three pictured
+          riddle-answers: an unrolled map, a trail of footprints, a curl of
+          flame.
+        cast: [pip, gerald]
+        say:
+          - who: pip
+            text: "THREE RIDDLES, OR NO PASSAGE!"
+        caption: >-
+          There, Pip and Gerald demanded three riddles. You named a map,
+          footsteps, and fire, earned passage, and received an important
+          diplomatic instruction.
+      - scene: >-
+          Close on Pip bowing grandly, Gerald beside him with a small bubble
+          of nothing; Doom and Gloomy look on, Gloomy unimpressed.
+        cast: [pip, gerald, doom, gloomy]
+        say:
+          - who: gerald
+            text: "..."
+        caption: >-
+          Tell Bramblecup that Pip says hello, while Gerald says nothing,
+          because Gerald cannot talk.
+
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A tall splash panel: a colossal hollow tree stump the size of a
+          town, walls honeycombed with doors and lantern-strung walkways,
+          bunting and painted snail banners everywhere, a race course being
+          laid out below; Grozz, Radek and Hiram stand small in the gateway.
+        cast: [grozz, radek, hiram]
+        caption: >-
+          Beyond the bridge stood Shellthorn Hollow, a riotous village built
+          into a colossal hollow stump, preparing for its beloved Grand Slime
+          snail race.
+      - scene: >-
+          A quiet moonlit shrine carved into the stump's inner wall, a silver
+          statue of a dancing drow goddess with a sword, wildflowers at her
+          feet; Sparkly McTwilight looks up as Doom and Gloomy arrive.
+        cast: [sparkly, doom, gloomy]
+        caption: >-
+          At a shrine to Eilistraee you met the travel-worn drow Sparkly
+          McTwilight.
+      - scene: >-
+          Magistrate Bramblecup behind a toadstool desk heaped with race
+          paperwork, one finger raised; Hiram leans in grinning, Radek
+          unamused.
+        cast: [bramblecup, hiram, radek]
+        caption: >-
+          Magistrate Bramblecup offered information on the missing flumph in
+          exchange for your participation in the race.
+
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel: Grozz crouches beside the jet-black snail pouring a
+          fizzing bottle over it; the shell flares into shifting cuttlefish
+          stripes and a puff of glitter sparkles behind it; Hiram watches,
+          delighted and appalled.
+        cast: [grozz, gloom-slaad, hiram]
+        caption: >-
+          Naturally, you chose Gloom Slaad, a jet-black, deeply melancholic
+          snail with surprising speed and a tendency to contemplate the void,
+          and introduced it to Bottled Thunder, giving it shifting cuttlefish
+          colors and glittering farts.
+      - scene: >-
+          Close on Gloom Slaad's mournful face, eye-stalks drooping, gazing
+          into the middle distance while glitter drifts past.
+        cast: [gloom-slaad]
+        caption: "A bold tactical decision that science may someday understand."
+      - scene: >-
+          The race in motion: six snails in a line on the course, Gloom Slaad
+          out front in a streak of glitter, Grozz running alongside roaring,
+          the fey crowd on its feet.
+        cast: [gloom-slaad, grozz]
+        say:
+          - who: grozz
+            text: "GO! GO! GO!"
+
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A tall splash panel: the finish line; the jet-black snail crosses
+          the red ribbon in a spray of glitter while the crowd of fey folk
+          loses its mind; Grozz roars with both arms raised; Bramblecup
+          behind him clutches his sash in disbelief.
+        cast: [grozz, gloom-slaad, bramblecup]
+        caption: "Against all reasonable expectations, Grozz won the Grand Slime."
+      - scene: >-
+          Bramblecup pushes a small purse of coins across the toadstool desk,
+          grimacing; Radek takes it without a word.
+        cast: [bramblecup, radek]
+        caption: "Bramblecup paid the prize (20 gp) and revealed what he knew."
+      - scene: >-
+          Over Bramblecup's shoulder, as a vision in the lamplight: a
+          frightened flumph drawn downward through a tangle of enormous roots
+          into blackness, a thin hooked line of light reeling it down.
+        cast: [bramblecup]
+        caption: >-
+          The frightened flumph is being drawn down through the roots into the
+          Underdark, as though something below has hooked it and is reeling
+          it in.
+
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          Bramblecup, grave now, spectacles low; behind him a faded portrait
+          of two flumphs side by side.
+        cast: [bramblecup]
+        caption: >-
+          Its bonded mate vanished some time ago, and Bramblecup fears that
+          loss is being used as bait.
+      - scene: >-
+          Radek and Hiram exchange a look over the coin purse; Radek's orb
+          glows a shade redder.
+        cast: [radek, hiram]
+        caption: >-
+          Worse: whoever hired you may not care whether the flumph is rescued
+          or led straight into a trap.
+      - scene: >-
+          A wide final panel at dawn on the edge of the village: Wrenn, the
+          dour deep gnome, waits with a hooded lantern by a great dark gateway
+          of twisted roots leading underground; behind her the party gathers
+          laden with torches, lamps and coiled rope.
+        cast: [wrenn, radek, doom, gloomy, grozz, hiram]
+        caption: >-
+          With the dour deep gnome Wrenn hired to guide you as far as the
+          Trembling Gate, you have one day to gather light and supplies before
+          descending into the Deep Dark.

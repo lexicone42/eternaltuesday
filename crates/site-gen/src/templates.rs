@@ -26,6 +26,7 @@ const DM_JS: &str = include_str!("../assets/dm.js");
 const SCREEN_JS: &str = include_str!("../assets/screen.js");
 const DREAMS_JS: &str = include_str!("../assets/dreams.js");
 const COMIC_JS: &str = include_str!("../assets/comic.js");
+const BOOK_JS: &str = include_str!("../assets/book.js");
 const LOGIN_JS: &str = include_str!("../assets/login.js");
 const PASSKEYS_JS: &str = include_str!("../assets/passkeys.js");
 
@@ -1922,7 +1923,7 @@ pub fn flumph_page() -> Markup {
 
 
 /// The chronicle index — the tale so far, newest first.
-pub fn sessions_index(sessions: &[Entry<crate::models::SessionLog>]) -> Markup {
+pub fn sessions_index(sessions: &[Entry<crate::models::SessionLog>], books: &std::collections::HashMap<String, crate::models::ComicBook>) -> Markup {
     let mut ordered: Vec<_> = sessions.iter().collect();
     ordered.sort_by(|a, b| b.meta.number.cmp(&a.meta.number));
     let body = html! {
@@ -1938,6 +1939,7 @@ pub fn sessions_index(sessions: &[Entry<crate::models::SessionLog>]) -> Markup {
                         span class="plist__name" { (e.meta.name) }
                         span class="plist__meta" {
                             @if let Some(d) = &e.meta.date { (d) }
+                            @if books.contains_key(&e.slug) { " \u{00b7} \u{1f4d6} drawn" }
                         }
                     } }
                 }
@@ -1963,7 +1965,7 @@ pub struct CastEntry {
 pub const CAST_GROUPS: [&str; 4] = ["Cast", "Places", "Foes", "Things"];
 
 /// A single session's chronicle page.
-pub fn session_page(e: &Entry<crate::models::SessionLog>, cast: &[CastEntry]) -> Markup {
+pub fn session_page(e: &Entry<crate::models::SessionLog>, cast: &[CastEntry], book: Option<&crate::models::ComicBook>) -> Markup {
     let m = &e.meta;
     let body = html! {
         article class="page prose" {
@@ -1979,7 +1981,20 @@ pub fn session_page(e: &Entry<crate::models::SessionLog>, cast: &[CastEntry]) ->
                 }
             }
             div class="prose-body" { (PreEscaped(e.body_html.clone())) }
-            @if !m.comic.is_empty() {
+            @if let Some(book) = book {
+                // The drawn book: cover as the door, the reader behind it.
+                @let drawn = book.drawn();
+                @let cover = drawn.iter().find(|p| p.cover).or(drawn.first());
+                a class="book-door" href=(format!("/sessions/{}/comic", e.slug)) {
+                    @if let Some(c) = cover { img class="book-door__cover" src=(format!("/comics/{}/{}", e.slug, c.file)) alt=(c.text.join(" / ")) loading="lazy" width="1024" height="1536"; }
+                    span class="book-door__text" {
+                        span class="book-door__kicker" { "Read it as a comic" }
+                        span class="book-door__title" { (book.title) @if let Some(n) = book.issue { " No. " (n) } }
+                        span class="book-door__meta" { (drawn.len()) " pages" }
+                    }
+                }
+            }
+            @if book.is_none() && !m.comic.is_empty() {
                 // The storyboard's frames, captions in the chronicle's own
                 // words. Hidden until comic.js finds drawn panels in the
                 // dream journal, so an undrawn book is simply absent.
@@ -2023,6 +2038,34 @@ pub fn session_page(e: &Entry<crate::models::SessionLog>, cast: &[CastEntry]) ->
     };
     base(&format!("{} \u{00b7} The Afterdark", m.name),
         m.description.as_deref().unwrap_or("A chapter of the chronicle."), body)
+}
+
+/// An episode's comic book: the drawn pages stacked, the lettering as alt
+/// text, arrow keys to turn. Pages are static files under /comics/<slug>/.
+pub fn comic_page(e: &Entry<crate::models::SessionLog>, book: &crate::models::ComicBook) -> Markup {
+    let m = &e.meta;
+    let drawn = book.drawn();
+    let body = html! {
+        div class="page book" {
+            (crumb(&[("The Afterdark", Some("/")), ("Chronicle", Some("/sessions")), (&m.name, Some(&format!("/sessions/{}", e.slug))), ("Comic", None)]))
+            header class="phead" {
+                h1 class="ptitle" { (book.title) @if let Some(n) = book.issue { " No. " (n) } }
+                @if let Some(s) = &book.subtitle { p class="psub" { (s) } }
+            }
+            div class="book__pages" {
+                @for (i, p) in drawn.iter().enumerate() {
+                    figure class="book__page" id=(format!("p{}", i + 1)) {
+                        img src=(format!("/comics/{}/{}", e.slug, p.file)) alt=(p.text.join(" / ")) loading=(if i < 2 { "eager" } else { "lazy" }) decoding="async" width="1024" height="1536";
+                        figcaption class="book__folio" { @if p.cover { "cover" } @else { "page " (i + 1) } }
+                    }
+                }
+            }
+            p class="note book__note" { "The words are the chronicle's own. The pictures are the flumph's." }
+            footer class="pfoot" { a class="back" href=(format!("/sessions/{}", e.slug)) { "\u{2190} the episode" } }
+        }
+        script { (PreEscaped(BOOK_JS)) }
+    };
+    base(&format!("{} comic \u{00b7} The Afterdark", m.name), &format!("{}, drawn as a comic book.", m.name), body)
 }
 
 /// House McGloomface — the register of the dour. Self-contained like the
@@ -2227,7 +2270,7 @@ mod tests {
         let panel = |n: usize| Panel { scene: format!("scene {n}"), cast: vec![], caption: format!("The chronicle said {n}.") };
         let meta = SessionLog { name: "Episode IX".into(), number: 9, date: None, description: None, track: None, comic: vec![panel(1), panel(2), panel(3)] };
         let entry = crate::content::Entry { slug: "session-ix".into(), meta, body_html: String::new() };
-        let page = session_page(&entry, &[]).into_string();
+        let page = session_page(&entry, &[], None).into_string();
         assert!(page.contains(r#"<section id="comic" class="comic" hidden data-episode="9""#), "{page}");
         for n in 1..=3 {
             assert!(page.contains(&format!(r#"data-panel="{n}""#)), "panel {n} missing");
@@ -2238,8 +2281,34 @@ mod tests {
 
         let bare = SessionLog { name: "Episode X".into(), number: 10, date: None, description: None, track: None, comic: vec![] };
         let entry = crate::content::Entry { slug: "session-x".into(), meta: bare, body_html: String::new() };
-        let page = session_page(&entry, &[]).into_string();
+        let page = session_page(&entry, &[], None).into_string();
         assert!(!page.contains(r#"id="comic""#));
         assert!(!page.contains("manifest.json"));
+    }
+
+    /// A drawn book replaces the storyboard grid on the episode page with a
+    /// door to the reader, and the reader shows only drawn pages with the
+    /// lettering as alt text.
+    #[test]
+    fn a_drawn_book_gets_a_door_and_a_reader() {
+        use crate::models::{ComicBook, Panel, SessionLog};
+        let meta = SessionLog { name: "Episode III".into(), number: 3, date: None, description: None, track: None,
+            comic: vec![Panel { scene: "s".into(), cast: vec![], caption: "c".into() }] };
+        let entry = crate::content::Entry { slug: "session-iii".into(), meta, body_html: String::new() };
+        let book: ComicBook = serde_json::from_str(r#"{"title":"The Afterdark","issue":3,"subtitle":"Episode III","pages":[
+            {"file":"page-01.webp","cover":true,"text":["THE AFTERDARK","No. 3"],"drawn":true},
+            {"file":"page-02.webp","text":["The Underdark was not dark."],"drawn":true},
+            {"file":"page-03.webp","text":["later"],"drawn":false}]}"#).unwrap();
+        let page = session_page(&entry, &[], Some(&book)).into_string();
+        assert!(page.contains(r#"href="/sessions/session-iii/comic""#), "{page}");
+        assert!(page.contains("/comics/session-iii/page-01.webp"), "the cover is the door");
+        assert!(page.contains("2 pages"));
+        assert!(!page.contains(r#"id="comic""#), "no storyboard grid once the book exists");
+        let reader = comic_page(&entry, &book).into_string();
+        assert!(reader.contains("page-01.webp") && reader.contains("page-02.webp") && !reader.contains("page-03.webp"));
+        assert!(reader.contains(r#"alt="The Underdark was not dark.""#));
+        assert!(reader.contains("The Afterdark No. 3"));
+        let index = sessions_index(std::slice::from_ref(&entry), &[("session-iii".to_string(), book)].into_iter().collect()).into_string();
+        assert!(index.contains("drawn"));
     }
 }

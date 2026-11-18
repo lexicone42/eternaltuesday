@@ -1,0 +1,124 @@
+//! comic: draw a campaign comic book from a script.
+//!
+//!   comic check  <script.yaml>
+//!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--dry-run]
+//!   comic reader <out DIR>
+//!
+//! `draw` writes DIR/page-NN.webp, DIR/book.json and DIR/index.html. One
+//! page at a time, in order, because each page rides the previous one along
+//! as a reference. A page that fails is reported and the rest continue.
+//! OPENAI_API_KEY comes from the environment and is never printed.
+
+use comic::{Book, Script, draw, load_ref, page_file, reader_html};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+fn arg(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+}
+
+fn usage() -> ! {
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--dry-run]\n  comic reader <out DIR>");
+    std::process::exit(2)
+}
+
+#[tokio::main]
+async fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (Some(cmd), Some(target)) = (args.first(), args.get(1)) else { usage() };
+    let code = match cmd.as_str() {
+        "check" => check(Path::new(target)),
+        "draw" => draw_book(Path::new(target), &args).await,
+        "reader" => reader(Path::new(target)),
+        _ => usage(),
+    };
+    std::process::exit(code);
+}
+
+fn load(path: &Path) -> Option<(Script, PathBuf)> {
+    let base = path.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    match Script::load(path) {
+        Ok(s) => Some((s, base)),
+        Err(e) => { eprintln!("{e}"); None }
+    }
+}
+
+fn check(path: &Path) -> i32 {
+    let Some((script, base)) = load(path) else { return 1 };
+    let errs = script.check(&base);
+    if errs.is_empty() {
+        let panels: usize = script.pages.iter().map(|p| p.panels.len()).sum();
+        println!("{}: {} pages, {} panels, {} cast, style {}, {} @ {}", script.title, script.pages.len(), panels, script.cast.len(), script.style, script.size, script.quality);
+        0
+    } else {
+        for e in &errs { eprintln!("{e}"); }
+        1
+    }
+}
+
+fn read_book(out: &Path) -> Option<Book> {
+    std::fs::read(out.join("book.json")).ok().and_then(|b| serde_json::from_slice(&b).ok())
+}
+
+fn write_book(out: &Path, book: &Book) {
+    let _ = std::fs::write(out.join("book.json"), serde_json::to_vec_pretty(book).unwrap());
+    let _ = std::fs::write(out.join("index.html"), reader_html(book));
+}
+
+async fn draw_book(path: &Path, args: &[String]) -> i32 {
+    let Some((mut script, base)) = load(path) else { return 1 };
+    let Some(out) = arg(args, "--out").map(PathBuf::from) else { eprintln!("--out DIR is required"); return 2 };
+    if let Some(q) = arg(args, "--quality") { script.quality = q; }
+    if let Some(s) = arg(args, "--size") { script.size = s; }
+    if let Some(c) = arg(args, "--compression") { script.compression = c.parse().unwrap_or(101); }
+    let errs = script.check(&base);
+    if !errs.is_empty() { for e in &errs { eprintln!("{e}"); } return 1; }
+    let only: Option<usize> = arg(args, "--page").map(|p| p.parse::<usize>().unwrap_or(0));
+    if only == Some(0) { eprintln!("--page is 1-based"); return 2; }
+    let continuity = !args.iter().any(|a| a == "--no-continuity");
+    let dry = args.iter().any(|a| a == "--dry-run");
+    if let Err(e) = std::fs::create_dir_all(&out) { eprintln!("{}: {e}", out.display()); return 1; }
+    let mut book = Book::from_script(&script, read_book(&out).as_ref());
+    write_book(&out, &book);
+
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
+    let range: Vec<usize> = match only { Some(n) => vec![n - 1], None => (0..script.pages.len()).collect() };
+    let mut failed = 0;
+    for i in range {
+        if i >= script.pages.len() { eprintln!("no page {}", i + 1); failed += 1; continue; }
+        let prev_file = if i > 0 { Some(out.join(page_file(i - 1))) } else { None };
+        let prev = continuity && prev_file.as_ref().is_some_and(|p| p.exists());
+        let compiled = match script.compile(i, &base, prev) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
+        if dry {
+            println!("=== page {} ({} refs{})\n{}\n", i + 1, compiled.refs.len() + usize::from(prev), if prev { " + previous page" } else { "" }, compiled.text);
+            continue;
+        }
+        let mut refs = vec![];
+        let mut ok = true;
+        for src in &compiled.refs {
+            match load_ref(&http, src).await { Ok(r) => refs.push(r), Err(e) => { eprintln!("page {}: reference {src:?}: {e}", i + 1); ok = false; } }
+        }
+        if !ok { failed += 1; continue; }
+        if prev { refs.push(("previous-page.webp".into(), std::fs::read(prev_file.unwrap()).unwrap_or_default())); }
+        let t0 = Instant::now();
+        match draw(&http, &compiled.text, &refs, &script.size, &script.quality, script.compression).await {
+            Ok((bytes, usage)) => {
+                let file = page_file(i);
+                if let Err(e) = std::fs::write(out.join(&file), &bytes) { eprintln!("{file}: {e}"); failed += 1; continue; }
+                println!("page {}/{} -> {} ({} KB, {}s, {} in / {} out tokens)", i + 1, script.pages.len(), file, bytes.len() / 1024, t0.elapsed().as_secs(), usage.input_tokens, usage.output_tokens);
+                book.pages[i].drawn = true;
+                book.pages[i].usage = usage;
+                write_book(&out, &book);
+            }
+            Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; }
+        }
+    }
+    if failed > 0 { eprintln!("{failed} page(s) failed"); 1 } else { 0 }
+}
+
+fn reader(out: &Path) -> i32 {
+    match read_book(out) {
+        Some(book) => { write_book(out, &book); println!("{}", out.join("index.html").display()); 0 }
+        None => { eprintln!("no book.json in {}", out.display()); 1 }
+    }
+}

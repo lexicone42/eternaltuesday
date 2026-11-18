@@ -1,0 +1,548 @@
+//! comic — a campaign comic book from a script.
+//!
+//! The script is the whole contract: a cast (looks and portraits), named
+//! styles, and pages of panels whose captions and bubbles are set exactly as
+//! written. Nothing in here knows about a site, a bot, or a bucket, so the
+//! same crate draws any campaign's book: point it at a script and an output
+//! directory.
+//!
+//! What the experiments established (2026-11-18, gpt-image-2.6-sunburst):
+//! the model letters text perfectly when handed the exact words and garbles
+//! it when left to invent them. So every word the reader sees is in the
+//! script, quoted into the prompt with "says exactly:", and the prompt
+//! forbids any other text. Reference portraits ride along on the edits
+//! endpoint; the previous page rides along too, so a book keeps its look.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+pub const DEFAULT_MODEL: &str = "gpt-image-2.6-sunburst";
+
+const LETTERING_RULES: &str = "Lettering rules: every word of text must appear exactly as written here, spelled correctly, in a clean, legible, bold comic-book font. No other words, signs, logos, or stray letters anywhere in the image.";
+const CONTINUITY: &str = "The LAST reference image is the previous page of this same comic: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
+
+/// A whole book. Field names are the YAML keys.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Script {
+    pub title: String,
+    #[serde(default)]
+    pub issue: Option<u32>,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    /// Which of `styles` to draw in.
+    pub style: String,
+    #[serde(default)]
+    pub styles: BTreeMap<String, String>,
+    /// Page size as WIDTHxHEIGHT; multiples of 16, ratio within 1:3..3:1.
+    #[serde(default = "default_size")]
+    pub size: String,
+    /// low | medium | high | xhigh | max.
+    #[serde(default = "default_quality")]
+    pub quality: String,
+    /// WebP compression 0-100 (the API's output_compression). 85 keeps a
+    /// page near half a megabyte with no visible loss; 100 is ~2.3 MB.
+    #[serde(default = "default_compression")]
+    pub compression: u8,
+    #[serde(default)]
+    pub cast: BTreeMap<String, Member>,
+    pub pages: Vec<Page>,
+}
+
+fn default_size() -> String { "1024x1536".into() }
+fn default_quality() -> String { "high".into() }
+fn default_compression() -> u8 { 85 }
+
+/// Someone who can appear in a panel. `look` is the full appearance line
+/// (age, build, hair, clothes): the model drifts on anything left unsaid,
+/// portrait or not. `portrait` is a path relative to the script or a URL.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Member {
+    pub name: String,
+    pub look: String,
+    #[serde(default)]
+    pub portrait: Option<String>,
+}
+
+/// One page: a cover (title lettering over one illustration) or a grid of
+/// panels laid out by `rows` (panels per row, top to bottom).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    #[serde(default)]
+    pub cover: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge: Option<String>,
+    /// Cover illustration (covers only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene: Option<String>,
+    /// Cover cast (covers only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cast: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub panels: Vec<Panel>,
+    /// Ride the previous page along as a reference (default true).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuity: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Panel {
+    /// Art direction: what is drawn. Never lettered.
+    pub scene: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cast: Vec<String>,
+    /// Narration, set in a caption box exactly as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    /// Speech, set in bubbles exactly as written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub say: Vec<Line>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Line {
+    pub who: String,
+    pub text: String,
+}
+
+/// Where a reference image comes from, in the order the prompt expects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefSource {
+    Path(PathBuf),
+    Url(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct Compiled {
+    pub text: String,
+    pub refs: Vec<RefSource>,
+}
+
+impl Script {
+    pub fn load(path: &Path) -> Result<Script, String> {
+        let raw = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let s: Script = yaml_serde::from_str(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(s)
+    }
+
+    pub fn style_text(&self) -> Result<&str, String> {
+        self.styles.get(&self.style).map(|s| s.as_str())
+            .ok_or_else(|| format!("style '{}' is not in styles ({})", self.style, self.styles.keys().cloned().collect::<Vec<_>>().join(", ")))
+    }
+
+    /// Everything that can be wrong before a cent is spent. `base` is the
+    /// script's directory, for portrait paths.
+    pub fn check(&self, base: &Path) -> Vec<String> {
+        let mut errs = vec![];
+        if let Err(e) = self.style_text() { errs.push(e); }
+        if self.pages.is_empty() { errs.push("no pages".into()); }
+        if !valid_size(&self.size) { errs.push(format!("size '{}' must be WxH, multiples of 16, ratio within 1:3..3:1", self.size)); }
+        if !["low", "medium", "high", "xhigh", "max"].contains(&self.quality.as_str()) { errs.push(format!("quality '{}' unknown", self.quality)); }
+        if self.compression > 100 { errs.push(format!("compression {} must be 0-100", self.compression)); }
+        for (slug, m) in &self.cast {
+            if m.name.trim().is_empty() || m.look.trim().is_empty() { errs.push(format!("cast {slug}: name and look are required")); }
+            if let Some(p) = &m.portrait {
+                if !p.starts_with("http://") && !p.starts_with("https://") && !base.join(p).exists() {
+                    errs.push(format!("cast {slug}: portrait {p} not found (relative to {})", base.display()));
+                }
+            }
+        }
+        for (i, p) in self.pages.iter().enumerate() {
+            let n = i + 1;
+            if p.cover {
+                if p.title.as_deref().map_or(true, |t| t.trim().is_empty()) { errs.push(format!("page {n}: a cover needs a title")); }
+                if p.scene.as_deref().map_or(true, |t| t.trim().is_empty()) { errs.push(format!("page {n}: a cover needs a scene")); }
+                if !p.panels.is_empty() { errs.push(format!("page {n}: a cover has no panels")); }
+            } else {
+                if p.panels.is_empty() { errs.push(format!("page {n}: no panels")); }
+                if p.title.is_some() || p.scene.is_some() || p.badge.is_some() { errs.push(format!("page {n}: title/scene/badge are for covers")); }
+                if !p.rows.is_empty() && p.rows.iter().sum::<usize>() != p.panels.len() {
+                    errs.push(format!("page {n}: rows {:?} sum to {}, but there are {} panels", p.rows, p.rows.iter().sum::<usize>(), p.panels.len()));
+                }
+                if p.rows.iter().any(|&r| r == 0 || r > 4) { errs.push(format!("page {n}: a row holds 1 to 4 panels")); }
+            }
+            for c in &p.cast {
+                if !self.cast.contains_key(c) { errs.push(format!("page {n}: cast '{c}' is not in the cast list")); }
+            }
+            for (j, panel) in p.panels.iter().enumerate() {
+                let k = j + 1;
+                if panel.scene.trim().is_empty() { errs.push(format!("page {n} panel {k}: blank scene")); }
+                for c in &panel.cast {
+                    if !self.cast.contains_key(c) { errs.push(format!("page {n} panel {k}: cast '{c}' is not in the cast list")); }
+                }
+                for l in &panel.say {
+                    if !self.cast.contains_key(&l.who) { errs.push(format!("page {n} panel {k}: speaker '{}' is not in the cast list", l.who)); }
+                    if l.text.trim().is_empty() { errs.push(format!("page {n} panel {k}: empty line")); }
+                    if l.text.contains('"') { errs.push(format!("page {n} panel {k}: a line may not contain a double quote (it is quoted into the prompt)")); }
+                }
+                if panel.caption.as_deref().is_some_and(|c| c.contains('"')) { errs.push(format!("page {n} panel {k}: a caption may not contain a double quote")); }
+            }
+        }
+        errs
+    }
+
+    /// The prompt and reference order for one page. `prev` is true when the
+    /// previous page's image will ride along as the last reference.
+    pub fn compile(&self, index: usize, base: &Path, prev: bool) -> Result<Compiled, String> {
+        let page = self.pages.get(index).ok_or_else(|| format!("no page {}", index + 1))?;
+        let style = self.style_text()?;
+        let prev = prev && page.continuity.unwrap_or(true) && index > 0;
+
+        // Cast lines in order of first appearance, each once.
+        let mut order: Vec<String> = vec![];
+        let mut push = |s: &str| { if !order.iter().any(|o| o == s) { order.push(s.to_string()); } };
+        for c in &page.cast { push(c); }
+        for p in &page.panels { for c in &p.cast { push(c); } for l in &p.say { push(&l.who); } }
+
+        let mut text = String::new();
+        let mut refs: Vec<RefSource> = vec![];
+        for slug in &order {
+            let m = self.cast.get(slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
+            match &m.portrait {
+                Some(p) => {
+                    text.push_str(&format!("{} ({}): match the reference image.\n", m.name, m.look));
+                    refs.push(if p.starts_with("http://") || p.starts_with("https://") { RefSource::Url(p.clone()) } else { RefSource::Path(base.join(p)) });
+                }
+                None => text.push_str(&format!("{}: {}.\n", m.name, m.look.trim_end_matches('.'))),
+            }
+        }
+        if prev { text.push_str(CONTINUITY); text.push('\n'); }
+
+        if page.cover {
+            text.push_str(&format!("Scene: the front cover of a comic book. {}", page.scene.as_deref().unwrap_or("").trim()));
+            text.push_str(&format!("  Across the top, large stylized title lettering that says exactly: \"{}\"", page.title.as_deref().unwrap_or("")));
+            if let Some(s) = &page.subtitle { text.push_str(&format!("  Beneath it, smaller lettering that says exactly: \"{s}\"")); }
+            if let Some(b) = &page.badge { text.push_str(&format!("  In the bottom-right corner, a small circular badge that says exactly: \"{b}\"")); }
+            text.push('\n');
+        } else {
+            let rows: Vec<usize> = if page.rows.is_empty() { default_rows(page.panels.len()) } else { page.rows.clone() };
+            text.push_str(&format!("Scene: a complete comic-book page of {} panels, read left to right, top to bottom. {} White gutters, thin black panel borders.\n", page.panels.len(), layout_sentence(&rows)));
+            let mut k = 0;
+            for (r, &count) in rows.iter().enumerate() {
+                for c in 0..count {
+                    let panel = &page.panels[k];
+                    k += 1;
+                    let pos = if count == 1 { format!("row {}, full width", r + 1) } else { format!("row {}, {}", r + 1, ordinal(c, count)) };
+                    text.push_str(&format!("Panel {k} ({pos}): {}", panel.scene.trim()));
+                    if let Some(cap) = &panel.caption { text.push_str(&format!("  A yellow caption box says exactly: \"{}\"", cap.trim())); }
+                    for l in &panel.say {
+                        let who = self.cast.get(&l.who).map(|m| m.name.as_str()).unwrap_or(&l.who);
+                        text.push_str(&format!("  {who} has a speech bubble that says exactly: \"{}\"", l.text.trim()));
+                    }
+                    text.push('\n');
+                }
+            }
+        }
+        text.push_str(LETTERING_RULES);
+        text.push('\n');
+        text.push_str("Style: ");
+        text.push_str(style);
+        Ok(Compiled { text, refs })
+    }
+}
+
+fn default_rows(n: usize) -> Vec<usize> {
+    match n { 0 => vec![], 1 => vec![1], 2 => vec![1, 1], 3 => vec![1, 2], 4 => vec![2, 2], 5 => vec![2, 1, 2], 6 => vec![2, 2, 2], 7 => vec![3, 1, 3], 8 => vec![2, 3, 3], _ => { let mut v = vec![3; n / 3]; if n % 3 != 0 { v.push(n % 3); } v } }
+}
+
+fn layout_sentence(rows: &[usize]) -> String {
+    let parts: Vec<String> = rows.iter().enumerate().map(|(i, &c)| match c {
+        1 => format!("row {} is one panel spanning the full width", i + 1),
+        c => format!("row {} has {} equal panels side by side", i + 1, words(c)),
+    }).collect();
+    format!("Layout, top to bottom: {}.", parts.join("; "))
+}
+
+fn words(n: usize) -> &'static str { ["zero", "one", "two", "three", "four"].get(n).copied().unwrap_or("several") }
+fn ordinal(c: usize, count: usize) -> &'static str {
+    match (c, count) { (0, _) => "left", (1, 2) => "right", (1, _) => "middle", (2, 3) => "right", (2, 4) => "middle-right", (3, _) => "right", _ => "" }
+}
+
+pub fn valid_size(s: &str) -> bool {
+    let Some((w, h)) = s.split_once('x') else { return false };
+    let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) else { return false };
+    w % 16 == 0 && h % 16 == 0 && w * 3 >= h && h * 3 >= w && w <= 3840 && h <= 3840
+}
+
+pub fn image_mime(name: &str) -> &'static str {
+    match name.rsplit('.').next().map(|e| e.to_ascii_lowercase()).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        _ => "image/webp",
+    }
+}
+
+/// Token usage the API reports, kept in the manifest so a book's cost is on
+/// record.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Usage {
+    #[serde(default)]
+    pub input_tokens: u64,
+    #[serde(default)]
+    pub output_tokens: u64,
+}
+
+/// One drawing call: generations when there are no references, edits when
+/// there are. Returns the WebP bytes. The key is read from the environment
+/// here and nowhere else.
+pub async fn draw(http: &reqwest::Client, prompt: &str, refs: &[(String, Vec<u8>)], size: &str, quality: &str, compression: u8) -> Result<(Vec<u8>, Usage), String> {
+    let key = std::env::var("OPENAI_API_KEY").map_err(|_| "OPENAI_API_KEY is not set".to_string())?;
+    let model = std::env::var("COMIC_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
+    let resp: serde_json::Value = if refs.is_empty() {
+        http.post("https://api.openai.com/v1/images/generations").bearer_auth(&key)
+            .json(&serde_json::json!({"model": model, "prompt": prompt, "size": size, "quality": quality, "output_format": "webp", "output_compression": compression}))
+            .send().await.map_err(|e| e.without_url().to_string())?
+            .json().await.map_err(|e| e.without_url().to_string())?
+    } else {
+        let mut form = reqwest::multipart::Form::new()
+            .text("model", model).text("prompt", prompt.to_string())
+            .text("size", size.to_string()).text("quality", quality.to_string()).text("output_format", "webp").text("output_compression", compression.to_string());
+        for (name, bytes) in refs {
+            form = form.part("image[]", reqwest::multipart::Part::bytes(bytes.clone()).file_name(name.clone()).mime_str(image_mime(name)).unwrap());
+        }
+        http.post("https://api.openai.com/v1/images/edits").bearer_auth(&key).multipart(form)
+            .send().await.map_err(|e| e.without_url().to_string())?
+            .json().await.map_err(|e| e.without_url().to_string())?
+    };
+    if let Some(err) = resp.get("error") {
+        return Err(err["message"].as_str().unwrap_or("image API error").to_string());
+    }
+    let b64 = resp["data"][0]["b64_json"].as_str().ok_or("no image in the response")?;
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+    let usage: Usage = serde_json::from_value(resp["usage"].clone()).unwrap_or_default();
+    Ok((bytes, usage))
+}
+
+/// Load a reference image from disk or over HTTP.
+pub async fn load_ref(http: &reqwest::Client, src: &RefSource) -> Result<(String, Vec<u8>), String> {
+    match src {
+        RefSource::Path(p) => {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("ref.webp").to_string();
+            Ok((name, std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?))
+        }
+        RefSource::Url(u) => {
+            let name = u.rsplit('/').next().unwrap_or("ref.webp").to_string();
+            let b = http.get(u).send().await.map_err(|e| e.without_url().to_string())?.bytes().await.map_err(|e| e.without_url().to_string())?;
+            Ok((name, b.to_vec()))
+        }
+    }
+}
+
+/// The manifest written next to the pages: enough for any site to render
+/// the book (file per page, the lettering as text for alt/captions, cost).
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct Book {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    pub style: String,
+    pub size: String,
+    pub quality: String,
+    pub model: String,
+    pub pages: Vec<BookPage>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct BookPage {
+    pub file: String,
+    #[serde(default)]
+    pub cover: bool,
+    /// Every word lettered on the page, in reading order (alt text).
+    pub text: Vec<String>,
+    #[serde(default)]
+    pub drawn: bool,
+    #[serde(default)]
+    pub usage: Usage,
+}
+
+impl Book {
+    /// The manifest the script implies, before anything is drawn; `drawn`
+    /// and `usage` are carried over from `existing` page by page.
+    pub fn from_script(s: &Script, existing: Option<&Book>) -> Book {
+        let pages = s.pages.iter().enumerate().map(|(i, p)| {
+            let file = page_file(i);
+            let mut text = vec![];
+            if p.cover {
+                text.extend(p.title.clone());
+                text.extend(p.subtitle.clone());
+                text.extend(p.badge.clone());
+            }
+            for panel in &p.panels {
+                text.extend(panel.caption.clone());
+                for l in &panel.say { text.push(format!("{}: {}", s.cast.get(&l.who).map(|m| m.name.clone()).unwrap_or(l.who.clone()), l.text)); }
+            }
+            let old = existing.and_then(|b| b.pages.iter().find(|q| q.file == file));
+            BookPage { file, cover: p.cover, text, drawn: old.map_or(false, |o| o.drawn), usage: old.map(|o| o.usage.clone()).unwrap_or_default() }
+        }).collect();
+        Book { title: s.title.clone(), issue: s.issue, subtitle: s.subtitle.clone(), style: s.style.clone(), size: s.size.clone(), quality: s.quality.clone(),
+            model: std::env::var("COMIC_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into()), pages }
+    }
+}
+
+pub fn page_file(index: usize) -> String { format!("page-{:02}.webp", index + 1) }
+
+/// A self-contained reader: the pages stacked, the lettering as alt text,
+/// arrow keys to turn. Dark, quiet, no external assets, so it can be dropped
+/// into any static site as-is.
+pub fn reader_html(book: &Book) -> String {
+    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let mut pages = String::new();
+    for (i, p) in book.pages.iter().enumerate() {
+        if !p.drawn { continue; }
+        pages.push_str(&format!(
+            "<figure class=\"page\" id=\"p{}\"><img src=\"{}\" alt=\"{}\" loading=\"{}\" decoding=\"async\"><figcaption>{}</figcaption></figure>\n",
+            i + 1, esc(&p.file), esc(&p.text.join(" / ")), if i < 2 { "eager" } else { "lazy" }, if p.cover { "cover".to_string() } else { format!("page {}", i + 1) }));
+    }
+    let title = esc(&book.title);
+    let sub = book.subtitle.as_deref().map(esc).unwrap_or_default();
+    format!(r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}{}</title>
+<style>
+:root {{ color-scheme: dark; }}
+body {{ margin: 0; background: #0b0a10; color: #cfc9bf; font: 15px/1.4 Georgia, serif; }}
+header {{ max-width: 56rem; margin: 0 auto; padding: 1.5rem 1rem .5rem; }}
+h1 {{ font-size: 1.4rem; margin: 0; letter-spacing: .02em; }} h1 small {{ display: block; font-size: .9rem; color: #8d8578; font-weight: normal; }}
+main {{ max-width: 56rem; margin: 0 auto; padding: 0 1rem 3rem; }}
+.page {{ margin: 0 0 1.25rem; }}
+.page img {{ width: 100%; height: auto; display: block; border-radius: 4px; box-shadow: 0 8px 30px rgba(0,0,0,.6); }}
+figcaption {{ font-size: .75rem; color: #6f6860; text-align: right; padding: .25rem .1rem 0; }}
+p.note {{ color: #8d8578; font-style: italic; }}
+</style></head>
+<body><header><h1>{title}<small>{sub}</small></h1></header>
+<main>
+{}
+</main>
+<script>
+(function(){{var ps=[].slice.call(document.querySelectorAll('.page'));function cur(){{var y=window.scrollY+8;var i=0;ps.forEach(function(p,k){{if(p.offsetTop<=y)i=k;}});return i;}}
+addEventListener('keydown',function(e){{if(e.key==='ArrowRight'||e.key==='PageDown'){{var n=ps[Math.min(cur()+1,ps.length-1)];if(n){{n.scrollIntoView({{behavior:'smooth'}});e.preventDefault();}}}}
+if(e.key==='ArrowLeft'||e.key==='PageUp'){{var n=ps[Math.max(cur()-1,0)];if(n){{n.scrollIntoView({{behavior:'smooth'}});e.preventDefault();}}}}}});}})();
+</script></body></html>
+"#, book.subtitle.as_deref().map(|s| format!(" · {}", esc(s))).unwrap_or_default(),
+        if pages.is_empty() { "<p class=\"note\">Nothing drawn yet.</p>".to_string() } else { pages })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn script() -> Script {
+        yaml_serde::from_str(r#"
+title: The Afterdark
+issue: 3
+subtitle: "Episode III"
+style: eclipse
+styles: { eclipse: "1990s anime cel." }
+cast:
+  radek: { name: Radek, look: "human wizard, clean-shaven, black hair", portrait: refs/radek.webp }
+  doom: { name: Doom McGloomface, look: "drow paladin", portrait: https://example.test/doom.jpeg }
+  gerald: { name: Gerald, look: "a frog." }
+pages:
+  - cover: true
+    title: "THE AFTERDARK"
+    subtitle: "Episode III: What the Dark Remembers"
+    badge: "No. 3"
+    scene: "the party descends."
+    cast: [radek, doom]
+  - rows: [2, 1]
+    panels:
+      - scene: "the bridge."
+        cast: [radek]
+        caption: "You reached the bridge."
+      - scene: "the frog."
+        cast: [gerald]
+        say: [{ who: gerald, text: "..." }]
+      - scene: "Doom answers."
+        say: [{ who: doom, text: "A MAP." }]
+"#).unwrap()
+    }
+
+    #[test]
+    fn check_passes_a_sound_script_and_names_what_is_wrong() {
+        let dir = std::env::temp_dir().join(format!("comic-test-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("refs")).unwrap();
+        std::fs::write(dir.join("refs/radek.webp"), b"x").unwrap();
+        let s = script();
+        assert_eq!(s.check(&dir), Vec::<String>::new());
+
+        let mut bad = s.clone();
+        bad.pages[1].rows = vec![2, 2];
+        bad.pages[1].panels[0].cast.push("nobody".into());
+        bad.pages[1].panels[2].say[0].text = "a \"quoted\" line".into();
+        bad.style = "noir".into();
+        let errs = bad.check(&dir);
+        assert!(errs.iter().any(|e| e.contains("rows [2, 2] sum to 4")), "{errs:?}");
+        assert!(errs.iter().any(|e| e.contains("cast 'nobody'")), "{errs:?}");
+        assert!(errs.iter().any(|e| e.contains("double quote")), "{errs:?}");
+        assert!(errs.iter().any(|e| e.contains("style 'noir'")), "{errs:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_panel_page_quotes_every_word_and_orders_the_references() {
+        let s = script();
+        let c = s.compile(1, Path::new("/book"), true).unwrap();
+        // Cast lines once each, first appearance first; the frog has no portrait.
+        assert!(c.text.starts_with("Radek (human wizard, clean-shaven, black hair): match the reference image.\nGerald: a frog.\nDoom McGloomface (drow paladin): match the reference image.\n"), "{}", c.text);
+        assert_eq!(c.refs, vec![RefSource::Path(PathBuf::from("/book/refs/radek.webp")), RefSource::Url("https://example.test/doom.jpeg".into())]);
+        assert!(c.text.contains(CONTINUITY));
+        assert!(c.text.contains("a complete comic-book page of 3 panels"));
+        assert!(c.text.contains("row 1 has two equal panels side by side; row 2 is one panel spanning the full width"));
+        assert!(c.text.contains("Panel 1 (row 1, left): the bridge.  A yellow caption box says exactly: \"You reached the bridge.\""));
+        assert!(c.text.contains("Panel 2 (row 1, right): the frog.  Gerald has a speech bubble that says exactly: \"...\""));
+        assert!(c.text.contains("Panel 3 (row 2, full width): Doom answers.  Doom McGloomface has a speech bubble that says exactly: \"A MAP.\""));
+        assert!(c.text.ends_with("Style: 1990s anime cel."));
+        assert!(c.text.contains(LETTERING_RULES));
+    }
+
+    #[test]
+    fn a_cover_letters_title_subtitle_and_badge_and_never_rides_a_previous_page() {
+        let s = script();
+        let c = s.compile(0, Path::new("/book"), true).unwrap();
+        assert!(!c.text.contains(CONTINUITY), "page 1 has no previous page");
+        assert!(c.text.contains("the front cover of a comic book. the party descends.  Across the top, large stylized title lettering that says exactly: \"THE AFTERDARK\"  Beneath it, smaller lettering that says exactly: \"Episode III: What the Dark Remembers\"  In the bottom-right corner, a small circular badge that says exactly: \"No. 3\""), "{}", c.text);
+        assert_eq!(c.refs.len(), 2);
+    }
+
+    #[test]
+    fn continuity_can_be_switched_off_per_page() {
+        let mut s = script();
+        s.pages[1].continuity = Some(false);
+        assert!(!s.compile(1, Path::new("/b"), true).unwrap().text.contains(CONTINUITY));
+    }
+
+    #[test]
+    fn the_manifest_carries_the_lettering_and_keeps_what_was_drawn() {
+        let s = script();
+        let mut b = Book::from_script(&s, None);
+        assert_eq!(b.pages.len(), 2);
+        assert_eq!(b.pages[0].text, vec!["THE AFTERDARK", "Episode III: What the Dark Remembers", "No. 3"]);
+        assert_eq!(b.pages[1].text, vec!["You reached the bridge.", "Gerald: ...", "Doom McGloomface: A MAP."]);
+        b.pages[1].drawn = true;
+        let again = Book::from_script(&s, Some(&b));
+        assert!(again.pages[1].drawn && !again.pages[0].drawn);
+        let html = reader_html(&again);
+        assert!(html.contains("page-02.webp") && !html.contains("page-01.webp"), "only drawn pages are shown");
+        assert!(html.contains("Gerald: ... / Doom McGloomface: A MAP."));
+    }
+
+    #[test]
+    fn sizes_follow_the_api_rules() {
+        assert!(valid_size("1024x1536") && valid_size("1664x2496") && valid_size("3840x1280"));
+        assert!(!valid_size("1000x1536") && !valid_size("1024x4096") && !valid_size("square"));
+    }
+}

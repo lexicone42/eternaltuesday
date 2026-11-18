@@ -7,7 +7,7 @@
 
 use site_gen::templates;
 use site_gen::content::{Entry, load_collection};
-use site_gen::models::{Character, CharacterSubtype, Enemy, Faction, GlossaryTerm, Item, Location, MagicItem, Monster, SessionLog, Spell, Visibility};
+use site_gen::models::{Character, CharacterSubtype, ComicBook, Enemy, Faction, GlossaryTerm, Item, Location, MagicItem, Monster, SessionLog, Spell, Visibility};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
@@ -384,11 +384,23 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "dm", templates::dm_page())?;
     write_page(&out, "screen", templates::screen_page())?;
     write_page(&out, "dreams", templates::dreams_page())?;
-    write_page(&out, "sessions", templates::sessions_index(&sessions))?;
+    // Comic books live beside their pages in public/comics/<slug>/; a book
+    // with nothing drawn yet is no book.
+    let books: HashMap<String, ComicBook> = sessions.iter().filter_map(|e| {
+        let raw = fs::read(Path::new(&public).join("comics").join(&e.slug).join("book.json")).ok()?;
+        let book: ComicBook = serde_json::from_slice(&raw).ok()?;
+        (!book.drawn().is_empty()).then(|| (e.slug.clone(), book))
+    }).collect();
+    write_page(&out, "sessions", templates::sessions_index(&sessions, &books))?;
     for e in &sessions {
         let strip = cast.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
-        write_page(&out, &format!("sessions/{}", e.slug), templates::session_page(e, strip))?;
+        let book = books.get(&e.slug);
+        write_page(&out, &format!("sessions/{}", e.slug), templates::session_page(e, strip, book))?;
         pages += 1;
+        if let Some(book) = book {
+            write_page(&out, &format!("sessions/{}/comic", e.slug), templates::comic_page(e, book))?;
+            pages += 1;
+        }
     }
     write_glance_content(&out, &pcs, &spells)?;
     pages += 11;

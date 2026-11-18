@@ -1,0 +1,135 @@
+{
+  "title": "The Afterdark",
+  "issue": 3,
+  "subtitle": "Episode III: What the Dark Remembers",
+  "style": "eclipse",
+  "size": "1024x1536",
+  "quality": "high",
+  "model": "gpt-image-2.6-sunburst",
+  "pages": [
+    {
+      "file": "page-01.webp",
+      "cover": true,
+      "text": [
+        "THE AFTERDARK",
+        "Episode III: What the Dark Remembers",
+        "No. 3"
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 4334,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-02.webp",
+      "cover": false,
+      "text": [
+        "The Underdark was not dark. Mushrooms the size of houses pulsed blue and violet, glowing moss ran down the walls like rivers, and every drip of water bloomed into rings of green light.",
+        "One mushroom, however, took one look at its would-be harvester and said absolutely not, then sucked itself straight back into the ground.",
+        "Doom McGloomface: I don't think I'm cool enough for my brother.",
+        "They high-fived. The crystals were deeply moved.",
+        "Gloomy McGloomface: I said that tooo."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 6208,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-03.webp",
+      "cover": false,
+      "text": [
+        "Gloomy and Hiram caught a face-full of giggle-spores.",
+        "They crossed the chasm clinging to each other, cackling at absolutely everything. Including the chasm.",
+        "In a shimmering clearing, the “fallen stars” turned out to be fire beetles, and two of the “stalactites” turned out to be darkmantles.",
+        "Grozz, however, faced a beetle with one goal: get up his nose. It succeeded.",
+        "Grozz answered with a snot rocket of such force that the beetle exploded."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 6238,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-04.webp",
+      "cover": false,
+      "text": [
+        "Meanwhile, Radek incinerated the remaining enemies with a single, deeply unamused flick of the hand.",
+        "Even he admitted the snot rocket was impressive.",
+        "Beside a glowing underground lake, the party finally found the Flumph, Pell, humming to its long-lost mate.",
+        "Except the mate cast no reflection. Its hum came half a beat too late. It was a lie.",
+        "Something was hiding in the walls: an intellect devourer, a brain on four crab legs, the puppeteer behind the whole illusion."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 6168,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-05.webp",
+      "cover": false,
+      "text": [
+        "Pell tried to help with its stench spray, hit Gloomy instead.",
+        "Pell: Sorry. Sorry! Oh, I'm so sorry.",
+        "The devourer tried to devour Doomy's intellect and missed. There simply wasn't enough there to grab onto.",
+        "Hiram taunted it about how much he was craving crab.",
+        "With its last ounce of strength, the devourer lunged for Pell, and the party closed ranks around their new friend.",
+        "The final blow boiled the nefarious brain like a crab pot. Justice, and possibly dinner."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 7301,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-06.webp",
+      "cover": false,
+      "text": [
+        "On its body they found a strange painted card: swirling grey fog, with a castle on a cliff on the back. All they could learn was that it came from “a realm that keeps its visitors.”",
+        "Then the cavern began to shake.",
+        "From a hole in the lake bed erupted a hook horror, nine feet of glowing turquoise shell and two massive hooks, clicking as it hunted them by sound.",
+        "The party spotted the exit tunnel and sprinted, Pell dodging boulders beside them. Gloomy fired a parting shot over his shoulder.",
+        "Gloomy squeezed through at the very last second, and emerged clutching a piece of the beast's glowing carapace. Legend."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 7351,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-07.webp",
+      "cover": false,
+      "text": [
+        "In a quiet chamber of roots, they found the remains of an adventurer who had come this way long before them and never left. His gear was still there, waiting for someone worthy.",
+        "Then came a bell, and a warm, wobbling light.",
+        "Auntie Moth rolled up in her lantern-covered cart, pulled at a heroic crawl by Biscuit, a retired racing snail in a tiny knitted scarf who lost every race he ever ran and never cared once.",
+        "Auntie Moth wanted no gold. She wanted glow."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 6209,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-08.webp",
+      "cover": false,
+      "text": [
+        "Then Biscuit spooked.",
+        "A fog rolled in, one that didn't feel natural. It moved like it was aware of them. The Feywild's stars winked out one by one. The air turned bitterly cold.",
+        "And through the mist, the party could just make out the silhouette of a lone building, standing in the dark woods. Waiting."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 6163,
+        "output_tokens": 1372
+      }
+    }
+  ]
+}

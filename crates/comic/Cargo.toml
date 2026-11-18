@@ -1,0 +1,14 @@
+[package]
+name = "comic"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Draw a campaign comic book from a script: a cast with looks and portraits, pages of panels, verbatim captions and exact lettering"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+yaml_serde = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "multipart"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+base64 = "0.22"
