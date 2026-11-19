@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 pub const DEFAULT_MODEL: &str = "gpt-image-2.6-sunburst";
 
-const LETTERING_RULES: &str = "Lettering rules: every word of text must appear exactly as written here, spelled correctly, in a clean, legible, bold comic-book font. No other words, signs, logos, or stray letters anywhere in the image.";
+const LETTERING_RULES: &str = "Lettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.";
 const CONTINUITY: &str = "The LAST reference image is the previous page of this same comic: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
 const CONTINUITY2: &str = "The LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
 

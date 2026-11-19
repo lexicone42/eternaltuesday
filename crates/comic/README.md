@@ -9,8 +9,9 @@ references, an output directory.
 The one lesson behind it (measured 2026-11-18 on gpt-image-2.6-sunburst):
 the model letters text perfectly when handed the exact words, and garbles
 it when left to invent them. So every word a reader sees is in the script,
-quoted into the prompt as "says exactly", and the prompt forbids any other
-text. A full page at 1024x1536, high quality, costs roughly a dime and
+quoted into the prompt as "says exactly", the lettering style is pinned
+(yellow caption boxes and white bubbles, bold uppercase comic type), and
+the prompt forbids any other text. A full page at 1024x1536, high quality, costs roughly a dime and
 takes under a minute.
 
 ## Install
