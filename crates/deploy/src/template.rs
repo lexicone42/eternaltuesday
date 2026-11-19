@@ -229,6 +229,11 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                         // host behind one distribution, so the session cookie
                         // is the host-locked __Host-l42_session (l42 v0.23),
                         // which no sibling subdomain can plant or read.
+                        // The plain cookie is not read once the host-locked one
+                        // is in use (SESSION_COOKIE_ACCEPT_LEGACY stays unset),
+                        // so the first `deploy auth` of v0.23 signs everyone out
+                        // once. Seven players; one re-login is cheaper than a
+                        // migration window that can be tossed into.
                         "AUTH_PATH_PREFIX": "/auth",
                         // Without RUST_LOG the lambda-mode EnvFilter is empty
                         // and the handler's JSON logs are silenced.
