@@ -48,7 +48,7 @@ cast:
     look: "a pompous little fey magistrate, round and ruddy, in an oversized sash and spectacles, powdered curls"
   gloom-slaad:
     name: Gloom Slaad
-    look: "an ordinary garden snail the size of a large dog, an animal with no humanoid body, arms or clothes: jet-black slimy body, two eye-stalks, a mournful contemplative face, and a spiral shell shimmering with shifting cuttlefish stripes of violet, teal and gold"
+    look: "an ordinary garden snail the size of a large dog, an animal with no humanoid body, arms or clothes: jet-black slimy body, exactly two eyes, one on the tip of each of two stalks, no other tentacles or eyes, a mournful contemplative face, and a spiral shell shimmering with shifting cuttlefish stripes of violet, teal and gold"
   wrenn:
     name: Wrenn
     look: "a dour deep gnome woman, a guide, small and wiry, grey skin, silver braid, hooded travelling cloak, heavy pack and a hooded lantern"
@@ -64,7 +64,9 @@ pages:
       stump hung with lanterns and snail banners: Grozz roaring in triumph
       with both arms raised beside a jet-black racing snail streaking across
       a red finish ribbon in a spray of glitter, while Radek and Hiram watch
-      from the rail, one unamused and one delighted.
+      from the rail, one unamused and one delighted. Radek's arms are folded
+      across his chest, hands tucked out of sight; Hiram holds his flute in
+      both hands.
 
   - rows: [1, 2]
     panels:

@@ -17,7 +17,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 4889,
+        "input_tokens": 4930,
         "output_tokens": 1372
       }
     },
@@ -61,7 +61,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 8686,
+        "input_tokens": 8776,
         "output_tokens": 1372
       }
     },
@@ -75,7 +75,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 11037,
+        "input_tokens": 11122,
         "output_tokens": 1372
       }
     },
@@ -89,7 +89,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 14024,
+        "input_tokens": 14111,
         "output_tokens": 1372
       }
     }

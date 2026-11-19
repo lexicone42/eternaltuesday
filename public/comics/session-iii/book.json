@@ -127,7 +127,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 14028,
+        "input_tokens": 14134,
         "output_tokens": 1372
       }
     }

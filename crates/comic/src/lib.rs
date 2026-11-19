@@ -297,6 +297,13 @@ impl Script {
                     k += 1;
                     let pos = if count == 1 { format!("row {}, full width", r + 1) } else { format!("row {}, {}", r + 1, ordinal(c, count)) };
                     text.push_str(&format!("Panel {k} ({pos}): {}", panel.scene.trim()));
+                    // The previous page rides along as a reference, and its
+                    // cast otherwise wanders into panels they are not in.
+                    if !panel.cast.is_empty() {
+                        let names: Vec<&str> = panel.cast.iter().map(|c| self.cast.get(c).map(|m| m.name.as_str()).unwrap_or(c)).collect();
+                        let verb = if names.len() == 1 { "appears" } else { "appear" };
+                        text.push_str(&format!("  Only {} {verb} in this panel; no other named character does.", names.join(", ")));
+                    }
                     if let Some(cap) = &panel.caption { text.push_str(&format!("  A yellow caption box says exactly: \"{}\"", cap.trim())); }
                     for l in &panel.say {
                         let who = self.cast.get(&l.who).map(|m| m.name.as_str()).unwrap_or(&l.who);
@@ -638,8 +645,9 @@ pages:
         assert!(c.text.contains(CONTINUITY));
         assert!(c.text.contains("a complete comic-book page of 3 panels"));
         assert!(c.text.contains("row 1 has two equal panels side by side; row 2 is one panel spanning the full width"));
-        assert!(c.text.contains("Panel 1 (row 1, left): the bridge.  A yellow caption box says exactly: \"You reached the bridge.\""));
-        assert!(c.text.contains("Panel 2 (row 1, right): the frog.  Gerald has a speech bubble that says exactly: \"...\""));
+        assert!(c.text.contains("Panel 1 (row 1, left): the bridge.  Only Radek appears in this panel; no other named character does.  A yellow caption box says exactly: \"You reached the bridge.\""), "{}", c.text);
+        assert!(c.text.contains("Panel 3 (row 2, full width): Doom answers.  Doom McGloomface has a speech bubble"), "a panel with no cast list gets no exclusivity line");
+        assert!(c.text.contains("Panel 2 (row 1, right): the frog.  Only Gerald appears in this panel; no other named character does.  Gerald has a speech bubble that says exactly: \"...\""), "{}", c.text);
         assert!(c.text.contains("Panel 3 (row 2, full width): Doom answers.  Doom McGloomface has a speech bubble that says exactly: \"A MAP.\""));
         assert!(c.text.ends_with("Style: 1990s anime cel."));
         assert!(c.text.contains(LETTERING_RULES));
