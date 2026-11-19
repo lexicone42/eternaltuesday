@@ -225,7 +225,10 @@ pub fn auth_stack(a: &AuthParams) -> Value {
                         "DYNAMODB_TABLE": { "Ref": "SessionsTable" },
                         "SESSION_HTTPS_ONLY": "true",
                         "FRONTEND_URL": format!("https://{domain}"),
-                        "COOKIE_DOMAIN": format!(".{}", a.apex_domain),
+                        // No COOKIE_DOMAIN: the handler and the site share one
+                        // host behind one distribution, so the session cookie
+                        // is the host-locked __Host-l42_session (l42 v0.23),
+                        // which no sibling subdomain can plant or read.
                         "AUTH_PATH_PREFIX": "/auth",
                         // Without RUST_LOG the lambda-mode EnvFilter is empty
                         // and the handler's JSON logs are silenced.

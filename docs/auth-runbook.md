@@ -13,7 +13,7 @@ roles, or secrets.
 # 1. Elevated human credentials
 aws login    # or however you assume your admin role
 
-# 2. Build the token handler (vendored l42 v0.22.0)
+# 2. Build the token handler (vendored l42 v0.23.0 round; see crates/token-handler/VENDORED.md)
 pip3 install cargo-lambda==1.9.1     # once
 cargo lambda build --release --arm64 -p l42-token-handler
 (cd target/lambda/l42-token-handler && zip -q bootstrap.zip bootstrap)

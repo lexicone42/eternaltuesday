@@ -6,8 +6,8 @@
 //! scheme with no cross-language format dependency. The HMAC covers
 //! only the session ID — the session data lives server-side.
 
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use aws_lc_rs::hmac::{HMAC_SHA256, Key};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 
 /// Sign a session ID, returning the cookie value.
 ///
@@ -33,7 +33,12 @@ pub fn verify_cookie(secret: &[u8], cookie_value: &str) -> Option<String> {
     let expected_sig = URL_SAFE_NO_PAD.decode(sig_part).ok()?;
 
     // Constant-time compare inside aws-lc.
-    aws_lc_rs::hmac::verify(&Key::new(HMAC_SHA256, secret), session_id.as_bytes(), &expected_sig).ok()?;
+    aws_lc_rs::hmac::verify(
+        &Key::new(HMAC_SHA256, secret),
+        session_id.as_bytes(),
+        &expected_sig,
+    )
+    .ok()?;
 
     Some(session_id)
 }

@@ -39,6 +39,13 @@ pub struct Config {
     /// Defaults to false for backward compatibility; will become the default
     /// at 1.0. Env: `ENTITY_STRICT_OWNERSHIP`.
     pub entity_strict_ownership: bool,
+    /// Let `/auth/callback` complete a login that did not start at
+    /// `/auth/login` (no stored `state`, no PKCE verifier). Off by default:
+    /// such a callback has no CSRF check and no PKCE, so it is rejected and
+    /// the browser is sent back to `/login?error=Login+session+expired`.
+    /// Only a deployment still running the client-owned hosted-UI flow
+    /// against this backend's callback should set `OAUTH_ALLOW_CLIENT_INITIATED=true`.
+    pub oauth_allow_client_initiated: bool,
     /// Override base URL for Cognito IDP + token endpoints (test only — points
     /// the real `refresh_tokens`/`exchange_code_for_tokens` at a mock server).
     /// Empty in production. Env: `COGNITO_ENDPOINT`.
@@ -51,12 +58,23 @@ impl Config {
     /// Required: `COGNITO_CLIENT_ID`, `COGNITO_USER_POOL_ID`, `COGNITO_DOMAIN`, `SESSION_SECRET`.
     /// All others have sensible defaults.
     pub fn from_env() -> Result<Self, ConfigError> {
+        // Check order matters for error messages: client id first (matches docs).
+        let cognito_client_id = required_env("COGNITO_CLIENT_ID")?;
+        let cognito_user_pool_id = required_env("COGNITO_USER_POOL_ID")?;
         Ok(Self {
-            cognito_client_id: required_env("COGNITO_CLIENT_ID")?,
+            cognito_client_id,
             cognito_client_secret: env::var("COGNITO_CLIENT_SECRET").unwrap_or_default(),
-            cognito_user_pool_id: required_env("COGNITO_USER_POOL_ID")?,
             cognito_domain: required_env("COGNITO_DOMAIN")?,
-            cognito_region: env::var("COGNITO_REGION").unwrap_or_else(|_| "us-west-2".into()),
+            // Region default is DERIVED from the pool id (issue #28): pool ids are
+            // always `<region>_<id>`, so a hardcoded default (us-west-2) silently
+            // produced a wrong JWKS/issuer URL for pools in any other region —
+            // hosted-UI login kept working while every direct login died with a
+            // generic 403. COGNITO_REGION remains as an explicit override.
+            cognito_region: env::var("COGNITO_REGION").unwrap_or_else(|_| {
+                derive_region_from_pool_id(&cognito_user_pool_id)
+                    .unwrap_or_else(|| "us-west-2".into())
+            }),
+            cognito_user_pool_id,
             session_secret: required_env("SESSION_SECRET")?,
             frontend_url: env::var("FRONTEND_URL")
                 .unwrap_or_else(|_| "http://localhost:3000".into()),
@@ -108,6 +126,9 @@ impl Config {
                 .filter(|s| !s.is_empty())
                 .collect(),
             entity_table: env::var("ENTITY_TABLE").ok().filter(|s| !s.is_empty()),
+            oauth_allow_client_initiated: env::var("OAUTH_ALLOW_CLIENT_INITIATED")
+                .map(|v| v == "true")
+                .unwrap_or(false),
             entity_strict_ownership: env::var("ENTITY_STRICT_OWNERSHIP")
                 .map(|v| v == "true" || v == "1" || v == "True")
                 .unwrap_or(false),
@@ -123,8 +144,17 @@ impl Config {
         )
     }
 
-    /// JWKS endpoint URL.
+    /// JWKS endpoint URL. Lives under the IDP base, so `COGNITO_ENDPOINT`
+    /// redirects it too (tests can serve a JWKS); the issuer the tokens are
+    /// checked against is unaffected.
     pub fn jwks_url(&self) -> String {
+        if !self.cognito_endpoint.is_empty() {
+            return format!(
+                "{}/{}/.well-known/jwks.json",
+                self.cognito_endpoint.trim_end_matches('/'),
+                self.cognito_user_pool_id
+            );
+        }
         format!("{}/.well-known/jwks.json", self.cognito_issuer())
     }
 
@@ -139,9 +169,39 @@ impl Config {
     /// Cognito OAuth2 token endpoint.
     pub fn cognito_token_url(&self) -> String {
         if !self.cognito_endpoint.is_empty() {
-            return format!("{}/oauth2/token", self.cognito_endpoint.trim_end_matches('/'));
+            return format!(
+                "{}/oauth2/token",
+                self.cognito_endpoint.trim_end_matches('/')
+            );
         }
         format!("https://{}/oauth2/token", self.cognito_domain)
+    }
+
+    /// If the configured region disagrees with the region encoded in the pool
+    /// id, return `(pool_region, configured_region)`. Used for a startup
+    /// warning: with an explicit-but-wrong `COGNITO_REGION`, JWKS/issuer URLs
+    /// 404 and every direct login fails with a generic 403 (issue #28).
+    pub fn region_pool_mismatch(&self) -> Option<(String, String)> {
+        let pool_region = derive_region_from_pool_id(&self.cognito_user_pool_id)?;
+        if pool_region != self.cognito_region {
+            Some((pool_region, self.cognito_region.clone()))
+        } else {
+            None
+        }
+    }
+}
+
+/// Extract the AWS region from a Cognito user pool id (`<region>_<id>`).
+///
+/// Returns `None` when the prefix doesn't look like a region (no `-`), so
+/// degenerate values fall back to the caller's default rather than producing
+/// an obviously-broken URL.
+fn derive_region_from_pool_id(pool_id: &str) -> Option<String> {
+    let prefix = pool_id.split('_').next()?;
+    if !prefix.is_empty() && prefix.contains('-') {
+        Some(prefix.to_string())
+    } else {
+        None
     }
 }
 
@@ -171,6 +231,7 @@ impl Config {
             additional_audience: Vec::new(),
             entity_table: None,
             entity_strict_ownership: false,
+            oauth_allow_client_initiated: false,
             cognito_endpoint: String::new(),
         }
     }
@@ -216,6 +277,25 @@ mod tests {
         assert_eq!(cfg.auth_path_prefix, "/auth");
         assert_eq!(cfg.entity_table, None);
         assert!(!cfg.entity_strict_ownership);
+        assert!(
+            !cfg.oauth_allow_client_initiated,
+            "client-initiated callbacks are rejected unless opted in"
+        );
+        assert_eq!(
+            cfg.jwks_url(),
+            format!("{}/.well-known/jwks.json", cfg.cognito_issuer())
+        );
+        let mut overridden = Config::test_default();
+        overridden.cognito_endpoint = "http://127.0.0.1:9/".into();
+        assert_eq!(
+            overridden.jwks_url(),
+            "http://127.0.0.1:9/us-west-2_test123/.well-known/jwks.json"
+        );
+        assert_eq!(
+            overridden.cognito_issuer(),
+            cfg.cognito_issuer(),
+            "the issuer never follows the endpoint override"
+        );
     }
 
     #[test]
@@ -259,5 +339,60 @@ mod tests {
         assert!(result.is_err());
         let err = result.unwrap_err();
         assert!(err.to_string().contains("COGNITO_CLIENT_ID"));
+    }
+
+    // ── Region derivation from pool id (issue #28) ──
+
+    #[test]
+    fn test_derive_region_from_pool_id() {
+        assert_eq!(
+            derive_region_from_pool_id("us-east-1_AbC123"),
+            Some("us-east-1".into())
+        );
+        assert_eq!(
+            derive_region_from_pool_id("ap-southeast-2_Xy"),
+            Some("ap-southeast-2".into())
+        );
+        assert_eq!(
+            derive_region_from_pool_id("us-gov-west-1_Z9"),
+            Some("us-gov-west-1".into())
+        );
+        // Degenerate values (no region-shaped prefix) → None, caller falls back
+        assert_eq!(derive_region_from_pool_id("nounderscore"), None);
+        assert_eq!(derive_region_from_pool_id("test_pool"), None);
+        assert_eq!(derive_region_from_pool_id("_leading"), None);
+        assert_eq!(derive_region_from_pool_id(""), None);
+    }
+
+    #[test]
+    fn test_region_pool_mismatch_detected() {
+        let mut cfg = Config::test_default();
+        // test_default: pool "us-west-2_test123", region "us-west-2" → consistent
+        assert_eq!(cfg.region_pool_mismatch(), None);
+
+        // Explicit wrong region (the issue #28 field failure): pool in us-east-1,
+        // region configured (or defaulted pre-fix) to us-west-2.
+        cfg.cognito_user_pool_id = "us-east-1_AbC123".into();
+        assert_eq!(
+            cfg.region_pool_mismatch(),
+            Some(("us-east-1".into(), "us-west-2".into()))
+        );
+
+        // Degenerate pool id → no basis for a mismatch claim
+        cfg.cognito_user_pool_id = "weird".into();
+        assert_eq!(cfg.region_pool_mismatch(), None);
+    }
+
+    #[test]
+    fn test_jwks_url_uses_derived_region_shape() {
+        // The exact field-failure shape from issue #28: with the region matching
+        // the pool id, the JWKS URL is well-formed for the pool's real region.
+        let mut cfg = Config::test_default();
+        cfg.cognito_user_pool_id = "us-east-1_AbC123".into();
+        cfg.cognito_region = "us-east-1".into(); // what derivation now produces
+        assert_eq!(
+            cfg.jwks_url(),
+            "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_AbC123/.well-known/jwks.json"
+        );
     }
 }
