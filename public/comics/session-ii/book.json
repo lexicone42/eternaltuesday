@@ -17,7 +17,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 3269,
+        "input_tokens": 4889,
         "output_tokens": 1372
       }
     },
@@ -33,7 +33,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 4681,
+        "input_tokens": 10974,
         "output_tokens": 1372
       }
     },
@@ -47,7 +47,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 8054,
+        "input_tokens": 12780,
         "output_tokens": 1372
       }
     },
@@ -61,7 +61,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 5497,
+        "input_tokens": 8686,
         "output_tokens": 1372
       }
     },
@@ -75,7 +75,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 6281,
+        "input_tokens": 11037,
         "output_tokens": 1372
       }
     },
@@ -89,7 +89,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 7731,
+        "input_tokens": 14024,
         "output_tokens": 1372
       }
     }

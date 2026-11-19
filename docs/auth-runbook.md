@@ -168,7 +168,7 @@ sheets must be PUBLIC on DDB). Command-shape changes always need
 Whole episodes are drawn as comic books by the `comic` crate, which is
 campaign-agnostic: a YAML script (cast looks + portraits, pages of panels,
 captions verbatim, exact bubbles) in `content/comics/<session-slug>.yaml`,
-drawn locally with `target/release/comic draw <script> --out public/comics/<slug>`
+drawn locally with `comic sheets <script>` (model sheets into content/comics/sheets/, once per cast member without a portrait) then `target/release/comic draw <script> --out public/comics/<slug>`
 (OPENAI_API_KEY from ~/.zshenv, never on the command line), pages committed.
 site-gen reads `public/comics/<slug>/book.json` and renders `/sessions/<slug>/comic`
 plus a door on the episode page. Format and lessons: `crates/comic/README.md`.

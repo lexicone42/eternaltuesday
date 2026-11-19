@@ -21,6 +21,7 @@ pub const DEFAULT_MODEL: &str = "gpt-image-2.6-sunburst";
 
 const LETTERING_RULES: &str = "Lettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.";
 const CONTINUITY: &str = "The LAST reference image is the previous page of this same comic: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
+const TEMPLATE_NOTE: &str = "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.";
 const CONTINUITY2: &str = "The LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
 
 /// A whole book. Field names are the YAML keys.
@@ -46,6 +47,10 @@ pub struct Script {
     /// page near half a megabyte with no visible loss; 100 is ~2.3 MB.
     #[serde(default = "default_compression")]
     pub compression: u8,
+    /// Hand the model a blank page with the panel borders already drawn, so
+    /// every page shares one exact grid (default true; covers never do).
+    #[serde(default = "default_true")]
+    pub template: bool,
     #[serde(default)]
     pub cast: BTreeMap<String, Member>,
     pub pages: Vec<Page>,
@@ -54,6 +59,7 @@ pub struct Script {
 fn default_size() -> String { "1024x1536".into() }
 fn default_quality() -> String { "high".into() }
 fn default_compression() -> u8 { 85 }
+fn default_true() -> bool { true }
 
 /// Someone who can appear in a panel. `look` is the full appearance line
 /// (age, build, hair, clothes): the model drifts on anything left unsaid,
@@ -65,6 +71,11 @@ pub struct Member {
     pub look: String,
     #[serde(default)]
     pub portrait: Option<String>,
+    /// A character model sheet (turnaround) drawn by `comic sheets`, path
+    /// relative to the script. When unset, `sheets/<slug>.webp` next to the
+    /// script is used if it exists. A portrait wins when both exist.
+    #[serde(default)]
+    pub sheet: Option<String>,
 }
 
 /// One page: a cover (title lettering over one illustration) or a grid of
@@ -130,7 +141,42 @@ pub struct Compiled {
     pub refs: Vec<RefSource>,
 }
 
+/// How a cast member is grounded in a prompt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Grounding {
+    Portrait(RefSource),
+    Sheet(RefSource),
+    LookOnly,
+}
+
+fn to_source(p: &str, base: &Path) -> RefSource {
+    if p.starts_with("http://") || p.starts_with("https://") { RefSource::Url(p.to_string()) } else { RefSource::Path(base.join(p)) }
+}
+
+impl Member {
+    pub fn grounding(&self, slug: &str, base: &Path) -> Grounding {
+        if let Some(p) = &self.portrait { return Grounding::Portrait(to_source(p, base)); }
+        if let Some(p) = &self.sheet { return Grounding::Sheet(to_source(p, base)); }
+        let conventional = base.join("sheets").join(format!("{slug}.webp"));
+        if conventional.exists() { return Grounding::Sheet(RefSource::Path(conventional)); }
+        Grounding::LookOnly
+    }
+}
+
 impl Script {
+    /// The prompt for a character model sheet: a turnaround the pages can
+    /// match, for anyone without a portrait.
+    pub fn sheet_prompt(&self, slug: &str) -> Result<String, String> {
+        let m = self.cast.get(slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
+        let style = self.style_text()?;
+        Ok(format!("Scene: a character model sheet for an animated series, on a plain flat light-grey background: {}. Full-body front view, three-quarter view and back view standing side by side in a neutral pose, plus two head close-ups with different expressions. Design: {}. Same character in every view, same costume, same proportions. No text, labels, or lettering anywhere.\nStyle: {style}", m.name, m.look.trim_end_matches('.')))
+    }
+
+    /// Cast members with neither portrait nor sheet, in script order.
+    pub fn unsheeted(&self, base: &Path) -> Vec<String> {
+        self.cast.iter().filter(|(slug, m)| m.grounding(slug, base) == Grounding::LookOnly).map(|(s, _)| s.clone()).collect()
+    }
+
     pub fn load(path: &Path) -> Result<Script, String> {
         let raw = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let s: Script = yaml_serde::from_str(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -153,9 +199,11 @@ impl Script {
         if self.compression > 100 { errs.push(format!("compression {} must be 0-100", self.compression)); }
         for (slug, m) in &self.cast {
             if m.name.trim().is_empty() || m.look.trim().is_empty() { errs.push(format!("cast {slug}: name and look are required")); }
-            if let Some(p) = &m.portrait {
-                if !p.starts_with("http://") && !p.starts_with("https://") && !base.join(p).exists() {
-                    errs.push(format!("cast {slug}: portrait {p} not found (relative to {})", base.display()));
+            for (kind, p) in [("portrait", &m.portrait), ("sheet", &m.sheet)] {
+                if let Some(p) = p {
+                    if !p.starts_with("http://") && !p.starts_with("https://") && !base.join(p).exists() {
+                        errs.push(format!("cast {slug}: {kind} {p} not found (relative to {})", base.display()));
+                    }
                 }
             }
         }
@@ -198,10 +246,14 @@ impl Script {
     /// page) or 2 (the cover, then the previous page). Riding the cover too
     /// anchors the palette: with only the previous page, colours wander a
     /// little further every page.
-    pub fn compile(&self, index: usize, base: &Path, earlier: usize) -> Result<Compiled, String> {
+    ///
+    /// `templated` means a blank page grid rides along as the FIRST image
+    /// (the caller generates it with `template_png`); never for a cover.
+    pub fn compile(&self, index: usize, base: &Path, earlier: usize, templated: bool) -> Result<Compiled, String> {
         let page = self.pages.get(index).ok_or_else(|| format!("no page {}", index + 1))?;
         let style = self.style_text()?;
         let earlier = if page.continuity.unwrap_or(true) && index > 0 { earlier.min(2) } else { 0 };
+        let templated = templated && !page.cover;
 
         // Cast lines in order of first appearance, each once.
         let mut order: Vec<String> = vec![];
@@ -211,14 +263,19 @@ impl Script {
 
         let mut text = String::new();
         let mut refs: Vec<RefSource> = vec![];
+        if templated { text.push_str(TEMPLATE_NOTE); text.push('\n'); }
         for slug in &order {
             let m = self.cast.get(slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
-            match &m.portrait {
-                Some(p) => {
+            match m.grounding(slug, base) {
+                Grounding::Portrait(src) => {
                     text.push_str(&format!("{} ({}): match the reference image.\n", m.name, m.look));
-                    refs.push(if p.starts_with("http://") || p.starts_with("https://") { RefSource::Url(p.clone()) } else { RefSource::Path(base.join(p)) });
+                    refs.push(src);
                 }
-                None => text.push_str(&format!("{}: {}.\n", m.name, m.look.trim_end_matches('.'))),
+                Grounding::Sheet(src) => {
+                    text.push_str(&format!("{} ({}): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\n", m.name, m.look));
+                    refs.push(src);
+                }
+                Grounding::LookOnly => text.push_str(&format!("{}: {}.\n", m.name, m.look.trim_end_matches('.'))),
             }
         }
         match earlier { 1 => { text.push_str(CONTINUITY); text.push('\n'); } 2 => { text.push_str(CONTINUITY2); text.push('\n'); } _ => {} }
@@ -228,6 +285,7 @@ impl Script {
             text.push_str(&format!("  Across the top, large stylized title lettering that says exactly: \"{}\"", page.title.as_deref().unwrap_or("")));
             if let Some(s) = &page.subtitle { text.push_str(&format!("  Beneath it, smaller lettering that says exactly: \"{s}\"")); }
             if let Some(b) = &page.badge { text.push_str(&format!("  In the bottom-right corner, a small circular badge that says exactly: \"{b}\"")); }
+            text.push_str("  A cover carries no speech bubbles and no caption boxes: the title, subtitle and badge are the only text.");
             text.push('\n');
         } else {
             let rows: Vec<usize> = if page.rows.is_empty() { default_rows(page.panels.len()) } else { page.rows.clone() };
@@ -271,6 +329,80 @@ fn layout_sentence(rows: &[usize]) -> String {
 fn words(n: usize) -> &'static str { ["zero", "one", "two", "three", "four"].get(n).copied().unwrap_or("several") }
 fn ordinal(c: usize, count: usize) -> &'static str {
     match (c, count) { (0, _) => "left", (1, 2) => "right", (1, _) => "middle", (2, 3) => "right", (2, 4) => "middle-right", (3, _) => "right", _ => "" }
+}
+
+/// The panel rows a page is drawn with (explicit `rows`, or the default
+/// for its panel count).
+pub fn page_rows(page: &Page) -> Vec<usize> {
+    if page.rows.is_empty() { default_rows(page.panels.len()) } else { page.rows.clone() }
+}
+
+/// A blank comic page as an 8-bit greyscale PNG: white page, black panel
+/// borders laid out by `rows`, 16 px gutters, 6 px lines. Written by hand
+/// (stored deflate blocks) so the crate needs no image dependency.
+pub fn template_png(size: &str, rows: &[usize]) -> Result<Vec<u8>, String> {
+    let (w, h) = size.split_once('x').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?))).ok_or("bad size")?;
+    let mut px = vec![255u8; w * h];
+    let (g, line) = (16usize, 6usize);
+    let mut rect = |x0: usize, y0: usize, x1: usize, y1: usize| {
+        for y in y0..y1.min(h) { for x in x0..x1.min(w) {
+            let edge = x < x0 + line || x + line >= x1 || y < y0 + line || y + line >= y1;
+            if edge { px[y * w + x] = 0; }
+        } }
+    };
+    if !rows.is_empty() {
+        let rh = (h - g * (rows.len() + 1)) / rows.len();
+        let mut y = g;
+        for &n in rows {
+            let pw = (w - g * (n + 1)) / n.max(1);
+            let mut x = g;
+            for _ in 0..n { rect(x, y, x + pw, y + rh); x += pw + g; }
+            y += rh + g;
+        }
+    }
+    // Raw scanlines: filter byte 0 + row.
+    let mut raw = Vec::with_capacity((w + 1) * h);
+    for y in 0..h { raw.push(0); raw.extend_from_slice(&px[y * w..(y + 1) * w]); }
+    // zlib with stored blocks.
+    let mut z = vec![0x78, 0x01];
+    let mut chunks = raw.chunks(65535).peekable();
+    while let Some(c) = chunks.next() {
+        z.push(u8::from(chunks.peek().is_none()));
+        let len = c.len() as u16;
+        z.extend_from_slice(&len.to_le_bytes());
+        z.extend_from_slice(&(!len).to_le_bytes());
+        z.extend_from_slice(c);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in &raw { a = (a + byte as u32) % 65521; b = (b + a) % 65521; }
+    z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let mut ihdr = Vec::new();
+    ihdr.extend_from_slice(&(w as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+    ihdr.extend_from_slice(&[8, 0, 0, 0, 0]);
+    png_chunk(&mut out, b"IHDR", &ihdr);
+    png_chunk(&mut out, b"IDAT", &z);
+    png_chunk(&mut out, b"IEND", &[]);
+    Ok(out)
+}
+
+fn png_chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    let mut crc_input = kind.to_vec();
+    crc_input.extend_from_slice(data);
+    out.extend_from_slice(kind);
+    out.extend_from_slice(data);
+    out.extend_from_slice(&crc32(&crc_input).to_be_bytes());
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in data {
+        crc ^= b as u32;
+        for _ in 0..8 { crc = if crc & 1 != 0 { 0xEDB8_8320 ^ (crc >> 1) } else { crc >> 1 }; }
+    }
+    !crc
 }
 
 pub fn valid_size(s: &str) -> bool {
@@ -499,7 +631,7 @@ pages:
     #[test]
     fn a_panel_page_quotes_every_word_and_orders_the_references() {
         let s = script();
-        let c = s.compile(1, Path::new("/book"), 1).unwrap();
+        let c = s.compile(1, Path::new("/book"), 1, false).unwrap();
         // Cast lines once each, first appearance first; the frog has no portrait.
         assert!(c.text.starts_with("Radek (human wizard, clean-shaven, black hair): match the reference image.\nGerald: a frog.\nDoom McGloomface (drow paladin): match the reference image.\n"), "{}", c.text);
         assert_eq!(c.refs, vec![RefSource::Path(PathBuf::from("/book/refs/radek.webp")), RefSource::Url("https://example.test/doom.jpeg".into())]);
@@ -516,8 +648,10 @@ pages:
     #[test]
     fn a_cover_letters_title_subtitle_and_badge_and_never_rides_a_previous_page() {
         let s = script();
-        let c = s.compile(0, Path::new("/book"), 2).unwrap();
+        let c = s.compile(0, Path::new("/book"), 2, true).unwrap();
         assert!(!c.text.contains(CONTINUITY), "page 1 has no previous page");
+        assert!(!c.text.contains(TEMPLATE_NOTE), "a cover never takes a template");
+        assert!(c.text.contains("A cover carries no speech bubbles"));
         assert!(c.text.contains("the front cover of a comic book. the party descends.  Across the top, large stylized title lettering that says exactly: \"THE AFTERDARK\"  Beneath it, smaller lettering that says exactly: \"Episode III: What the Dark Remembers\"  In the bottom-right corner, a small circular badge that says exactly: \"No. 3\""), "{}", c.text);
         assert_eq!(c.refs.len(), 2);
     }
@@ -526,13 +660,13 @@ pages:
     fn continuity_can_be_switched_off_per_page() {
         let mut s = script();
         s.pages[1].continuity = Some(false);
-        assert!(!s.compile(1, Path::new("/b"), 1).unwrap().text.contains(CONTINUITY));
+        assert!(!s.compile(1, Path::new("/b"), 1, false).unwrap().text.contains(CONTINUITY));
     }
 
     #[test]
     fn two_earlier_pages_means_the_cover_and_the_previous_page() {
         let s = script();
-        let c = s.compile(1, Path::new("/b"), 2).unwrap();
+        let c = s.compile(1, Path::new("/b"), 2, false).unwrap();
         assert!(c.text.contains(CONTINUITY2) && !c.text.contains(CONTINUITY));
     }
 
@@ -549,6 +683,32 @@ pages:
         let html = reader_html(&again);
         assert!(html.contains("page-02.webp") && !html.contains("page-01.webp"), "only drawn pages are shown");
         assert!(html.contains("Gerald: ... / Doom McGloomface: A MAP."));
+    }
+
+    #[test]
+    fn a_sheet_grounds_a_member_without_a_portrait_and_a_template_leads_the_prompt() {
+        let dir = std::env::temp_dir().join(format!("comic-sheet-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sheets")).unwrap();
+        std::fs::write(dir.join("sheets/gerald.webp"), b"x").unwrap();
+        let s = script();
+        assert_eq!(s.unsheeted(&dir), Vec::<String>::new(), "gerald is sheeted by convention");
+        let c = s.compile(1, &dir, 0, true).unwrap();
+        assert!(c.text.starts_with(TEMPLATE_NOTE), "{}", c.text);
+        assert!(c.text.contains("Gerald (a frog.): match the character model sheet"));
+        assert_eq!(c.refs[1], RefSource::Path(dir.join("sheets/gerald.webp")));
+        let prompt = s.sheet_prompt("gerald").unwrap();
+        assert!(prompt.contains("character model sheet") && prompt.contains("Gerald") && prompt.contains("No text"));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(script().unsheeted(Path::new("/nowhere")), vec!["gerald".to_string()]);
+    }
+
+    #[test]
+    fn the_template_is_a_valid_png_with_the_right_dimensions() {
+        let png = template_png("64x96", &[2, 1]).unwrap();
+        assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        assert_eq!(&png[16..24], &[0, 0, 0, 64, 0, 0, 0, 96]);
+        assert_eq!(png[24], 8, "8-bit"); assert_eq!(png[25], 0, "greyscale");
+        assert_eq!(page_rows(&script().pages[1]), vec![2, 1]);
     }
 
     #[test]

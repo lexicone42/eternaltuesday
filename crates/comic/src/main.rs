@@ -1,7 +1,7 @@
 //! comic: draw a campaign comic book from a script.
 //!
 //!   comic check  <script.yaml>
-//!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--dry-run]
+//!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]
 //!   comic reader <out DIR>
 //!
 //! `draw` writes DIR/page-NN.webp, DIR/book.json and DIR/index.html. One
@@ -9,7 +9,7 @@
 //! as a reference. A page that fails is reported and the rest continue.
 //! OPENAI_API_KEY comes from the environment and is never printed.
 
-use comic::{Book, Script, draw, load_ref, page_file, reader_html};
+use comic::{Book, Script, draw, load_ref, page_file, page_rows, reader_html, template_png};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -18,7 +18,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--dry-run]\n  comic reader <out DIR>");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic reader <out DIR>");
     std::process::exit(2)
 }
 
@@ -28,6 +28,7 @@ async fn main() {
     let (Some(cmd), Some(target)) = (args.first(), args.get(1)) else { usage() };
     let code = match cmd.as_str() {
         "check" => check(Path::new(target)),
+        "sheets" => sheets(Path::new(target), &args).await,
         "draw" => draw_book(Path::new(target), &args).await,
         "reader" => reader(Path::new(target)),
         _ => usage(),
@@ -76,6 +77,7 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
     let only: Option<usize> = arg(args, "--page").map(|p| p.parse::<usize>().unwrap_or(0));
     if only == Some(0) { eprintln!("--page is 1-based"); return 2; }
     let continuity = !args.iter().any(|a| a == "--no-continuity");
+    if args.iter().any(|a| a == "--no-template") { script.template = false; }
     let dry = args.iter().any(|a| a == "--dry-run");
     if let Err(e) = std::fs::create_dir_all(&out) { eprintln!("{}: {e}", out.display()); return 1; }
     let mut book = Book::from_script(&script, read_book(&out).as_ref());
@@ -95,13 +97,20 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
             let prev = out.join(page_file(i - 1));
             if prev.exists() { earlier.push(prev); } else { earlier.clear(); }
         }
-        let compiled = match script.compile(i, &base, earlier.len()) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
+        let templated = script.template && !script.pages[i].cover;
+        let compiled = match script.compile(i, &base, earlier.len(), templated) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
         if dry {
-            println!("=== page {} ({} refs + {} earlier pages)\n{}\n", i + 1, compiled.refs.len(), earlier.len(), compiled.text);
+            println!("=== page {} ({}{} refs + {} earlier pages)\n{}\n", i + 1, if templated { "template + " } else { "" }, compiled.refs.len(), earlier.len(), compiled.text);
             continue;
         }
         let mut refs = vec![];
         let mut ok = true;
+        if templated {
+            match template_png(&script.size, &page_rows(&script.pages[i])) {
+                Ok(png) => refs.push(("template.png".to_string(), png)),
+                Err(e) => { eprintln!("page {}: template: {e}", i + 1); ok = false; }
+            }
+        }
         for src in &compiled.refs {
             match load_ref(&http, src).await { Ok(r) => refs.push(r), Err(e) => { eprintln!("page {}: reference {src:?}: {e}", i + 1); ok = false; } }
         }
@@ -121,6 +130,38 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
         }
     }
     if failed > 0 { eprintln!("{failed} page(s) failed"); 1 } else { 0 }
+}
+
+/// Draw a model sheet for every cast member without a portrait or sheet,
+/// into sheets/<slug>.webp next to the script, where `compile` finds them.
+async fn sheets(path: &Path, args: &[String]) -> i32 {
+    let Some((script, base)) = load(path) else { return 1 };
+    if let Err(e) = script.style_text() { eprintln!("{e}"); return 1; }
+    let dry = args.iter().any(|a| a == "--dry-run");
+    let only = arg(args, "--only");
+    let todo: Vec<String> = match only {
+        Some(slug) => vec![slug],
+        None => script.unsheeted(&base),
+    };
+    if todo.is_empty() { println!("every cast member has a portrait or a sheet"); return 0; }
+    let dir = base.join("sheets");
+    if !dry { if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1; } }
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
+    let mut failed = 0;
+    for slug in todo {
+        let prompt = match script.sheet_prompt(&slug) { Ok(p) => p, Err(e) => { eprintln!("{e}"); failed += 1; continue; } };
+        if dry { println!("=== sheet {slug}\n{prompt}\n"); continue; }
+        let t0 = Instant::now();
+        match draw(&http, &prompt, &[], "1536x1024", "high", script.compression).await {
+            Ok((bytes, usage)) => {
+                let file = dir.join(format!("{slug}.webp"));
+                if let Err(e) = std::fs::write(&file, &bytes) { eprintln!("{}: {e}", file.display()); failed += 1; continue; }
+                println!("sheet {slug} -> {} ({} KB, {}s, {} in / {} out tokens)", file.display(), bytes.len() / 1024, t0.elapsed().as_secs(), usage.input_tokens, usage.output_tokens);
+            }
+            Err(e) => { eprintln!("sheet {slug}: {e}"); failed += 1; }
+        }
+    }
+    if failed > 0 { 1 } else { 0 }
 }
 
 fn reader(out: &Path) -> i32 {
