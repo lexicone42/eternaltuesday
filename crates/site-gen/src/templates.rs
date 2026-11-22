@@ -2280,6 +2280,40 @@ pub fn comic_page(e: &Entry<crate::models::SessionLog>, book: &crate::models::Co
                 }
             }
             p class="note book__note" { "The words are the chronicle's own. The pictures are the flumph's." }
+            @if let Some(pr) = &book.print {
+                section class="book__print" {
+                    h2 class="book__print-title" { "Print it" }
+                    ul class="book__files" {
+                        li {
+                            a class="book__file" href=(pr.shop) download {
+                                span class="book__file-name" { "For a print shop" }
+                                span class="book__file-note" { "reading order, comic trim with bleed \u{b7} " (pr.shop_mb) " MB" }
+                            }
+                        }
+                        li {
+                            a class="book__file" href=(pr.digest) download {
+                                span class="book__file-name" { "For a home printer" }
+                                span class="book__file-note" { "letter sheets, two-sided on a short-edge flip, fold and staple \u{b7} " (pr.digest_mb) " MB" }
+                            }
+                        }
+                        @if let Some(h) = &pr.hires {
+                            li {
+                                a class="book__file book__file--hires" href=(format!("/comics/{}/{}", e.slug, h.shop)) download {
+                                    span class="book__file-name" { "Full resolution, for a print shop" }
+                                    span class="book__file-note" { (h.size) " pages, bleed" @if h.shop_mb > 0 { " \u{b7} " (h.shop_mb) " MB" } }
+                                }
+                            }
+                            li {
+                                a class="book__file book__file--hires" href=(format!("/comics/{}/{}", e.slug, h.digest)) download {
+                                    span class="book__file-name" { "Full resolution, for a home printer" }
+                                    span class="book__file-note" { (h.size) " pages, letter digest" @if h.digest_mb > 0 { " \u{b7} " (h.digest_mb) " MB" } }
+                                }
+                            }
+                        }
+                    }
+                    p class="note" { "A shop takes the first and does its own imposition. The digest is seven sheets of letter paper on a duplex printer: print two-sided with the binding on the short edge, fold the stack down the middle, staple on the fold." }
+                }
+            }
             footer class="pfoot" { a class="back" href=(format!("/sessions/{}", e.slug)) { "\u{2190} the episode" } }
         }
         script { (PreEscaped(BOOK_JS)) }

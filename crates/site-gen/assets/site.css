@@ -744,6 +744,14 @@ dd.tcard__dont { color: var(--color-text) !important; }
 @media (prefers-reduced-motion: reduce) { .drawn__page img { transition: none; } .drawn__page:hover img { transform: none; } }
 
 /* The comic book: a door on the episode page, a reader of stacked pages. */
+.book__print { margin: var(--space-xl) auto 0; max-width: 46rem; padding: var(--space-lg); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-secondary); }
+.book__print-title { margin: 0 0 var(--space-md); font-family: var(--font-display); font-weight: 400; font-size: var(--text-xl); color: var(--ember); }
+.book__files { list-style: none; margin: 0 0 var(--space-md); padding: 0; display: grid; gap: var(--space-sm); }
+.book__file { display: flex; flex-direction: column; gap: 0.15rem; padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius-md, 8px); color: var(--color-text); text-decoration: none; }
+.book__file:hover { border-color: var(--ember); }
+.book__file--hires { border-style: dashed; }
+.book__file-name { font-family: var(--font-display); font-size: var(--text-md); }
+.book__file-note { font-size: var(--text-xs); letter-spacing: 0.04em; color: var(--color-text-muted); }
 .book-door { display: grid; grid-template-columns: 7rem 1fr; gap: var(--space-md); align-items: center; margin: var(--space-xl) 0; padding: var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-secondary); color: var(--color-text); text-decoration: none; }
 .book-door:hover { border-color: var(--ember); }
 .book-door__cover { width: 100%; height: auto; display: block; border-radius: var(--radius-sm, 4px); box-shadow: 0 6px 20px rgba(0,0,0,.5); }

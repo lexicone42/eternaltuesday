@@ -717,6 +717,8 @@ pub struct SessionLog {
 /// grow without a site change.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct ComicBook {
+    #[serde(skip)]
+    pub print: Option<PrintFiles>,
     pub title: String,
     #[serde(default)]
     pub issue: Option<u32>,
@@ -739,6 +741,35 @@ pub struct ComicPage {
 
 impl ComicBook {
     pub fn drawn(&self) -> Vec<&ComicPage> { self.pages.iter().filter(|p| p.drawn).collect() }
+    pub fn complete(&self) -> bool { !self.pages.is_empty() && self.pages.iter().all(|p| p.drawn) }
+}
+
+/// The print files the comic page offers: the two the build writes from
+/// the site's pages, and the full-resolution pair uploaded by hand when
+/// `print.json` says so.
+#[derive(Debug, Clone, Default)]
+pub struct PrintFiles {
+    /// Reading order, comic trim, bleed: what a shop wants.
+    pub shop: String,
+    pub shop_mb: u64,
+    /// Letter digest, duplex short-edge, fold and staple.
+    pub digest: String,
+    pub digest_mb: u64,
+    pub hires: Option<HiResPrint>,
+}
+
+/// public/comics/<slug>/print.json: full-resolution PDFs that live on S3
+/// under comics/<slug>/print/ (protected from the sync), never in git.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HiResPrint {
+    pub size: String,
+    pub shop: String,
+    pub digest: String,
+    #[serde(default)]
+    pub shop_mb: u64,
+    #[serde(default)]
+    pub digest_mb: u64,
 }
 
 /// The parts of a comic script (content/comics/<slug>.yaml) the site reads:

@@ -319,6 +319,9 @@ const PROTECTED_PREFIXES: [&str; 2] = ["_lambda/", "conjured/"];
 
 fn is_protected(key: &str) -> bool {
     PROTECTED_PREFIXES.iter().any(|p| key.starts_with(p))
+        // Full-resolution print files, uploaded by hand because they are
+        // too big for git; the site links them when print.json says so.
+        || (key.starts_with("comics/") && key.contains("/print/"))
 }
 
 /// The cache-control rules — the 4-pass shell scheme as one typed function.
@@ -1023,6 +1026,8 @@ mod tests {
         assert!(is_protected("conjured/afterdark-abc.png"));
         assert!(is_protected("conjured/manifest.json"));
         assert!(!is_protected("img/conjured.png"));
+        assert!(is_protected("comics/session-iv/print/afterdark-04-print.pdf"));
+        assert!(!is_protected("comics/session-iv/page-01.webp"));
         assert!(!is_protected("index.html"));
     }
 }

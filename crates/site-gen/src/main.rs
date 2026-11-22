@@ -7,6 +7,7 @@
 
 use site_gen::templates;
 use site_gen::content::{Entry, load_collection};
+use site_gen::models;
 use site_gen::models::{Character, CharacterSubtype, ComicAppearance, ComicBook, ComicScript, Enemy, Faction, GlossaryTerm, Item, Location, MagicItem, Monster, SessionLog, Spell, Visibility};
 use std::collections::HashMap;
 use std::error::Error;
@@ -341,11 +342,45 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Comic books live beside their pages in public/comics/<slug>/; a book
     // with nothing drawn yet is no book.
-    let books: HashMap<String, ComicBook> = sessions.iter().filter_map(|e| {
+    let mut books: HashMap<String, ComicBook> = sessions.iter().filter_map(|e| {
         let raw = fs::read(Path::new(&public).join("comics").join(&e.slug).join("book.json")).ok()?;
         let book: ComicBook = serde_json::from_slice(&raw).ok()?;
         (!book.drawn().is_empty()).then(|| (e.slug.clone(), book))
     }).collect();
+    // A complete book gets its print files: the shop's reading-order PDF
+    // with bleed and the home printer's letter digest, built from the
+    // site's own pages; and, when print.json says they were uploaded, the
+    // full-resolution pair on S3.
+    for (slug, book) in books.iter_mut().filter(|(_, b)| b.complete()) {
+        let dir = Path::new(&public).join("comics").join(slug);
+        let Ok(raw) = fs::read(dir.join("book.json")) else { continue };
+        let Ok(cb) = serde_json::from_slice::<comic::Book>(&raw) else { continue };
+        let out_dir = out.join("comics").join(slug);
+        fs::create_dir_all(&out_dir)?;
+        let shop = comic::print::PrintOptions { reading: true, bleed: true, ..Default::default() };
+        let digest = comic::print::PrintOptions { sheet: comic::print::Sheet::Letter, ..Default::default() };
+        let mut files = models::PrintFiles::default();
+        for (opts, name, path, mb) in [
+            (shop, format!("{slug}-print.pdf"), &mut files.shop, &mut files.shop_mb),
+            (digest, format!("{slug}-digest.pdf"), &mut files.digest, &mut files.digest_mb),
+        ] {
+            match comic::print::print_book(&dir, &cb, &opts) {
+                Ok((bytes, _)) => {
+                    *mb = (bytes.len() as u64).div_ceil(1 << 20);
+                    fs::write(out_dir.join(&name), bytes)?;
+                    *path = format!("/comics/{slug}/{name}");
+                }
+                Err(e) => eprintln!("{slug}: no print file: {e}"),
+            }
+        }
+        if let Ok(raw) = fs::read(dir.join("print.json")) {
+            match serde_json::from_slice::<models::HiResPrint>(&raw) {
+                Ok(h) => files.hires = Some(h),
+                Err(e) => eprintln!("{slug}: print.json: {e}"),
+            }
+        }
+        if !files.shop.is_empty() { book.print = Some(files); }
+    }
     let drawn_pages: usize = books.values().map(|b| b.drawn().len()).sum();
     let latest_session = sessions.iter().max_by_key(|e| e.meta.number);
     write_page(&out, "", templates::index_page(&pcs, latest_session, sessions.len(), drawn_pages, spells.len(), glossary.len()))?;

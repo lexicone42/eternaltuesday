@@ -5,11 +5,21 @@ edition.workspace = true
 license.workspace = true
 description = "Draw a campaign comic book from a script: a cast with looks and portraits, pages of panels, verbatim captions and exact lettering"
 
+[features]
+default = ["draw"]
+# The image API client. Off, the crate is the script model, the prompt
+# compiler, the manifest, and the PDF printer: what a site build needs.
+draw = ["dep:reqwest", "dep:tokio", "dep:base64"]
+
+[[bin]]
+name = "comic"
+required-features = ["draw"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 yaml_serde = "0.10"
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "multipart"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-base64 = "0.22"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "multipart"], optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"], optional = true }
+base64 = { version = "0.22", optional = true }
 image = { version = "0.25", default-features = false, features = ["webp", "jpeg", "png"] }

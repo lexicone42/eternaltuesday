@@ -505,6 +505,7 @@ pub struct Usage {
 /// One drawing call: generations when there are no references, edits when
 /// there are. Returns the WebP bytes. The key is read from the environment
 /// here and nowhere else.
+#[cfg(feature = "draw")]
 pub async fn draw(http: &reqwest::Client, prompt: &str, refs: &[(String, Vec<u8>)], size: &str, quality: &str, compression: u8) -> Result<(Vec<u8>, Usage), String> {
     let key = std::env::var("OPENAI_API_KEY").map_err(|_| "OPENAI_API_KEY is not set".to_string())?;
     let model = std::env::var("COMIC_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into());
@@ -535,6 +536,7 @@ pub async fn draw(http: &reqwest::Client, prompt: &str, refs: &[(String, Vec<u8>
 }
 
 /// Load a reference image from disk or over HTTP.
+#[cfg(feature = "draw")]
 pub async fn load_ref(http: &reqwest::Client, src: &RefSource) -> Result<(String, Vec<u8>), String> {
     match src {
         RefSource::Path(p) => {
