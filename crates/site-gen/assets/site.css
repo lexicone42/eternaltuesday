@@ -667,6 +667,20 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .session-track audio { width: 100%; }
 
 /* ---- episode cast strip: who and what the chronicle met ---- */
+/* Drawn: the comic pages a character appears on, on their profile. */
+.drawn { margin: var(--space-2xl) 0 var(--space-xl); }
+.drawn__title { font-family: var(--font-display); font-weight: 400; font-size: var(--text-lg); color: var(--ember); margin: 0 0 var(--space-md); }
+.drawn__book { margin: 0 0 var(--space-lg); }
+.drawn__name { display: flex; flex-wrap: wrap; gap: 0 var(--space-sm); align-items: baseline; color: var(--color-text); font-weight: 600; text-decoration: none; margin: 0 0 var(--space-sm); }
+.drawn__name:hover { color: var(--color-accent); }
+.drawn__episode { font-size: var(--text-sm); font-weight: 400; color: var(--color-text-muted); }
+.drawn__pages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: var(--space-sm); }
+.drawn__page { display: block; position: relative; border: 1px solid var(--color-border); border-radius: var(--radius-sm, 4px); overflow: hidden; background: var(--color-bg-secondary); }
+.drawn__page img { width: 100%; height: auto; aspect-ratio: 2 / 3; object-fit: cover; object-position: top; display: block; transition: transform 0.3s; }
+.drawn__page:hover img { transform: scale(1.04); }
+.drawn__folio { position: absolute; right: 0.3rem; bottom: 0.3rem; font-size: var(--text-xs); padding: 0.05rem 0.4rem; border-radius: 999px; background: rgba(0,0,0,.65); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .drawn__page img { transition: none; } .drawn__page:hover img { transform: none; } }
+
 /* The comic book: a door on the episode page, a reader of stacked pages. */
 .book-door { display: grid; grid-template-columns: 7rem 1fr; gap: var(--space-md); align-items: center; margin: var(--space-xl) 0; padding: var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-secondary); color: var(--color-text); text-decoration: none; }
 .book-door:hover { border-color: var(--ember); }

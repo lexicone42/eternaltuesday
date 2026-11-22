@@ -733,6 +733,80 @@ impl ComicBook {
     pub fn drawn(&self) -> Vec<&ComicPage> { self.pages.iter().filter(|p| p.drawn).collect() }
 }
 
+/// The parts of a comic script (content/comics/<slug>.yaml) the site reads:
+/// who is in which page, so a character's profile can show the pages they
+/// were drawn on. Everything else in the script is the drawing's business;
+/// unknown fields are tolerated here on purpose.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ComicScript {
+    #[serde(default)]
+    pub cast: std::collections::BTreeMap<String, ComicMember>,
+    #[serde(default)]
+    pub pages: Vec<ComicScriptPage>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ComicMember {
+    /// The site's character slug when it differs from the cast key.
+    #[serde(default)]
+    pub character: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ComicScriptPage {
+    #[serde(default)]
+    pub cover: bool,
+    #[serde(default)]
+    pub cast: Vec<String>,
+    #[serde(default)]
+    pub panels: Vec<ComicScriptPanel>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ComicScriptPanel {
+    #[serde(default)]
+    pub cast: Vec<String>,
+    #[serde(default)]
+    pub say: Vec<ComicScriptLine>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ComicScriptLine {
+    pub who: String,
+}
+
+impl ComicScript {
+    /// Site character slug for a cast key.
+    pub fn character_slug<'a>(&'a self, key: &'a str) -> &'a str {
+        self.cast.get(key).and_then(|m| m.character.as_deref()).unwrap_or(key)
+    }
+
+    /// For each page (by script index), the site slugs of everyone drawn on it.
+    pub fn cast_by_page(&self) -> Vec<Vec<String>> {
+        self.pages.iter().map(|p| {
+            let mut seen: Vec<String> = vec![];
+            let mut push = |k: &str| { let s = self.character_slug(k).to_string(); if !seen.contains(&s) { seen.push(s); } };
+            for k in &p.cast { push(k); }
+            for panel in &p.panels { for k in &panel.cast { push(k); } for l in &panel.say { push(&l.who); } }
+            seen
+        }).collect()
+    }
+}
+
+/// One drawn page a character appears on: the link target and the thumbnail.
+#[derive(Debug, Clone)]
+pub struct ComicAppearance {
+    pub session_slug: String,
+    pub session_name: String,
+    pub title: String,
+    pub issue: Option<u32>,
+    /// 1-based position among the book's drawn pages (the reader's anchor).
+    pub page: usize,
+    pub cover: bool,
+    pub file: String,
+    pub alt: String,
+}
+
 /// One comic panel of a session's storyboard.
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

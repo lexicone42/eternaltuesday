@@ -88,6 +88,11 @@ pub struct Member {
     /// from instead of one standing pose.
     #[serde(default)]
     pub poses: Option<String>,
+    /// The campaign's own id for this member when it differs from the cast
+    /// key (the Afterdark site keys Sparkly as `rhylfryn`). Not used by the
+    /// drawing; a site reading the script uses it to credit appearances.
+    #[serde(default)]
+    pub character: Option<String>,
 }
 
 /// One page: a cover (title lettering over one illustration) or a grid of

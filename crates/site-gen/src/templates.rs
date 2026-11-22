@@ -492,9 +492,44 @@ fn spell_list(names: &[String], spell_slugs: &HashMap<String, String>) -> Markup
     }
 }
 
+/// Every comic page an entity was drawn on, grouped by book; each
+/// thumbnail opens the reader at that page. Empty when drawn nowhere.
+fn drawn_strip(drawn: &[crate::models::ComicAppearance]) -> Markup {
+    if drawn.is_empty() { return html! {}; }
+    html! {
+            // Every comic page this character was drawn on, grouped by
+            // book; each thumbnail opens the reader at that page.
+            section class="drawn" aria-labelledby="drawn-title" {
+                h2 id="drawn-title" class="drawn__title" { "Drawn" }
+                @let mut books: Vec<&str> = drawn.iter().map(|a| a.session_slug.as_str()).collect();
+                @let _ = books.dedup();
+                @for slug in books {
+                    @let pages: Vec<&crate::models::ComicAppearance> = drawn.iter().filter(|a| a.session_slug == slug).collect();
+                    @let first = pages[0];
+                    div class="drawn__book" {
+                        a class="drawn__name" href=(format!("/sessions/{}/comic", slug)) {
+                            (first.title) @if let Some(n) = first.issue { " No. " (n) }
+                            span class="drawn__episode" { (first.session_name) }
+                        }
+                        ul class="drawn__pages" {
+                            @for a in pages {
+                                li {
+                                    a class="drawn__page" href=(format!("/sessions/{}/comic#p{}", slug, a.page)) title=(if a.cover { "cover".to_string() } else { format!("page {}", a.page) }) {
+                                        img src=(format!("/comics/{}/{}", slug, a.file)) alt=(a.alt) loading="lazy" decoding="async" width="1024" height="1536";
+                                        span class="drawn__folio" { @if a.cover { "cover" } @else { (a.page) } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+    }
+}
+
 /// A character page — port of characters/[slug].astro with the full typed
 /// sheet: abilities, vitals, saves, skills, spellcasting, features, equipment.
-pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &HashMap<String, String>) -> Markup {
+pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &HashMap<String, String>, drawn: &[crate::models::ComicAppearance]) -> Markup {
     let c = &entry.meta;
     let meta_bits: Vec<String> = [
         (c.subtype != CharacterSubtype::Pc).then(|| format!("{:?}", c.subtype).to_lowercase()),
@@ -542,6 +577,7 @@ pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &H
             div class="prose" { (PreEscaped(&entry.body_html)) }
 
             (rels_aside("Kin & Bonds", &c.relationships, lookup))
+            (drawn_strip(drawn))
             footer class="efoot" { a class="back" href="/" { "\u{2190} back to the party" } }
         }
         @if let Some(egg) = &c.egg {
@@ -687,7 +723,7 @@ fn linked(lookup: &Lookup, slug: &str) -> Markup {
 }
 
 /// A foe's page — narrative, encounters, and how it ended (if it did).
-pub fn enemy_page(entry: &Entry<Enemy>, lookup: &Lookup, sessions: &Lookup) -> Markup {
+pub fn enemy_page(entry: &Entry<Enemy>, lookup: &Lookup, sessions: &Lookup, drawn: &[crate::models::ComicAppearance]) -> Markup {
     let e = &entry.meta;
     let body = html! {
         article class="entity" {
@@ -729,6 +765,7 @@ pub fn enemy_page(entry: &Entry<Enemy>, lookup: &Lookup, sessions: &Lookup) -> M
             }
             div class="prose" { (PreEscaped(&entry.body_html)) }
             (rels_aside("Ties", &e.relationships, lookup))
+            (drawn_strip(drawn))
             footer class="efoot" { a class="back" href="/reference" { "\u{2190} back to reference" } }
         }
     };
@@ -2284,6 +2321,26 @@ mod tests {
         let page = session_page(&entry, &[], None).into_string();
         assert!(!page.contains(r#"id="comic""#));
         assert!(!page.contains("manifest.json"));
+    }
+
+    /// A character's profile lists the comic pages they were drawn on, each
+    /// linking into the reader at that page; a character drawn nowhere has
+    /// no such section.
+    #[test]
+    fn a_profile_links_to_the_pages_its_character_is_drawn_on() {
+        use crate::models::{Character, ComicAppearance};
+        let meta: Character = yaml_serde::from_str("name: Radek\nsubtype: pc\nstatus: active\n").unwrap();
+        let entry = crate::content::Entry { slug: "radek".into(), meta, body_html: String::new() };
+        let drawn = vec![
+            ComicAppearance { session_slug: "session-iv".into(), session_name: "Episode IV".into(), title: "The Afterdark".into(), issue: Some(4), page: 1, cover: true, file: "page-01.webp".into(), alt: "THE AFTERDARK".into() },
+            ComicAppearance { session_slug: "session-iv".into(), session_name: "Episode IV".into(), title: "The Afterdark".into(), issue: Some(4), page: 11, cover: false, file: "page-11.webp".into(), alt: "hellfire".into() },
+        ];
+        let page = character_page(&entry, &HashMap::new(), &HashMap::new(), &drawn).into_string();
+        assert!(page.contains(r#"href="/sessions/session-iv/comic#p11""#), "{page}");
+        assert!(page.contains(r#"src="/comics/session-iv/page-01.webp""#));
+        assert!(page.contains("The Afterdark No. 4"));
+        let bare = character_page(&entry, &HashMap::new(), &HashMap::new(), &[]).into_string();
+        assert!(!bare.contains("class=\"drawn\""));
     }
 
     /// A drawn book replaces the storyboard grid on the episode page with a

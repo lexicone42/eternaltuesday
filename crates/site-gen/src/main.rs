@@ -7,7 +7,7 @@
 
 use site_gen::templates;
 use site_gen::content::{Entry, load_collection};
-use site_gen::models::{Character, CharacterSubtype, ComicBook, Enemy, Faction, GlossaryTerm, Item, Location, MagicItem, Monster, SessionLog, Spell, Visibility};
+use site_gen::models::{Character, CharacterSubtype, ComicAppearance, ComicBook, ComicScript, Enemy, Faction, GlossaryTerm, Item, Location, MagicItem, Monster, SessionLog, Spell, Visibility};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
@@ -333,8 +333,34 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "", templates::index_page(&pcs, latest_session, spells.len(), glossary.len()))?;
     pages += 1;
 
+    // Comic appearances: every page a character is drawn on, from the
+    // script's cast lists joined to the book's drawn pages.
+    let mut drawn_in: HashMap<String, Vec<ComicAppearance>> = HashMap::new();
+    for e in &sessions {
+        let script_path = Path::new(&content).join("comics").join(format!("{}.yaml", e.slug));
+        let book_path = Path::new(&public).join("comics").join(&e.slug).join("book.json");
+        let (Ok(script_raw), Ok(book_raw)) = (fs::read_to_string(&script_path), fs::read(&book_path)) else { continue };
+        let script: ComicScript = yaml_serde::from_str(&script_raw).map_err(|err| format!("{}: {err}", script_path.display()))?;
+        let book: ComicBook = serde_json::from_slice(&book_raw)?;
+        let drawn = book.drawn();
+        for (i, cast) in script.cast_by_page().into_iter().enumerate() {
+            let Some(page) = book.pages.get(i).filter(|p| p.drawn) else { continue };
+            let Some(pos) = drawn.iter().position(|p| p.file == page.file) else { continue };
+            for slug in cast {
+                drawn_in.entry(slug).or_default().push(ComicAppearance {
+                    session_slug: e.slug.clone(), session_name: e.meta.name.clone(),
+                    title: book.title.clone(), issue: book.issue, page: pos + 1,
+                    cover: page.cover, file: page.file.clone(), alt: page.text.join(" / "),
+                });
+            }
+        }
+    }
+    for list in drawn_in.values_mut() {
+        list.sort_by_key(|a| (a.session_slug.clone(), a.page));
+    }
     for e in &characters {
-        write_page(&out, &format!("characters/{}", e.slug), templates::character_page(e, &lookup, &spell_slugs))?;
+        let drawn = drawn_in.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
+        write_page(&out, &format!("characters/{}", e.slug), templates::character_page(e, &lookup, &spell_slugs, drawn))?;
         pages += 1;
     }
     for e in &locations {
@@ -346,7 +372,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         pages += 1;
     }
     for e in &enemies {
-        write_page(&out, &format!("enemies/{}", e.slug), templates::enemy_page(e, &lookup, &session_lookup))?;
+        let drawn = drawn_in.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
+        write_page(&out, &format!("enemies/{}", e.slug), templates::enemy_page(e, &lookup, &session_lookup, drawn))?;
         pages += 1;
     }
     for e in &items {

@@ -42,6 +42,12 @@ cast:                         # everyone who may appear; slugs are yours
     name: Radek
     look: "human warlock, about twenty-seven, tousled black hair, clean-shaven, dark hooded robes, glowing red orb"
     portrait: ../../public/img/radek.webp     # path relative to this file, or an https URL
+  sparkly:
+    name: Sparkly McTwilight
+    look: "drow cleric, ..."
+    portrait: ../../public/img/rhylfryn.jpeg
+    character: rhylfryn                        # the site's id, when the cast key differs;
+                                               # a site can credit his pages to his profile
   gerald:
     name: Gerald
     look: "a large, unbothered frog"           # no portrait: `comic sheets` draws a model sheet

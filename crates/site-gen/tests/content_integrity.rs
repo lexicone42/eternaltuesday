@@ -195,6 +195,33 @@ fn comic_casts_are_characters_with_captions() {
     }
 }
 
+/// Every cast member in a comic script credits a real public character or
+/// foe (through `character:` when the cast key differs), so profiles can
+/// link to the pages they are drawn on and no GM-only name reaches a script.
+#[test]
+fn comic_script_casts_are_public_characters() {
+    let w = load();
+    let public: HashSet<&str> = w.characters.iter()
+        .filter(|e| e.meta.visibility == site_gen::models::Visibility::Public)
+        .map(|e| e.slug.as_str())
+        .chain(w.enemies.iter().filter(|e| e.meta.visibility == site_gen::models::Visibility::Public).map(|e| e.slug.as_str()))
+        .collect();
+    let dir = repo_root().join("content/comics");
+    let mut scripts = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("yaml") { continue; }
+        let script: site_gen::models::ComicScript = yaml_serde::from_str(&std::fs::read_to_string(&path).unwrap())
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for key in script.cast.keys() {
+            let slug = script.character_slug(key);
+            assert!(public.contains(slug), "{}: cast '{key}' credits '{slug}', which is not a public character", path.display());
+        }
+        scripts += 1;
+    }
+    assert!(scripts >= 3, "comic scripts vanished? ({scripts})");
+}
+
 #[test]
 fn location_and_faction_refs_resolve() {
     let w = load();

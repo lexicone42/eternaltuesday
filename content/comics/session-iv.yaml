@@ -40,6 +40,7 @@ cast:
     name: Sparkly McTwilight
     look: "drow cleric, a tall man with slate-blue skin, white hair swept up and back, golden eyes, pale ritual markings across his face, chain shirt under a dark mantle, a holy symbol of a crescent moon at his chest, warhammer"
     portrait: ../../public/img/rhylfryn.jpeg
+    character: rhylfryn
   ruby:
     name: Ruby Silverstich
     look: "half-elf artificer, a tall young woman with olive skin, green eyes and pointed ears; strawberry-blonde hair in two buns with round brass goggles pushed up on her forehead, brass disc earrings; a dark knitted scarf over a mustard-yellow tinkerer's coat with two rows of brass buttons, a tool belt hung with teal glass flasks, a brass gauntlet with pale green gem lights on her left hand, brass-rimmed shin plates, brown boots; a boxy brass-and-steel smith's hammer with pink gems, a light crossbow strapped to a backpack"

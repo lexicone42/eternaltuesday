@@ -38,6 +38,7 @@ cast:
     name: Pell
     look: "a flumph: a pale translucent jellyfish-like creature the size of a cushion, faintly glowing green, three dark eye-spots, trailing tendrils, floating"
     portrait: ../../public/img/flumph-icon.png
+    character: flumph
   auntie-moth:
     name: Auntie Moth
     look: "a plump, elderly fey merchant woman with fluffy feathered antennae, big dark eyes and spectacles, wrapped in dusty moth-wing shawls and hung with lanterns"

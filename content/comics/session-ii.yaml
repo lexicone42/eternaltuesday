@@ -37,6 +37,7 @@ cast:
     name: Sparkly McTwilight
     look: "drow cleric, a tall man with slate-blue skin, white hair swept up and back, golden eyes, pale ritual markings across his face, chain shirt under a dark mantle, warhammer and holy symbol at his belt, travel-worn"
     portrait: ../../public/img/rhylfryn.jpeg
+    character: rhylfryn
   pip:
     name: Pip
     look: "a tiny sprite knight the size of a hand, gleaming miniature plate armour, red plume, dragonfly wings, a needle-thin sword, enormously self-important"
