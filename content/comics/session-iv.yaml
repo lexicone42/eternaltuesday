@@ -745,8 +745,10 @@ pages:
           Ohm was sent up to poke at it.
       - scene: >-
           Hiram on the dais, face turned away, kneeling, both hands cupped
-          together in front of him holding a small grey rat, ten fingers and
-          nothing else in them; the dagger lies on the cloth beside his knee,
+          together in front of him holding one small grey rat, a single
+          ordinary rat with one head at one end and one long tail at the
+          other, curled in his palms, ten fingers and nothing else in them;
+          the dagger lies on the cloth beside his knee,
           untouched; behind him the two drow brothers stand apart with arms
           folded and grim faces, and Sparkly covers his eyes.
         cast: [hiram, doom, gloomy, sparkly]
@@ -759,9 +761,13 @@ pages:
     panels:
       - scene: >-
           A wide panel: the green water drains from around the dais to show
-          a floor of bones, and out of a black alcove rises a mound of flesh,
-          bone and gore the size of a cart, and at its core, cradled in the
-          meat, a small pale baby crying; the party recoils in the red light
+          a floor of bones, and out of a black alcove heaves a living mound
+          of flesh the size of a cart, a single creature made of many bodies
+          fused together: dozens of half-sunk faces, arms, ribcages, teeth
+          and eyes all through its surface, strands of sinew stretching and
+          writhing, the whole mass visibly moving and reaching; at its heart,
+          sunk into the meat up to the chest so only its head and one arm
+          show, a small pale baby crying. The party recoils in the red light
           of Radek's orb.
         cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
         caption: >-
@@ -776,7 +782,9 @@ pages:
           learned exactly what he feared: it was a baby. Baby thoughts.
       - scene: >-
           Gloomy's crossbow bolt and a lance of Sparkly's moonlight striking
-          the mound together; Doom going in under them with his sword.
+          the living mound together, its surface of fused faces and limbs
+          flinching and reaching back; Doom going in under them with his
+          sword in his right hand and his shield on his left arm.
         cast: [gloomy, sparkly, doom]
         caption: >-
           Gloomy shot first, and well. Radek set it alight. Doom went in with

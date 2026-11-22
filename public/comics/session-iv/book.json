@@ -330,7 +330,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 22103,
+        "input_tokens": 22126,
         "output_tokens": 1372
       }
     },
@@ -344,7 +344,7 @@
       ],
       "drawn": true,
       "usage": {
-        "input_tokens": 22061,
+        "input_tokens": 22143,
         "output_tokens": 1372
       }
     },
