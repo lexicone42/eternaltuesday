@@ -3,7 +3,7 @@
 //!   comic check  <script.yaml>
 //!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]
 //!   comic reader <out DIR>
-//!   comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading] [--fill] [--quality 1-100]
+//!   comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]
 //!
 //! `draw` writes DIR/page-NN.webp, DIR/book.json and DIR/index.html. One
 //! page at a time, in order, because each page rides the previous one along
@@ -19,7 +19,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading] [--fill] [--quality 1-100]");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]");
     std::process::exit(2)
 }
 
@@ -229,6 +229,8 @@ fn print(out: &Path, args: &[String]) -> i32 {
     }
     opts.reading = args.iter().any(|a| a == "--reading");
     opts.fill = args.iter().any(|a| a == "--fill");
+    opts.bleed = args.iter().any(|a| a == "--bleed");
+    if opts.bleed && !opts.reading { eprintln!("--bleed goes with --reading"); return 2 }
     if let Some(q) = arg(args, "--quality") {
         match q.parse::<u8>() { Ok(q) if (1..=100).contains(&q) => opts.jpeg_quality = q, _ => { eprintln!("--quality is 1-100"); return 2 } }
     }

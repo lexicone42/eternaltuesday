@@ -41,12 +41,19 @@ pub struct PrintOptions {
     /// Scale the art to cover the trim box (cropping the long edges)
     /// instead of fitting inside it with a hairline of white.
     pub fill: bool,
+    /// Reading order only: add an eighth of an inch of bleed on every
+    /// side, the art scaled to cover it, and a TrimBox at the trim. What
+    /// a print shop asks for.
+    pub bleed: bool,
     pub jpeg_quality: u8,
 }
 
 impl Default for PrintOptions {
-    fn default() -> Self { PrintOptions { sheet: Sheet::Tabloid, reading: false, fill: false, jpeg_quality: 90 } }
+    fn default() -> Self { PrintOptions { sheet: Sheet::Tabloid, reading: false, fill: false, bleed: false, jpeg_quality: 90 } }
 }
+
+/// An eighth of an inch, in points.
+const BLEED: f64 = 9.0;
 
 /// Saddle-stitch imposition for `n` pages (1-based page numbers, padded to
 /// a multiple of four with `None`). Each entry is one side of one sheet:
@@ -150,14 +157,18 @@ pub fn print_book(dir: &Path, book: &Book, opts: &PrintOptions) -> Result<(Vec<u
     let trim = opts.sheet.trim();
 
     // Each PDF page: a media box, a content stream, the images it uses.
-    let mut page_specs: Vec<((f64, f64), String, Vec<usize>)> = vec![];
+    let mut page_specs: Vec<((f64, f64), String, Vec<usize>, Option<[f64; 4]>)> = vec![];
     let summary;
     if opts.reading {
+        let b = if opts.bleed { BLEED } else { 0.0 };
+        let page = (trim.0 + 2.0 * b, trim.1 + 2.0 * b);
         for (i, (_, dims)) in images.iter().enumerate() {
-            let content = place(&format!("Im{}", i + 1), *dims, trim, 0.0, 0.0, opts.fill);
-            page_specs.push((trim, content, vec![i]));
+            let content = place(&format!("Im{}", i + 1), *dims, page, 0.0, 0.0, opts.fill || opts.bleed);
+            let trimbox = opts.bleed.then(|| [b, b, b + trim.0, b + trim.1]);
+            page_specs.push((page, content, vec![i], trimbox));
         }
-        summary = format!("{} pages in reading order at {:.3}x{:.2} in", images.len(), trim.0 / 72.0, trim.1 / 72.0);
+        summary = format!("{} pages in reading order at {:.3}x{:.2} in{}", images.len(), trim.0 / 72.0, trim.1 / 72.0,
+            if opts.bleed { " plus 0.125 in bleed" } else { "" });
     } else {
         let sides = saddle_order(images.len());
         let (sw, sh) = opts.sheet.size();
@@ -178,7 +189,7 @@ pub fn print_book(dir: &Path, book: &Book, opts: &PrintOptions) -> Result<(Vec<u
             let num = |p: &Option<usize>| p.map(|p| p.to_string()).unwrap_or_else(|| "blank".into());
             let slug = format!("{} - sheet {} {} - {} | {}", esc(&title), s / 2 + 1, side, num(left), num(right));
             content += &format!("BT /F1 7 Tf {:.2} {:.2} Td ({slug}) Tj ET\n", x0, (y0 - 7.0).max(4.0) / 2.0);
-            page_specs.push(((sw, sh), content, used));
+            page_specs.push(((sw, sh), content, used, None));
         }
         let blanks = sides.len() * 2 - images.len();
         summary = format!("{} pages on {} {} sheets ({} sides, {} blank), duplex short-edge flip, fold in the middle",
@@ -187,10 +198,11 @@ pub fn print_book(dir: &Path, book: &Book, opts: &PrintOptions) -> Result<(Vec<u
 
     let pages_id = pdf.objects.len() + 1 + page_specs.len() * 2;
     let mut kids = vec![];
-    for ((w, h), content, used) in &page_specs {
+    for ((w, h), content, used, trimbox) in &page_specs {
         let c = pdf.stream("", content.as_bytes());
         let xo: String = used.iter().map(|i| format!("/Im{} {} 0 R ", i + 1, images[*i].0)).collect();
-        let p = pdf.add_str(format!("<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {w:.2} {h:.2}] /Resources << /XObject << {xo}>> /Font << /F1 {font} 0 R >> >> /Contents {c} 0 R >>"));
+        let tb = trimbox.map(|t| format!(" /TrimBox [{:.2} {:.2} {:.2} {:.2}] /BleedBox [0 0 {w:.2} {h:.2}]", t[0], t[1], t[2], t[3])).unwrap_or_default();
+        let p = pdf.add_str(format!("<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {w:.2} {h:.2}]{tb} /Resources << /XObject << {xo}>> /Font << /F1 {font} 0 R >> >> /Contents {c} 0 R >>"));
         kids.push(format!("{p} 0 R"));
     }
     let pages = pdf.add_str(format!("<< /Type /Pages /Kids [{}] /Count {} >>", kids.join(" "), kids.len()));
@@ -250,6 +262,10 @@ mod tests {
         let (reading, summary) = print_book(&dir, &book, &PrintOptions { reading: true, ..Default::default() }).unwrap();
         assert!(summary.starts_with("6 pages in reading order"));
         assert_eq!(String::from_utf8_lossy(&reading).matches("/Type /Page ").count(), 6);
+        let (bled, summary) = print_book(&dir, &book, &PrintOptions { reading: true, bleed: true, ..Default::default() }).unwrap();
+        assert!(summary.ends_with("plus 0.125 in bleed"), "{summary}");
+        let text = String::from_utf8_lossy(&bled);
+        assert!(text.contains("/MediaBox [0 0 495.00 756.00] /TrimBox [9.00 9.00 486.00 747.00]"), "{text}");
         book.pages[2].drawn = false;
         assert!(print_book(&dir, &book, &PrintOptions::default()).unwrap_err().contains("page-03.png"));
         std::fs::remove_dir_all(&dir).unwrap();

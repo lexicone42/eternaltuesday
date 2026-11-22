@@ -123,7 +123,7 @@ What the experiments taught about writing scenes:
     comic draw   book.yaml --out out/book [--page N] [--quality Q] [--size WxH] [--compression C] [--no-continuity] [--no-template] [--dry-run]
     comic stamp  book.yaml --out out/book
     comic reader out/book
-    comic print  out/book [--reading] [--sheet tabloid|letter] [--fill] [--quality 90]
+    comic print  out/book [--reading [--bleed]] [--sheet tabloid|letter] [--fill] [--quality 90]
 
 `draw` writes `page-NN.webp`, `book.json` and `index.html`, a self-contained
 dark reader with arrow-key page turns. The manifest records, per page: the
@@ -158,6 +158,7 @@ part of the campaign's record.
 ```
 comic print public/comics/session-iv                 # book.pdf: saddle-stitch sheets
 comic print public/comics/session-iv --reading       # book-reading.pdf: one page per page
+comic print public/comics/session-iv --reading --bleed  # the same with 0.125 in bleed and a TrimBox, for a shop
 comic print public/comics/session-iv --sheet letter  # digest size, half-letter pages
 comic print public/comics/session-iv --fill          # art covers the trim, long edges cropped
 ```
