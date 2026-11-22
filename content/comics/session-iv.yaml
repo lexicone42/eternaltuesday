@@ -1,0 +1,825 @@
+# The Afterdark, No. 4 — a comic book of Episode IV, with Grozz's farewell
+# as its prologue.
+#
+# Captions are the chronicle's own sentences (content/sessions/session-iv.md)
+# and, in the prologue, Grozz's letter, verbatim. Scenes are art direction.
+# Bubbles quote the recap or the table. The realm, its master and the card
+# deck are never named or lettered. Draw with:
+#   comic draw content/comics/session-iv.yaml --out public/comics/session-iv
+title: The Afterdark
+issue: 4
+subtitle: "Episode IV: The House on the Lonely Road"
+style: eclipse
+size: 1024x1536
+quality: high
+compression: 85
+styles:
+  eclipse: "1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics."
+
+cast:
+  radek:
+    name: Radek
+    look: "human warlock, a man of about twenty-seven, tousled black hair, sharp tired eyes, clean-shaven, no beard; dark hooded robes with worn gold trim; carries a glowing red crackled orb"
+    portrait: ../../public/img/radek.webp
+  doom:
+    name: Doom McGloomface
+    look: "drow paladin, long white hair, dark grey skin, chainmail and breastplate with a crescent-moon emblem, blue cloak, a blue crescent-moon shield and a silvered longsword"
+    portrait: ../../public/img/doom.jpeg
+  gloomy:
+    name: Gloomy McGloomface
+    look: "drow ranger, Doom's brother, white hair under a dark hood, dark grey skin, ragged dark cloak, longbow and quiver, a light crossbow, watchful and deadpan"
+  grozz:
+    name: Grozz Ulmhauer
+    look: "huge bald human fighter with a thick black beard, scarred arms, a worn leather smith's apron over a dark tunic, warhammer, heavy pack"
+    portrait: ../../public/img/grozz.webp
+  hiram:
+    name: Hiram Hibernia Hellion
+    look: "small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, wooden flute, staff and a javelin"
+    portrait: ../../public/img/hiram.jpeg
+  sparkly:
+    name: Sparkly McTwilight
+    look: "drow cleric, a tall man with slate-blue skin, white hair swept up and back, golden eyes, pale ritual markings across his face, chain shirt under a dark mantle, a holy symbol of a crescent moon at his chest, warhammer"
+    portrait: ../../public/img/rhylfryn.jpeg
+  ruby:
+    name: Ruby Silverstich
+    look: "half-elf artificer, a tall young woman with olive skin, green eyes and pointed ears; strawberry-blonde hair in two buns with round brass goggles pushed up on her forehead, brass disc earrings; a dark knitted scarf over a mustard-yellow tinkerer's coat with two rows of brass buttons, a tool belt hung with teal glass flasks, a brass gauntlet with pale green gem lights on her left hand, brass-rimmed shin plates, brown boots; a boxy brass-and-steel smith's hammer with pink gems, a light crossbow strapped to a backpack"
+    portrait: ../../public/img/ruby-figurine.webp
+  ohm:
+    name: Ohm
+    look: "a steel defender construct, an animal-like machine with no humanoid body or face: a sphere of hammered copper and brass the size of a large dog, a single round eye like the bowl of a ladle set into the front, four articulated crab-like legs, shifting plates; it can draw its legs in and roll as a ball; worn and dented"
+  vale:
+    name: Vale
+    look: "a gaunt, rain-soaked peasant man in his thirties, mud-spattered brown coat and cap, wild wet hair, hollow frantic eyes, hands always reaching"
+  rose-durst:
+    name: Rose Durst
+    look: "a solemn human girl of about ten in a faded grey pinafore over a white blouse, dark hair in two braids with ribbons, buttoned boots; pale-skinned, old-fashioned, too composed for her age"
+  thorn-durst:
+    name: Thorn Durst
+    look: "a human boy of about eight in a brown waistcoat, white shirt and short trousers, dark tousled hair, tear-streaked round face, always half hidden behind his sister"
+  margaret:
+    name: Margaret
+    look: "the ghost of a young woman of about twenty in a plain grey nursemaid's dress with a white apron and cap, hair pinned up, slight and shy; her whole body pale blue, translucent and faintly glowing, feet not quite touching the floor"
+  gustav-durst:
+    name: Gustav Durst
+    look: "a middle-aged man of means with greying side-whiskers and a stern mouth, black frock coat, high collar and cravat, a gold windmill pin at his throat"
+  elizabeth-durst:
+    name: Elizabeth Durst
+    look: "a ghast, undead: a tall gaunt woman in a tattered once-beautiful red gown under a black robe, grey rotting skin, black lips and gums, yellow sharpened teeth in a mad smile, long black claws, and an open rotting chest cavity in which a black heart is visible"
+
+
+pages:
+  - cover: true
+    title: "THE AFTERDARK"
+    subtitle: "Episode IV: The House on the Lonely Road"
+    badge: "No. 4"
+    cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
+    scene: >-
+      A dramatic full-bleed cover: six adventurers and a copper construct
+      stand small on a muddy road in driving rain at night, lit from behind
+      by the single yellow window of a tall, lonely house with a high gabled
+      roof; wolves' eyes glint in the black treeline on either side; fog
+      pools around their boots. Ruby stands slightly apart with Ohm at her
+      heel, the newcomer.
+
+  # ================= Prologue: Grozz's farewell, in his words =================
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A tall splash panel at first light in the chamber of roots: the
+          party asleep in a huddle by dying embers under enormous roots, and
+          Grozz, pack on his back and warhammer over his shoulder, walking
+          away from them into a grey dawn, seen from behind; a folded letter
+          weighted with a stone beside the fire; a small lantern left burning
+          on a root above the sleepers.
+        cast: [grozz]
+        caption: >-
+          To my friends and companions, I've never been much good with words.
+          A hammer in my hand has always served me better than a quill. But
+          there are things that need saying, and I fear if I tried to say
+          them to your faces, I might never find the strength to leave.
+      - scene: >-
+          The night before: Grozz's scarred hands writing by firelight, a
+          quill tiny in his grip, his bearded face in shadow above the page.
+        cast: [grozz]
+        caption: >-
+          You all know pieces of my past. You know that my village was burned,
+          my people slaughtered or dragged away in chains, and that I spent
+          years as a slave before I finally broke free.
+      - scene: >-
+          Memory, drawn in red and black: a younger, thinner Grozz in iron
+          collar and chains swinging a hammer in a slave quarry, other
+          shackled figures behind him, an overseer's whip raised.
+        cast: [grozz]
+        caption: >-
+          But there is a name I have carried with me every day since. Lorgen.
+
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide memory panel in red and black: a village burning at night,
+          people driven past the flames in chains, and above it all a huge
+          armoured warlord on horseback silhouetted against the fire, horned
+          helm, face unseen, a great axe resting on his shoulder.
+        cast: []
+        caption: >-
+          The Barbarian King. The bastard who destroyed my home, murdered my
+          friends, and put my people in shackles. I've dreamed of putting my
+          mallet through his skull more nights than I care to remember.
+      - scene: >-
+          A column of barbarian warriors with crude banners marching along a
+          grey coast road under heavy sky, seen from a hilltop.
+        cast: []
+        caption: >-
+          And now I've learned he's marching again.
+      - scene: >-
+          A small quiet fishing village on a grey coast at morning: boats
+          drawn up on shingle, nets drying, smoke from a few chimneys, gulls.
+        cast: []
+        caption: >-
+          His armies are moving toward Cairm, a small village on the coast.
+          Most folk wouldn't know the place. It's quiet, with little worth
+          stealing and even less worth conquering.
+
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          In a cottage doorway in the fishing village, a sturdy dark-haired
+          woman with Grozz's heavy brow wipes her hands on an apron and
+          shades her eyes toward the hills.
+        cast: []
+        caption: >-
+          But my sister lives there.
+      - scene: >-
+          Memory in red and black: a girl running from a burning house into
+          dark trees, looking back once over her shoulder.
+        cast: []
+        caption: >-
+          For years, I believed she was dead. Somehow, she survived what
+          happened to our home. She escaped the flames, the slaughter, and
+          the chains.
+      - scene: >-
+          A wide panel at night: Grozz standing over the sleeping party by the
+          embers, hammer on his shoulder, looking down at them for a long
+          moment; Doom and Gloomy asleep back to back, Hiram curled with his
+          flute, Radek with his orb dimmed beside him, Sparkly with his holy
+          symbol in his fist.
+        cast: [grozz, doom, gloomy, hiram, radek, sparkly]
+        caption: >-
+          She's built herself a life in Cairm, far from the horrors we
+          endured. And now that monster is coming for her, whether he knows
+          it or not. I won't let history repeat itself.
+
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel: Grozz alone on a ridge road at sunrise, walking away
+          from the viewer toward distant mountains, hammer on his shoulder,
+          small against a huge sky.
+        cast: [grozz]
+        caption: >-
+          I leave at first light. I don't know how many warriors Lorgen
+          commands, nor do I care.
+      - scene: >-
+          Close on Grozz's face with his eyes shut, and around him in the
+          dark, faint and red, the faces of the dead of his village.
+        cast: [grozz]
+        caption: >-
+          I've spent too many years running from the memory of that day. I've
+          carried the shame of surviving when so many others didn't. I've
+          heard their screams in my sleep and seen their faces every time I
+          close my eyes.
+      - scene: >-
+          Extreme close-up: Grozz's huge scarred fist closing around the haft
+          of his warhammer.
+        cast: [grozz]
+        caption: >-
+          No more.
+
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          Grozz walking on, and beside him, drawn faint and translucent like a
+          thought, the party marching with him in battle order, Doom's shield
+          up, Radek's orb blazing; Grozz does not look at them.
+        cast: [grozz, doom, radek, gloomy, hiram]
+        caption: >-
+          I know what you're thinking. That I should have told you. That we
+          could face him together. And perhaps you're right. But this is a
+          debt written in the blood of my family, and it's mine to settle.
+      - scene: >-
+          A warm memory panel: the finish line of the snail race in the great
+          hollow stump, Grozz roaring with both arms up beside a jet-black
+          racing snail crossing a red ribbon in a spray of glitter, Hiram
+          doubled over laughing, Radek almost smiling.
+        cast: [grozz, hiram, radek]
+        caption: >-
+          You've given me something I thought I'd lost forever. Friendship.
+          Laughter. A reason to fight for something other than revenge. For
+          that, I owe you more than I can ever repay.
+      - scene: >-
+          A wide panel: Grozz at a fork in the road at dawn, looking back one
+          last time toward a faint glow of firelight far behind him among the
+          roots, then forward.
+        cast: [grozz]
+        caption: >-
+          But some ghosts won't rest until you face them. If I succeed,
+          perhaps I'll find you again. We can share a drink, trade stories,
+          and you can all tell me what a stubborn old fool I've been. If I
+          don't... Well, I've made my peace with that.
+
+  - rows: [1, 1]
+    panels:
+      - scene: >-
+          A wide, quiet panel: a small iron lantern hanging from a root above
+          the sleeping party, its flame steady in the dark, the embers below
+          almost out.
+        cast: []
+        caption: >-
+          Keep your blades sharp, your bellies full, and watch each other's
+          backs. I'll always keep a lamp lit for my friends.
+      - scene: >-
+          A wide panel in the grey morning fog: Doom holds the unfolded letter
+          and reads it aloud; Gloomy looks away into the Mists with his jaw
+          set; Hiram has a hand flat on his chest; Radek stares at the empty
+          bedroll; Sparkly bows his head. The lantern still burns on its root.
+        cast: [doom, gloomy, hiram, radek, sparkly]
+        caption: >-
+          Until our paths cross again, Grozz Ulmhauer. Blacksmith. Fighter.
+          Your friend.
+
+  # ================= The tavern =================
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel: a muddy road at night in driving rain, thunder, a
+          lonely building with light in its windows and its door cracked
+          open; the six adventurers trudge toward it, Ruby among them with
+          Ohm trotting at her heel; wolves howl unseen in the black trees.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
+        caption: >-
+          It was a stormy evening, and the wolves would not stop.
+      - scene: >-
+          Ruby walking in the rain with goggles down and hammer on her
+          shoulder, Ohm at her heel, the others glancing sideways at the
+          newcomer and saying nothing.
+        cast: [ruby, ohm, hiram, sparkly]
+        caption: >-
+          Ruby Silverstich had goggles pushed up into her hair, a hammer that
+          was mostly brass, and a four-legged copper construct named Ohm that
+          never fell more than a step behind her. Nobody asked how she had
+          got there. In that fog it seemed rude.
+      - scene: >-
+          Inside a bare tavern with no patrons: a hard-faced barkeep behind
+          the counter stares straight through the two drow brothers in the
+          doorway; Radek, the only human, leans on the bar between them with
+          an easy smile that is not working.
+        cast: [radek, doom, gloomy]
+        caption: >-
+          He did not like non-humans, and he liked drow least.
+
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          The barkeep sets down three mugs of ale without looking at anyone,
+          the drow brothers at a table behind Radek with their hoods up.
+        cast: [radek, doom, gloomy]
+        caption: >-
+          The man said they didn't see people like that around here much, and
+          that there were two beds upstairs, and poured the ale anyway.
+      - scene: >-
+          The tavern door bursts open in a gust of rain and a gaunt, soaked
+          man falls to his knees on the boards with his hands out to the
+          party, who have barely lifted their mugs.
+        cast: [vale, hiram, sparkly, ruby]
+        say:
+          - who: vale
+            text: "THEY'VE TAKEN MY CHILDREN!"
+      - scene: >-
+          A wide panel: Ruby crouched eye to eye with the kneeling man,
+          reading his face; behind her Doom tips his mug all the way back,
+          Hiram drains his, Sparkly wipes his mouth, and Gloomy is already at
+          the door.
+        cast: [ruby, vale, doom, hiram, sparkly, gloomy]
+        caption: >-
+          Ruby read him with a glance and got a perfect answer: he meant it.
+          They finished their beers, because some things are sacred, and
+          followed him out into the rain.
+
+  # ================= Four wolves =================
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel on the rain-lashed road: four dire wolves the size of
+          ponies come out of the treeline on every side at once, hackles up,
+          eyes catching the light; the party stands back to back in the mud;
+          Vale cowers in a puddle behind them.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm, vale]
+        caption: >-
+          There were four of them, dire wolves the size of ponies, and they
+          came out of the treeline on all sides at once.
+      - scene: >-
+          Hiram, palms open, speaking calmly to a snarling dire wolf a yard
+          from his face; the wolf's lips peeled back from its teeth.
+        cast: [hiram]
+        caption: >-
+          Hiram asked them, in their own tongue, what they wanted. They had
+          nothing to say to him. They had quite a lot to say with their teeth.
+      - scene: >-
+          Ohm rolled into a tight copper ball and planted in front of Sparkly
+          and Radek like a bollard, a wolf's jaws skidding off his plating.
+        cast: [ohm, sparkly, radek]
+        caption: >-
+          Ruby parked Ohm in front of the casters like a bollard.
+
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          Radek, teeth bared, one hand thrown out, a wolf that has just bitten
+          him engulfed in a burst of hellish red fire and recoiling.
+        cast: [radek]
+        caption: >-
+          When another bit him he answered with hellfire and it curled up in
+          the mud and did not get up.
+      - scene: >-
+          Ruby mid-throw, her boxy brass hammer spinning away from her hand
+          toward a wolf on a thin trail of green light.
+        cast: [ruby]
+        caption: >-
+          Ruby, learning her new hands in the middle of a wolf fight, spent
+          her first turn enchanting her hammer so that it would come back
+          when thrown.
+      - scene: >-
+          A wide panel: Doom's silvered longsword coming down on the last
+          wolf beside his brother, Gloomy's crossbow levelled past him;
+          three wolves lie in the mud; Vale gets up out of his puddle
+          pointing down the road.
+        cast: [doom, gloomy, vale]
+        caption: >-
+          By the time the fourth wolf tried to run, Sparkly caught it on the
+          way past and Doom finished it beside his brother. Vale, who had
+          cowered in a puddle through all of it, got up and pointed down the
+          road.
+
+  # ================= The gate and the doll =================
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel: a great rusted iron gate hung in weathered stone,
+          fog pouring through the bars, flanked by two stone statues of
+          armed guardians whose severed heads lie in the weeds at their
+          feet; in the mud in the middle of the way, very small, a blue
+          burlap doll.
+        cast: []
+        caption: >-
+          The road ended at a gate: rusted iron hung from weathered stone,
+          cold dew on the bars, two statues of armed guardians standing
+          watch with their heads cut off and lying in the weeds at their
+          feet.
+      - scene: >-
+          Close on Doom's gauntleted hand holding up a small doll stitched
+          from faded blue burlap, one button eye missing and a loop of black
+          thread where it was, rain running off it.
+        cast: [doom]
+        caption: >-
+          In the mud in the middle of the way lay a small doll stitched from
+          faded blue burlap, one button eye missing, a loop of black thread
+          where it had been.
+      - scene: >-
+          Doom's face as the fog around him turns from grey to a hot orange
+          glow, his eyes going wide and unfocused, the others beside him
+          unaware.
+        cast: [doom, gloomy, hiram]
+        caption: >-
+          Doom picked it up.
+
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          The vision, a wide panel: a vast shadowed banquet hall in a castle,
+          a long table heaped with a feast that is rotting, maggots in the
+          fruit, wine gone black; at the far end a towering silhouette in a
+          high-backed chair, only a pale manicured hand in the light, tossing
+          a small wooden toy horse into a roaring fireplace.
+        cast: []
+        caption: >-
+          At the far end of the table sat a tall silhouette. A pale,
+          manicured hand tossed a small, perfect wooden toy into the fire.
+      - scene: >-
+          Back in the fog: the doll in Doom's open palm crumbling to grey ash
+          that blows away between his fingers.
+        cast: [doom]
+        caption: >-
+          Then Doom was standing in the fog again with a doll in his hand that
+          had gone freezing cold. The straw inside it crackled, and it fell to
+          ash.
+      - scene: >-
+          The great iron gates creaking open on their own, fog rolling out
+          through the widening gap, the headless guardians either side; the
+          party stands before them, nobody moving yet.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
+        caption: >-
+          The gates creaked open on their own.
+
+  # ================= Rose and Thorn =================
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          The iron gate slamming shut behind the party, fog boiling up so
+          thick the figures are only shapes; where Vale stood a moment ago
+          there is only swirling grey.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
+        caption: >-
+          The gates slammed behind them, and when the fog thinned, Vale was
+          gone.
+      - scene: >-
+          Through thinning fog, a tall lonely house with a single lit window
+          sits off the road; a small figure is just visible on its porch.
+        cast: []
+        caption: >-
+          Ahead, a large house sat alone off the road, and a child was crying.
+      - scene: >-
+          A wide panel: on the porch of the house, a solemn girl of ten with
+          braids stands in front of a crying boy of eight who clings to her
+          sleeve; the party looks up at them from the muddy yard, Ruby
+          kneeling to the children's height, Hiram holding a stick, a hawk
+          landing on the porch rail.
+        cast: [rose-durst, thorn-durst, ruby, hiram, doom]
+        say:
+          - who: rose-durst
+            text: "The monster is in the basement. Our baby brother is in the nursery on the third floor."
+        caption: >-
+          They themselves were not allowed inside.
+
+  # ================= The ground floor =================
+  - rows: [2, 2]
+    panels:
+      - scene: >-
+          The foyer of the house: oil lamps, a shield on the wall bearing a
+          golden windmill on a red field, stern portraits; Ruby studies the
+          shield with her goggles down.
+        cast: [ruby]
+        caption: >-
+          The ground floor was a tidy, well-kept lie.
+      - scene: >-
+          Gloomy, hood up, crouched close to carved wood paneling in a dim
+          hall; what looked like vines and nymphs are, inches from his face,
+          serpents and skulls.
+        cast: [gloomy]
+        caption: >-
+          Walls carved with vines and nymphs that, when Gloomy crept close
+          with his eyes unlocked, turned out to be serpents and skulls.
+      - scene: >-
+          Radek in a padded armchair by a hunter's-den fireplace under a
+          stag's head, a long pipe in his teeth, eyes half closed, smoke
+          curling; a stuffed wolf stares at him from the corner.
+        cast: [radek]
+        caption: >-
+          Radek found a pipe rack and some mildly wacky tobacco and tried it,
+          for science, and pronounced it musty.
+      - scene: >-
+          Hiram at full arm's length prying a tall cabinet open with the point
+          of a javelin, leaning back, one eye shut; inside, three crossbows
+          and neat racks of bolts.
+        cast: [hiram]
+        caption: >-
+          Hiram opened a cabinet with a javelin at arm's length and found
+          three crossbows and sixty bolts.
+
+  # ================= Upstairs =================
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel: the upstairs hall. Above the mantle a framed family
+          portrait: a stern man with side-whiskers holding a swaddled baby,
+          a cold-eyed woman beside him looking at the baby with scorn, two
+          smiling children in front. Two suits of armour with wolf-head helms
+          flank the doors. The party looks up at the painting.
+        cast: [gustav-durst, doom, sparkly, ruby]
+        caption: >-
+          Upstairs the family looked down from a portrait: Gustav and
+          Elizabeth Durst, two smiling children, and a swaddled baby in the
+          father's arms that the mother regarded with something very like
+          scorn.
+      - scene: >-
+          Radek seated at a harpsichord in an elegant music room hung with
+          stained glass, playing with his eyes closed; alabaster dancers on
+          the mantle; nothing in the room moves.
+        cast: [radek]
+        caption: >-
+          Radek sat down at the harpsichord and played something melancholy,
+          and the house did not react, which was somehow worse.
+      - scene: >-
+          A library: Gloomy's hand on one red book with a blank spine, the
+          whole bookcase swinging outward on a hidden hinge to show a dark
+          little room beyond; Doom behind him holding a lamp.
+        cast: [gloomy, doom]
+        caption: >-
+          In the library Gloomy noticed one red book on the shelf with a blank
+          spine and pulled it, and a bookcase swung open.
+
+  # ================= The letter =================
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel in the secret room: shelves of black ritual books, an
+          open chest, and Sparkly reading a letter aloud by lamplight while
+          the others crowd in; Ruby writes names in a small notebook.
+        cast: [sparkly, ruby, hiram, gloomy]
+        caption: >-
+          It was addressed to “my most pathetic servant.”
+      - scene: >-
+          Extreme close-up of the letter's bottom edge in Sparkly's hands: a
+          heavy dark wax seal pressed with a crest, the handwriting above it
+          an illegible slanting scrawl with no readable words.
+        cast: [sparkly]
+        caption: >-
+          However many souls the Dursts had bled on their hidden altar and
+          however many visitors they had tortured in their dungeon, they had
+          not brought him here, and they were worms writhing in his earth.
+      - scene: >-
+          The party's faces in the lamplight, looking at each other; Doom
+          with the family portrait in his mind, drawn small and faint above
+          his head: the mother, the baby, the scorn.
+        cast: [doom, radek, hiram]
+        say:
+          - who: hiram
+            text: "That's the baby."
+        caption: >-
+          Gustav, it said, had abandoned love for madness, taken solace in the
+          bosom of another woman, and sired a bastard son.
+
+  # ================= The third floor =================
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          A dusty, cobwebbed landing: a suit of armour come to life hurls
+          Gloomy backward over the stair railing, his crossbow flying,
+          Doom charging up the stairs below with sword raised.
+        cast: [gloomy, doom]
+        caption: >-
+          A suit of armor at the top of the stairs woke as Gloomy reached it
+          and threw him over the railing.
+      - scene: >-
+          Doom's silvered longsword shearing through the animated armour in
+          a burst of sparks, its helm flying, the plates collapsing into a
+          heap.
+        cast: [doom]
+        caption: >-
+          Doom took the stairs two at a time and hit the thing so hard, twice,
+          that the second blow was a natural twenty.
+      - scene: >-
+          A wide panel in a dusty nursery lit by one lantern: a crib draped in
+          black cloth; in the corner, a translucent blue ghost of a young
+          nursemaid, shrinking from the door; Ruby alone crossing the room
+          toward her with open hands, Ohm waiting in the doorway.
+        cast: [margaret, ruby, ohm]
+        say:
+          - who: margaret
+            text: "Mrs. Durst has always had a bit of scorn for the baby. For Walter."
+        caption: >-
+          Ruby went to her alone, woman to woman.
+
+  # ================= The children's room =================
+  - rows: [1, 1]
+    panels:
+      - scene: >-
+          An attic of sheeted furniture and standing mirrors: Hiram lifts a
+          dust sheet from an open wooden trunk and a brown-stained bedsheet
+          wrapped around a small skeleton; Sparkly kneels beside it with his
+          holy symbol in his fist; a cold iron stove behind.
+        cast: [hiram, sparkly]
+        caption: >-
+          They found Margaret herself in the attic, in a trunk under a dust
+          sheet, wrapped in a bloodstained bedsheet, stabbed to death.
+      - scene: >-
+          A children's bedroom with two small beds and a dollhouse: two small
+          skeletons lie on the floorboards, and above them hover the blue
+          translucent ghosts of Rose and Thorn, hand in hand; Doom kneels to
+          the girl's eye level with his helmet off; the others stand back.
+        cast: [rose-durst, thorn-durst, doom, sparkly, ruby]
+        say:
+          - who: rose-durst
+            text: "There's a way to the basement under my dollhouse."
+        caption: >-
+          A part of her had known, Rose said. Their parents used to lock them
+          in this room while they dealt with the monster, and they heard the
+          screams, and the last time, they heard Walter screaming too.
+
+  # ================= The crypt and the cult =================
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          A stone family crypt lit by Radek's red orb: a row of slab-sealed
+          niches; Sparkly sliding a stone slab closed over a small shrouded
+          shape; beside him Hiram, tongue between his teeth, scratching the
+          name into a blank slab with the point of a javelin, the slab
+          lettered exactly: MARGARET
+        cast: [sparkly, hiram, radek]
+        caption: >-
+          There was no crypt for a servant, so they gave Margaret the blank
+          one, and Hiram scratched her name into the stone with his javelin.
+      - scene: >-
+          A tide of rats and centipedes pouring out of an open crypt niche
+          over Doom, who stands his ground with a blaze of sacred white
+          flame bursting from his raised hand.
+        cast: [doom]
+        caption: >-
+          Doom went into Elizabeth's crypt and the walls came alive with rats
+          and centipedes.
+      - scene: >-
+          A wide panel: an underground dining hall; seven skeletal priests in
+          black robes rise up out of the flagstones; the party stands inside
+          a sphere of soft violet twilight that radiates from Sparkly's
+          raised holy symbol; Ruby's hammer is already in the air and Ohm
+          braces in front of her.
+        cast: [sparkly, ruby, ohm, doom, gloomy, radek, hiram]
+        caption: >-
+          Sparkly raised his holy symbol, and a sphere of twilight spread out
+          from him thirty feet in every direction, and in it nobody was
+          afraid.
+
+  # ================= The statue, the father, the mother =================
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          A cellar room of shackled skeletons; in an alcove a painted wooden
+          statue of a gaunt, pale man in a voluminous black cloak, one hand
+          resting on the head of a wolf, the other holding a smoke-grey
+          crystal orb; Hiram reaching up on tiptoe for the orb; the party
+          flinching as if at a sound. The statue's base is blank stone.
+        cast: [hiram, sparkly, gloomy]
+        caption: >-
+          When Hiram tried to take the orb, the laugh from the gate came back
+          and filled the room, and the orb stayed where it was.
+      - scene: >-
+          A makeshift underground bedroom seen from the doorway: a rotted
+          four-poster bed, and above it, in shadow, the hanging shape of a
+          man in a black suit, only his polished shoes and a withered hand
+          clutching a crumpled note in the lamplight; Radek in the doorway
+          with his orb raised.
+        cast: [gustav-durst, radek]
+        caption: >-
+          Gustav Durst had written to his children that he could not tell
+          them monsters weren't real, that their mother had become one inside
+          and out.
+      - scene: >-
+          A wide panel: a gaunt undead woman steps out of the solid stone
+          wall into the lamplight, a tattered red gown under a black robe,
+          her open chest showing a black heart, smiling with yellow sharpened
+          teeth and smoothing her dress with clawed hands; the party frozen.
+        cast: [elizabeth-durst, doom, sparkly, ruby, hiram]
+        say:
+          - who: elizabeth-durst
+            text: "Guests? Oh, how delightful."
+
+  # ================= Elizabeth =================
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          Doom lunging at the ghast with his longsword blazing white-gold
+          with divine light, shield forward, teeth bared.
+        cast: [doom, elizabeth-durst]
+        say:
+          - who: doom
+            text: "ME."
+        caption: >-
+          His first blow was a divine smite that would have ended most things.
+      - scene: >-
+          Elizabeth breathes out a cloud of grey rot that drops Hiram and Ruby
+          to their knees and staggers Radek; Gloomy, behind them, looses a
+          crossbow bolt through the cloud into her chest.
+        cast: [elizabeth-durst, hiram, ruby, radek, gloomy]
+        caption: >-
+          She breathed out a rot that dropped half the party to their knees,
+          and inspiration points were spent all round to shake it off.
+      - scene: >-
+          A wide panel: Doom's second smite, the sword coming down in a
+          searing burst of silver and white light that fills the panel,
+          Elizabeth thrown back against the stone with her clawed hands up
+          and her mouth open in a scream.
+        cast: [doom, elizabeth-durst]
+        say:
+          - who: elizabeth-durst
+            text: "Master, please, we were faithful."
+        caption: >-
+          Then Doom hit her again, with everything he had left, thirty-seven
+          points of silver and light.
+
+  # ================= One must die =================
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel: a vast pillared hall ringed with stone ledges; on the
+          ledges stand thirteen black-robed figures with smooth voids where
+          faces should be, each holding a torch that burns black and seems to
+          suck the light out of the air; below, a stone dais in two feet of
+          green water, a black-wrapped bundle on it; the party small at the
+          bottom of the steps.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
+        caption: >-
+          The chant had been under everything for an hour. Now, in a pillared
+          hall ringed with ledges, it had a source.
+      - scene: >-
+          Ohm up on the dais alone, crab legs splayed, prodding a plain
+          dagger on the black cloth with one leg, his ladle eye turned back
+          toward Ruby at the foot of the steps, who shrugs.
+        cast: [ohm, ruby]
+        caption: >-
+          Ohm was sent up to poke at it.
+      - scene: >-
+          Radek on the dais, face turned away, a small summoned rat in his
+          cupped hands held over the dagger; behind him the two drow brothers
+          stand apart with arms folded and grim faces, and Sparkly covers his
+          eyes.
+        cast: [radek, doom, gloomy, sparkly]
+        caption: >-
+          In the end Radek summoned a rat, and the rat died on the dais, and
+          the chanting stopped.
+
+  # ================= The Decay =================
+  - rows: [1, 2]
+    panels:
+      - scene: >-
+          A wide panel: the green water drains from around the dais to show
+          a floor of bones, and out of a black alcove rises a mound of flesh,
+          bone and gore the size of a cart, and at its core, cradled in the
+          meat, a small pale baby crying; the party recoils in the red light
+          of Radek's orb.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
+        caption: >-
+          It was a mound of flesh and bone and gore the size of a cart, and in
+          the middle of it, at the core of it, was a small baby, crying.
+      - scene: >-
+          Radek with two fingers to his temple, eyes screwed shut, reaching
+          with his mind toward the crying baby in the flesh; his face falling.
+        cast: [radek]
+        caption: >-
+          Radek read its thoughts, spending his last spell to do it, and
+          learned exactly what he feared: it was a baby. Baby thoughts.
+      - scene: >-
+          Gloomy's crossbow bolt and a lance of Sparkly's moonlight striking
+          the mound together; Doom going in under them with his sword.
+        cast: [gloomy, sparkly, doom]
+        caption: >-
+          Gloomy shot first, and well. Radek set it alight. Doom went in with
+          the sword. Sparkly's moonbeam fell on it and burned.
+
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          Hiram and Doom down on the wet stone, eyes closed; Sparkly on one
+          knee between them with a hand on Doom's breastplate and his holy
+          symbol glowing; Ohm standing over all three with legs braced.
+        cast: [hiram, doom, sparkly, ohm]
+        caption: >-
+          The two shortest people in the room went down at once: Hiram on the
+          floor, Doom beside him, both making death saves in a basement under
+          a house that was not there.
+      - scene: >-
+          Ruby hurling a small brass contraption that bursts into a blinding
+          white flash in front of the flesh mound, which rears back.
+        cast: [ruby]
+        caption: >-
+          Ruby, improvising with a tinkerer's instinct and a 17, built a flash
+          in her hand and threw it, and the thing reeled, half blind, long
+          enough.
+      - scene: >-
+          A wide panel: a bolt of golden radiance from Sparkly's outstretched
+          hand strikes the mound square; Doom back on his feet beside him
+          with a potion bottle falling from his hand; the flesh shrinking
+          back toward its alcove.
+        cast: [sparkly, doom]
+        caption: >-
+          Sparkly's guiding bolt struck it for twenty-two, and the flesh
+          shrank back into its alcove and let go.
+
+  # ================= The feast and after =================
+  - rows: [2, 1]
+    panels:
+      - scene: >-
+          The dais, quiet: the flesh gone back into its alcove, a small
+          swaddled shape lying on the stone, Radek kneeling beside it with two
+          fingers at its throat and his head bowed; Rose and Thorn's blue
+          ghosts drifting in at the edge of the panel.
+        cast: [radek, rose-durst, thorn-durst]
+        caption: >-
+          Walter Durst had been dead a long time. He had died of hunger.
+      - scene: >-
+          A dream: the party seated at a vast candlelit table in a castle
+          hall, heaped with a lavish feast, eating in a daze; the high-backed
+          chair at the far end of the table is empty and in shadow.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby]
+        caption: >-
+          And then they were somewhere else: at a long table in a castle, a
+          lavish feast in front of them, eating, with no memory of sitting
+          down.
+      - scene: >-
+          A wide final panel: grey dawn, the party waking in the mud of an
+          empty cul-de-sac at the end of the lonely road, bare trees, fog,
+          and where the house stood there is nothing but weeds; Ruby sits up
+          first with Ohm nudging her; a hawk circles over an empty patch of
+          ground.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
+        caption: >-
+          There was no house. There had never been one. The party has reached
+          Level 4.

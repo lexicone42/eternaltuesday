@@ -15,3 +15,21 @@ cast:
   ohm:
     name: Ohm
     look: "a steel defender construct, an animal-like machine with no humanoid body or face: a sphere of hammered copper and brass about the size of a large dog, with a single round eye like the bowl of a ladle set into the front, four articulated crab-like legs it walks on, and shifting plates and tucked-away bits of mechanism; it can draw its legs inside and roll as a ball; worn and dented, built from heavy scrap in a repair shop"
+  vale:
+    name: Vale
+    look: "a gaunt, rain-soaked peasant man in his thirties, mud-spattered brown coat and cap, wild wet hair, hollow frantic eyes, hands always reaching"
+  rose-durst:
+    name: Rose Durst
+    look: "a solemn human girl of about ten in a faded grey pinafore over a white blouse, dark hair in two braids with ribbons, buttoned boots; pale-skinned, old-fashioned, too composed for her age"
+  thorn-durst:
+    name: Thorn Durst
+    look: "a human boy of about eight in a brown waistcoat, white shirt and short trousers, dark tousled hair, tear-streaked round face, always half hidden behind his sister"
+  margaret:
+    name: Margaret
+    look: "the ghost of a young woman of about twenty in a plain grey nursemaid's dress with a white apron and cap, hair pinned up, slight and shy; her whole body pale blue, translucent and faintly glowing, feet not quite touching the floor"
+  gustav-durst:
+    name: Gustav Durst
+    look: "a middle-aged man of means with greying side-whiskers and a stern mouth, black frock coat, high collar and cravat, a gold windmill pin at his throat"
+  elizabeth-durst:
+    name: Elizabeth Durst
+    look: "a ghast, undead: a tall gaunt woman in a tattered once-beautiful red gown under a black robe, grey rotting skin, black lips and gums, yellow sharpened teeth in a mad smile, long black claws, and an open rotting chest cavity in which a black heart is visible"
