@@ -8,9 +8,9 @@ description: A travel-worn drow cleric met at the shrine to Eilistraee in Shellt
 appearance: A tall elf with slate-blue skin, white hair swept up and back, golden eyes, and pale ritual markings across his face; chain shirt under a dark mantle, warhammer and holy symbol at his belt.
 portrait: /img/rhylfryn.jpeg
 ddbId: 168137599
-race: "Elf (Drow)"
+race: "Elf"
 class: "Cleric"
-level: 2
+level: 3
 background: "Sage"
 alignment: "Neutral Good"
 
@@ -24,8 +24,8 @@ abilityScores:
 
 combat:
   ac: 16
-  hp: 16
-  maxHp: 16
+  hp: 20
+  maxHp: 20
   speed: 30
   initiative: 1
   proficiencyBonus: 2
@@ -76,6 +76,7 @@ spellcasting:
     - "Guiding Bolt"
     - "Healing Word"
   knownSpells:
+    - "Faerie Fire"
     - "Shield"
 
 equipment:
@@ -126,11 +127,13 @@ languages:
   - "Elvish"
 
 armorProficiencies:
+  - "Heavy Armor"
   - "Light Armor"
   - "Medium Armor"
   - "Shields"
 
 weaponProficiencies:
+  - "Martial Weapons"
   - "Simple Weapons"
 
 toolProficiencies:
@@ -175,12 +178,26 @@ features:
     source: "Feat"
   - name: "Runestones"
     source: "Feat"
+  - name: "Domain Spells"
+    source: "Cleric"
+  - name: "Bonus Proficiencies"
+    source: "Cleric"
+  - name: "Eyes of Night"
+    source: "Cleric"
+  - name: "Vigilant Blessing"
+    source: "Cleric"
+  - name: "Channel Divinity: Twilight Sanctuary"
+    source: "Cleric"
+  - name: "Cleric Subclass"
+    source: "Cleric"
 
 firstAppearance: session-ii
 
 relationships:
   - entity: shellthorn-hollow
     type: met at the shrine of Eilistraee
+
+subclass: "Twilight Domain (TCoE)"
 
 tags:
   - party

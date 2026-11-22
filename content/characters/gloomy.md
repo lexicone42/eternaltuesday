@@ -106,6 +106,8 @@ equipment:
       quantity: 1
     - name: "Arrows"
       quantity: 20
+    - name: "Healer's Kit"
+      quantity: 1
     - name: "Sprig of Mistletoe"
       quantity: 1
     - name: "Crowbar"

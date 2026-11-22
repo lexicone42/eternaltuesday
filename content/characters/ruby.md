@@ -87,6 +87,7 @@ weaponProficiencies:
   - "Simple Weapons"
 
 toolProficiencies:
+  - "Firearms"
   - "Jeweler's Tools"
   - "Smith's Tools"
   - "Thieves' Tools"
@@ -144,8 +145,8 @@ spellcasting:
   spellSlots:
     - level: 1
       total: 3
-  cantrips: []
-  preparedSpells: []
+  preparedSpells:
+    - "Faerie Fire"
 
 equipment:
   currency:
@@ -197,8 +198,6 @@ equipment:
       quantity: 10
     - name: "Waterskin"
       quantity: 1
-    - name: "Ball Bearings (bag of 1,000)"
-      quantity: 1000
     - name: "Bell"
       quantity: 1
     - name: "Candle"

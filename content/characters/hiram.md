@@ -11,7 +11,7 @@ egg: /audio/keep-it-mellow.mp3
 ddbId: 165387981
 race: "Halfling"
 class: "Druid"
-level: 3
+level: 4
 background: "Sage"
 alignment: "Chaotic Neutral"
 
@@ -25,8 +25,8 @@ abilityScores:
 
 combat:
   ac: 14
-  hp: 18
-  maxHp: 18
+  hp: 23
+  maxHp: 23
   speed: 30
   initiative: 1
   proficiencyBonus: 2
@@ -60,7 +60,7 @@ spellcasting:
     - level: 1
       total: 4
     - level: 2
-      total: 2
+      total: 3
   cantrips:
     - "Elementalism"
     - "Fire Bolt"
@@ -88,6 +88,8 @@ equipment:
       quantity: 1
     - name: "Sickle"
       quantity: 1
+    - name: "Crossbow, Light"
+      quantity: 1
     - name: "Parchment"
       quantity: 8
     - name: "Backpack"
@@ -99,6 +101,8 @@ equipment:
     - name: "Book"
       quantity: 1
     - name: "Herbalism Kit"
+      quantity: 1
+    - name: "Crossbow Bolt Case"
       quantity: 1
     - name: "Staff"
       quantity: 1
@@ -126,6 +130,10 @@ attacks:
     bonus: 1
     damage: "1d4-1 slashing"
     notes: "light, nick"
+  - name: "Crossbow, Light"
+    bonus: 3
+    damage: "1d8+1 piercing"
+    notes: "ammunition, loading, range, two-handed, slow"
   - name: "Spell attack"
     bonus: 5
     damage: "by spell"
@@ -141,6 +149,7 @@ armorProficiencies:
   - "Shields"
 
 weaponProficiencies:
+  - "Martial Weapons"
   - "Simple Weapons"
 
 toolProficiencies:
@@ -188,6 +197,8 @@ features:
     source: "Druid"
   - name: "Druid Subclass"
     source: "Druid"
+  - name: "Martial Weapon Training"
+    source: "Feat"
 
 subclass: "Circle of the Land"
 

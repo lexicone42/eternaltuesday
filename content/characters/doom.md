@@ -12,12 +12,12 @@ egg: /audio/doom-and-gloom.mp3
 race: "Elf"
 class: "Paladin"
 subclass: "Oath of Devotion"
-level: 3
+level: 4
 background: "Soldier"
 alignment: "Chaotic Good"
 
 abilityScores:
-  str: 17
+  str: 18
   dex: 13
   con: 13
   int: 8
@@ -26,12 +26,12 @@ abilityScores:
 
 combat:
   ac: 18
-  hp: 25
-  maxHp: 25
+  hp: 32
+  maxHp: 32
   speed: 30
   initiative: 1
   proficiencyBonus: 2
-  hitDice: "3d10"
+  hitDice: "4d10"
 
 savingThrows:
   wis: true
@@ -40,7 +40,7 @@ savingThrows:
 skills:
   - name: "Athletics"
     proficient: true
-    bonus: 5
+    bonus: 6
   - name: "Intimidation"
     proficient: true
     bonus: 4
@@ -67,23 +67,23 @@ spellcasting:
       expended: 0
   cantrips:
     - "Dancing Lights"
-    - "Guidance"
-    - "Sacred Flame"
   preparedSpells:
     - "Divine Smite"
     - "Protection from Evil and Good"
     - "Shield of Faith"
   knownSpells:
     - "Bless"
-    - "Cure Wounds"
+    - "Command"
     - "Detect Evil and Good"
     - "Faerie Fire"
-    - "Heroism"
+    - "Wrathful Smite"
 
 equipment:
   currency:
     gp: 78
   mundane:
+    - name: "Silvered Longsword"
+      quantity: 1
     - name: "Shield"
       quantity: 1
     - name: "Chain Mail"
@@ -92,32 +92,46 @@ equipment:
       quantity: 1
     - name: "Longsword"
       quantity: 1
+    - name: "Javelin"
+      quantity: 5
     - name: "Backpack"
       quantity: 1
     - name: "Holy Symbol"
       quantity: 1
+    - name: "Potion of Healing"
+      quantity: 1
     - name: "Dagger"
       quantity: 1
     - name: "Potion of Healing"
-      quantity: 2
+      quantity: 1
     - name: "Net"
       quantity: 0
     - name: "Rations"
       quantity: 5
+    - name: "Holy Water"
+      quantity: 1
 
 relationships:
   - entity: gloomy
     type: brother
 
 attacks:
+  - name: "Silvered Longsword"
+    bonus: 6
+    damage: "1d8+4 slashing"
+    notes: "versatile, sap"
   - name: "Dagger"
-    bonus: 5
-    damage: "1d4+3 piercing"
+    bonus: 6
+    damage: "1d4+4 piercing"
     notes: "finesse, light, thrown, nick"
   - name: "Longsword"
-    bonus: 5
-    damage: "1d8+3 slashing"
+    bonus: 6
+    damage: "1d8+4 slashing"
     notes: "versatile, sap"
+  - name: "Javelin"
+    bonus: 6
+    damage: "1d6+4 piercing"
+    notes: "thrown, slow"
   - name: "Spell attack"
     bonus: 4
     damage: "by spell"
@@ -142,7 +156,7 @@ toolProficiencies:
 
 counters:
   - name: Lay on Hands
-    max: 15
+    max: 20
     recharge: long
   - name: Channel Divinity
     max: 2
@@ -195,6 +209,10 @@ features:
     source: "Paladin"
   - name: "Paladin Subclass"
     source: "Paladin"
+  - name: "Interception"
+    source: "Feat"
+  - name: "Sentinel"
+    source: "Feat"
 
 tags:
   - party

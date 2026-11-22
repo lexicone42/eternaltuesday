@@ -14,7 +14,7 @@ egg: /audio/brother-radek.mp3
 race: "Human"
 class: "Warlock"
 subclass: "Great Old One Patron"
-level: 3
+level: 4
 background: "Hermit"
 alignment: "True Neutral"
 
@@ -29,16 +29,16 @@ abilityScores:
   con: 15
   int: 10
   wis: 12
-  cha: 17
+  cha: 18
 
 combat:
   ac: 12
-  hp: 30
-  maxHp: 30
+  hp: 39
+  maxHp: 39
   speed: 30
   initiative: 1
   proficiencyBonus: 2
-  hitDice: "3d8"
+  hitDice: "4d8"
 
 savingThrows:
   wis: true
@@ -47,7 +47,7 @@ savingThrows:
 skills:
   - name: "Deception"
     proficient: true
-    bonus: 5
+    bonus: 6
   - name: "History"
     proficient: true
     bonus: 2
@@ -88,13 +88,13 @@ attacks:
     damage: "1d4-1 slashing"
     notes: "light, nick"
   - name: "Spell attack"
-    bonus: 5
+    bonus: 6
     damage: "by spell"
 
 spellcasting:
   ability: cha
-  spellSaveDC: 13
-  spellAttackBonus: 5
+  spellSaveDC: 14
+  spellAttackBonus: 6
   pactSlots:
     level: 2
     total: 2
@@ -102,13 +102,15 @@ spellcasting:
   cantrips:
     - "Chill Touch"
     - "Eldritch Blast"
+    - "Mind Sliver"
   preparedSpells:
     - "Detect Thoughts"
     - "Dissonant Whispers"
     - "Phantasmal Force"
-    - "Tasha's Hideous Laughter"
+    - "Hideous Laughter"
   knownSpells:
     - "Armor of Agathys"
+    - "Cloud of Daggers"
     - "Find Familiar"
     - "Hellish Rebuke"
     - "Hex"
@@ -162,10 +164,12 @@ features:
     source: "Warlock"
   - name: "Warlock Subclass"
     source: "Warlock"
+  - name: "Spell Sniper"
+    source: "Feat"
 
 equipment:
   currency:
-    gp: 25
+    gp: 65
   mundane:
     - name: "Leather"
       quantity: 1
@@ -176,8 +180,6 @@ equipment:
     - name: "Sickle"
       quantity: 1
     - name: "Backpack"
-      quantity: 1
-    - name: "Healer's Kit"
       quantity: 1
     - name: "Book"
       quantity: 1

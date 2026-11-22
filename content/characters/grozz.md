@@ -26,8 +26,8 @@ abilityScores:
 
 combat:
   ac: 14
-  hp: 18
-  maxHp: 18
+  hp: 22
+  maxHp: 22
   speed: 30
   initiative: 2
   proficiencyBonus: 2
