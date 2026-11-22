@@ -1,0 +1,380 @@
+{
+  "title": "The Afterdark",
+  "issue": 4,
+  "subtitle": "Episode IV: The House on the Lonely Road",
+  "style": "eclipse",
+  "size": "1024x1536",
+  "quality": "high",
+  "model": "gpt-image-2.6-sunburst",
+  "pages": [
+    {
+      "file": "page-01.webp",
+      "cover": true,
+      "text": [
+        "THE AFTERDARK",
+        "Episode IV: The House on the Lonely Road",
+        "No. 4"
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 7656,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-02.webp",
+      "cover": false,
+      "text": [
+        "To my friends and companions, I've never been much good with words. A hammer in my hand has always served me better than a quill. But there are things that need saying, and I fear if I tried to say them to your faces, I might never find the strength to leave.",
+        "You all know pieces of my past. You know that my village was burned, my people slaughtered or dragged away in chains, and that I spent years as a slave before I finally broke free.",
+        "But there is a name I have carried with me every day since. Lorgen."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 5308,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-03.webp",
+      "cover": false,
+      "text": [
+        "The Barbarian King. The bastard who destroyed my home, murdered my friends, and put my people in shackles. I've dreamed of putting my mallet through his skull more nights than I care to remember.",
+        "And now I've learned he's marching again.",
+        "His armies are moving toward Cairm, a small village on the coast. Most folk wouldn't know the place. It's quiet, with little worth stealing and even less worth conquering."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 5180,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-04.webp",
+      "cover": false,
+      "text": [
+        "But my sister lives there.",
+        "For years, I believed she was dead. Somehow, she survived what happened to our home. She escaped the flames, the slaughter, and the chains.",
+        "She's built herself a life in Cairm, far from the horrors we endured. And now that monster is coming for her, whether he knows it or not. I won't let history repeat itself."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 11238,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-05.webp",
+      "cover": false,
+      "text": [
+        "I leave at first light. I don't know how many warriors Lorgen commands, nor do I care.",
+        "I've spent too many years running from the memory of that day. I've carried the shame of surviving when so many others didn't. I've heard their screams in my sleep and seen their faces every time I close my eyes.",
+        "No more."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 6746,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-06.webp",
+      "cover": false,
+      "text": [
+        "I know what you're thinking. That I should have told you. That we could face him together. And perhaps you're right. But this is a debt written in the blood of my family, and it's mine to settle.",
+        "You've given me something I thought I'd lost forever. Friendship. Laughter. A reason to fight for something other than revenge. For that, I owe you more than I can ever repay.",
+        "But some ghosts won't rest until you face them. If I succeed, perhaps I'll find you again. We can share a drink, trade stories, and you can all tell me what a stubborn old fool I've been. If I don't... Well, I've made my peace with that."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 11019,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-07.webp",
+      "cover": false,
+      "text": [
+        "Keep your blades sharp, your bellies full, and watch each other's backs. I'll always keep a lamp lit for my friends.",
+        "Until our paths cross again, Grozz Ulmhauer. Blacksmith. Fighter. Your friend."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 9598,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-08.webp",
+      "cover": false,
+      "text": [
+        "It was a stormy evening, and the wolves would not stop.",
+        "Ruby Silverstich had goggles pushed up into her hair, a hammer that was mostly brass, and a four-legged copper construct named Ohm that never fell more than a step behind her. Nobody asked how she had got there. In that fog it seemed rude.",
+        "He did not like non-humans, and he liked drow least."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12668,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-09.webp",
+      "cover": false,
+      "text": [
+        "The man said they didn't see people like that around here much, and that there were two beds upstairs, and poured the ale anyway.",
+        "Vale: THEY'VE TAKEN MY CHILDREN!",
+        "Ruby read him with a glance and got a perfect answer: he meant it. They finished their beers, because some things are sacred, and followed him out into the rain."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12594,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-10.webp",
+      "cover": false,
+      "text": [
+        "There were four of them, dire wolves the size of ponies, and they came out of the treeline on all sides at once.",
+        "Hiram asked them, in their own tongue, what they wanted. They had nothing to say to him. They had quite a lot to say with their teeth.",
+        "Ruby parked Ohm in front of the casters like a bollard."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 14227,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-11.webp",
+      "cover": false,
+      "text": [
+        "When another bit him he answered with hellfire and it curled up in the mud and did not get up.",
+        "Ruby, learning her new hands in the middle of a wolf fight, spent her first turn enchanting her hammer so that it would come back when thrown.",
+        "By the time the fourth wolf tried to run, Sparkly caught it on the way past and Doom finished it beside his brother. Vale, who had cowered in a puddle through all of it, got up and pointed down the road."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 11904,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-12.webp",
+      "cover": false,
+      "text": [
+        "The road ended at a gate: rusted iron hung from weathered stone, cold dew on the bars, two statues of armed guardians standing watch with their heads cut off and lying in the weeds at their feet.",
+        "In the mud in the middle of the way lay a small doll stitched from faded blue burlap, one button eye missing, a loop of black thread where it had been.",
+        "Doom picked it up."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 8280,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-13.webp",
+      "cover": false,
+      "text": [
+        "At the far end of the table sat a tall silhouette. A pale, manicured hand tossed a small, perfect wooden toy into the fire.",
+        "Then Doom was standing in the fog again with a doll in his hand that had gone freezing cold. The straw inside it crackled, and it fell to ash.",
+        "The gates creaked open on their own."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12603,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-14.webp",
+      "cover": false,
+      "text": [
+        "The gates slammed behind them, and when the fog thinned, Vale was gone.",
+        "Ahead, a large house sat alone off the road, and a child was crying.",
+        "They themselves were not allowed inside.",
+        "Rose Durst: The monster is in the basement. Our baby brother is in the nursery on the third floor."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 15845,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-15.webp",
+      "cover": false,
+      "text": [
+        "The ground floor was a tidy, well-kept lie.",
+        "Walls carved with vines and nymphs that, when Gloomy crept close with his eyes unlocked, turned out to be serpents and skulls.",
+        "Radek found a pipe rack and some mildly wacky tobacco and tried it, for science, and pronounced it musty.",
+        "Hiram opened a cabinet with a javelin at arm's length and found three crossbows and sixty bolts."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 9610,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-16.webp",
+      "cover": false,
+      "text": [
+        "Upstairs the family looked down from a portrait: Gustav and Elizabeth Durst, two smiling children, and a swaddled baby in the father's arms that the mother regarded with something very like scorn.",
+        "Radek sat down at the harpsichord and played something melancholy, and the house did not react, which was somehow worse.",
+        "In the library Gloomy noticed one red book on the shelf with a blank spine and pulled it, and a bookcase swung open."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12291,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-17.webp",
+      "cover": false,
+      "text": [
+        "It was addressed to “my most pathetic servant.”",
+        "However many souls the Dursts had bled on their hidden altar and however many visitors they had tortured in their dungeon, they had not brought him here, and they were worms writhing in his earth.",
+        "Gustav, it said, had abandoned love for madness, taken solace in the bosom of another woman, and sired a bastard son.",
+        "Hiram Hibernia Hellion: That's the baby."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 11002,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-18.webp",
+      "cover": false,
+      "text": [
+        "A suit of armor at the top of the stairs woke as Gloomy reached it and threw him over the railing.",
+        "Doom took the stairs two at a time and hit the thing so hard, twice, that the second blow was a natural twenty.",
+        "Ruby went to her alone, woman to woman.",
+        "Margaret: Mrs. Durst has always had a bit of scorn for the baby. For Walter."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12492,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-19.webp",
+      "cover": false,
+      "text": [
+        "They found Margaret herself in the attic, in a trunk under a dust sheet, wrapped in a bloodstained bedsheet, stabbed to death.",
+        "A part of her had known, Rose said. Their parents used to lock them in this room while they dealt with the monster, and they heard the screams, and the last time, they heard Walter screaming too.",
+        "Rose Durst: There's a way to the basement under my dollhouse."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 11459,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-20.webp",
+      "cover": false,
+      "text": [
+        "There was no crypt for a servant, so they gave Margaret the blank one, and Hiram scratched her name into the stone with his javelin.",
+        "Doom went into Elizabeth's crypt and the walls came alive with rats and centipedes.",
+        "Sparkly raised his holy symbol, and a sphere of twilight spread out from him thirty feet in every direction, and in it nobody was afraid."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12672,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-21.webp",
+      "cover": false,
+      "text": [
+        "When Hiram tried to take the orb, the laugh from the gate came back and filled the room, and the orb stayed where it was.",
+        "Gustav Durst had written to his children that he could not tell them monsters weren't real, that their mother had become one inside and out.",
+        "Elizabeth Durst: Guests? Oh, how delightful."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 14302,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-22.webp",
+      "cover": false,
+      "text": [
+        "His first blow was a divine smite that would have ended most things.",
+        "Doom McGloomface: ME.",
+        "She breathed out a rot that dropped half the party to their knees, and inspiration points were spent all round to shake it off.",
+        "Then Doom hit her again, with everything he had left, thirty-seven points of silver and light.",
+        "Elizabeth Durst: Master, please, we were faithful."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12293,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-23.webp",
+      "cover": false,
+      "text": [
+        "The chant had been under everything for an hour. Now, in a pillared hall ringed with ledges, it had a source.",
+        "Ohm was sent up to poke at it.",
+        "In the end Hiram summoned a rat, and the rat died on the dais, and the chanting stopped."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12674,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-24.webp",
+      "cover": false,
+      "text": [
+        "It was a mound of flesh and bone and gore the size of a cart, and in the middle of it, at the core of it, was a small baby, crying.",
+        "Radek read its thoughts, spending his last spell to do it, and learned exactly what he feared: it was a baby. Baby thoughts.",
+        "Gloomy shot first, and well. Radek set it alight. Doom went in with the sword. Sparkly's moonbeam fell on it and burned."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12656,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-25.webp",
+      "cover": false,
+      "text": [
+        "The two shortest people in the room went down at once: Hiram on the floor, Doom beside him, both making death saves in a basement under a house that was not there.",
+        "Ruby, improvising with a tinkerer's instinct and a 17, built a flash in her hand and threw it, and the thing reeled, half blind, long enough.",
+        "Sparkly's guiding bolt struck it for twenty-two, and the flesh shrank back into its alcove and let go."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 9897,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-26.webp",
+      "cover": false,
+      "text": [
+        "Walter Durst had been dead a long time. He had died of hunger.",
+        "And then they were somewhere else: at a long table in a castle, a lavish feast in front of them, eating, with no memory of sitting down.",
+        "There was no house. There had never been one. The party has reached Level 4."
+      ],
+      "drawn": true,
+      "usage": {
+        "input_tokens": 12773,
+        "output_tokens": 1372
+      }
+    }
+  ]
+}
