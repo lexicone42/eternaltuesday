@@ -1338,15 +1338,27 @@ pub fn slime_page() -> Markup {
                     h1 { "The Grand Slime" }
                     p class="sub" { "Six snails. One ribbon. A bold tactical decision that science may someday understand." }
                     p class="purse" { span { "Your purse" b id="purse" { "20" } " gp" } span { "Stake" b { "20" } " gp" } span { "Pays" b { "2 to 1" } } }
-                    div class="course" aria-label="The racing green" {
-                        @for (slug, name, blurb, body, shell) in FIELD.iter() {
-                            div class="lane" data-name=(name) {
-                                button class="lane__pick" type="button" aria-label={ "Bet on " (name) } {}
-                                span class="lane__name" { (name) small { (blurb) } }
-                                div class={ "snail" @if *slug == "gloom-slaad" { " snail--gloom" } } style={ "--c-body:" (body) ";--c-shell:" (shell) ";--c-shell2:" (shell) "cc" } aria-hidden="true" {
-                                    span class="snail__eye" {} span class="snail__eye" {}
-                                    span class="snail__body" {}
-                                    span class="snail__shell" {}
+                    div id="course" class="course" aria-label="The racing green" {
+                        @for i in 0..6 {
+                            @let k = 45.5 - (i as f64) * 5.5;
+                            div class="lane-ring" style={ "width:" (format!("{:.1}", k * 2.0)) "%;height:" (format!("{:.1}", k * 2.0)) "%" } {}
+                        }
+                        div class="finish" aria-hidden="true" {}
+                        div class="infield" { p id="call" class="call" aria-live="polite" {} }
+                        @for (slug, name, _blurb, body, shell) in FIELD.iter() {
+                            div class={ "snail" @if *slug == "gloom-slaad" { " snail--gloom" } } data-name=(name) style={ "--c-body:" (body) ";--c-shell:" (shell) ";--c-shell2:" (shell) "cc" } aria-hidden="true" {
+                                span class="snail__shell" {}
+                                span class="snail__body" {}
+                                span class="snail__eye" {} span class="snail__eye" {}
+                            }
+                        }
+                    }
+                    ul class="tote" aria-label="Place your bet" {
+                        @for (_slug, name, blurb, _body, shell) in FIELD.iter() {
+                            li {
+                                button class="tote__pick" type="button" data-name=(name) aria-pressed="false" style={ "--chip:" (shell) } {
+                                    span class="tote__chip" aria-hidden="true" {}
+                                    span class="tote__name" { (name) small { (blurb) } }
                                 }
                             }
                         }
@@ -1356,7 +1368,6 @@ pub fn slime_page() -> Markup {
                         button id="go" class="btn btn--go" type="button" disabled { "GO! GO! GO!" }
                         button id="again" class="btn" type="button" hidden { "Race again" }
                     }
-                    p id="call" class="call" aria-live="polite" {}
                     p id="record" class="record" {}
                     p class="doors" {
                         a href="/locations/shellthorn-hollow" { "Shellthorn Hollow" }
