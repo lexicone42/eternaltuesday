@@ -1547,8 +1547,8 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             }
 
             @if !skill_rows.is_empty() {
-                details class="section fold" {
-                    summary class="fold__title" { "Who rolls what" }
+                section class="section" {
+                    h2 class="section__title" { "Who rolls what" }
                     ul class="skills-grid" {
                         @for (skill, who) in &skill_rows {
                             li class="skillrow" {
@@ -1569,6 +1569,27 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                     @if !uncovered.is_empty() {
                         p class="lede" { "\u{2605} expertise. Nobody proficient: " (uncovered.join(", ")) ". Sparkly's Guidance adds 1d4 to any of them." }
                     }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "The game itself" }
+                p class="lede" { "Fifth edition habits that pay off every week, whoever is at the table." }
+                ol class="rules" {
+                    li { strong { "Short rest after every real fight." } " One hour, in a safe room. It gives back Radek's pact slots, a Channel Divinity each for Doom and Sparkly, Hiram's Wild Shapes, and anyone's Hit Dice. Two in a day is normal." }
+                    li { strong { "Spend Hit Dice." } " They are healing you already own. On a short rest, roll as many as it takes to get back to comfortable; the long rest gives half of them back." }
+                    li { strong { "Rituals cost nothing." } " Find Familiar, Detect Magic, Speak with Animals: ten extra minutes and no slot. Cast them in the quiet, before the door, not during." }
+                    li { strong { "Potions are a bonus action." } " Drinking your own is a bonus action under the current rules; pouring one into someone else is an action. Carry yours where you can reach it." }
+                    li { strong { "Down is not dead, but damage is." } " A hit on someone at zero is a failed death save, two if it is a critical. Kill or move the thing standing over them before you heal them, or heal from range and let them crawl." }
+                    li { strong { "Protect concentration." } " Any damage to a concentrating caster forces a Constitution save at DC 10 or half the damage, whichever is higher. Bodies between the enemy and Radek, Sparkly and Gloomy keep their spells up." }
+                    li { strong { "Cover is real." } " Half cover is +2 to AC and Dexterity saves; three-quarters is +5. Fight from doorways and corners. Radek's Spell Sniper ignores it; nobody else does." }
+                    li { strong { "Prone, shove and grapple." } " A shove is an unarmed strike now: five feet or prone, Strength save. Prone gives melee attackers advantage and ranged attackers disadvantage, so knock down what Doom is fighting, not what Gloomy is shooting." }
+                    li { strong { "Darkvision is not daylight." } " It shows dim light as if bright and darkness as if dim, and dim light means disadvantage on Perception. The elves still miss things in the dark. A lit lamp on a pole, or Light on a thrown stone, is worth the stealth it costs." }
+                    li { strong { "Surprise is an initiative penalty." } " Nobody loses a turn any more; the surprised side rolls initiative at disadvantage. Gloomy's Alert means he never does. Scout with the familiar, report through Awakened Mind, and make the other side roll badly." }
+                    li { strong { "Ready and Dodge." } " When there is nothing to hit, ready an attack for when it rounds the corner, or Dodge so every attack against you has disadvantage. Standing still doing nothing is the only wrong answer." }
+                    li { strong { "Help is an action anyone has." } " The Help action gives an ally advantage on their next attack against a creature within five feet of you, or on their next skill check. A familiar or Ohm giving Help every turn is free advantage for the smite." }
+                    li { strong { "Identify by resting." } " Focus on an unknown magic item through a short rest and you learn what it does. Detect Magic tells you which items are worth the rest." }
+                    li { strong { "Heroic Inspiration is for spending." } " It rerolls any d20 after you see the result. Use it on the death save, the concentration save, or the Hold Person that would end the fight; never end a session holding it." }
                 }
             }
 
