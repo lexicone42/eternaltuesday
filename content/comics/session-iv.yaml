@@ -765,11 +765,13 @@ pages:
           the sword. Sparkly's moonbeam fell on it and burned.
 
   - rows: [2, 1]
+    continuity: false
     panels:
       - scene: >-
-          Hiram and Doom down on the wet stone, eyes closed; Sparkly on one
-          knee between them with a hand on Doom's breastplate and his holy
-          symbol glowing; Ohm standing over all three with legs braced.
+          Hiram and Doom lie fallen and still on the flagstones, unhurt to
+          look at; Sparkly on one knee between them with a hand on Doom's
+          breastplate and his holy symbol glowing with healing light; Ohm
+          standing guard over all three with legs braced.
         cast: [hiram, doom, sparkly, ohm]
         caption: >-
           The two shortest people in the room went down at once: Hiram on the
@@ -777,7 +779,8 @@ pages:
           a house that was not there.
       - scene: >-
           Ruby hurling a small brass contraption that bursts into a blinding
-          white flash in front of the flesh mound, which rears back.
+          white flash in front of a dark looming shape, which rears back; the
+          shape is only a silhouette behind the glare.
         cast: [ruby]
         caption: >-
           Ruby, improvising with a tinkerer's instinct and a 17, built a flash
@@ -785,9 +788,9 @@ pages:
           enough.
       - scene: >-
           A wide panel: a bolt of golden radiance from Sparkly's outstretched
-          hand strikes the mound square; Doom back on his feet beside him
-          with a potion bottle falling from his hand; the flesh shrinking
-          back toward its alcove.
+          hand streaks across the hall toward a dark shape retreating into a
+          black alcove; Doom back on his feet beside him with an empty potion
+          bottle falling from his hand.
         cast: [sparkly, doom]
         caption: >-
           Sparkly's guiding bolt struck it for twenty-two, and the flesh
