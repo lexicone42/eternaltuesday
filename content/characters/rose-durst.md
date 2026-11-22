@@ -35,3 +35,5 @@ She let the party in because she did not remember what had happened to her, and 
 She asked for two things: find my parents and my baby brother, and kill the monster so it can't hurt anyone else. The way down was under her dollhouse.
 
 Doom stayed to play a game with her while the others searched. She could hear him.
+
+At the end she came drifting back with Thorn and thanked them: for destroying the monster, for finding her brother, for laying the three of them to rest. A radiant light came off the children, and off their father. She is at rest.
