@@ -15,7 +15,15 @@
         "Episode III: What the Dark Remembers",
         "No. 3"
       ],
+      "cast": [
+        "radek",
+        "doom",
+        "gloomy",
+        "grozz",
+        "hiram"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 5942,
         "output_tokens": 1372
@@ -31,7 +39,15 @@
         "They high-fived. The crystals were deeply moved.",
         "Gloomy McGloomface: I said that tooo."
       ],
+      "cast": [
+        "radek",
+        "doom",
+        "gloomy",
+        "grozz",
+        "hiram"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 9385,
         "output_tokens": 1372
@@ -47,7 +63,15 @@
         "Grozz, however, faced a beetle with one goal: get up his nose. It succeeded.",
         "Grozz answered with a snot rocket of such force that the beetle exploded."
       ],
+      "cast": [
+        "gloomy",
+        "hiram",
+        "doom",
+        "radek",
+        "grozz"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 10969,
         "output_tokens": 1372
@@ -63,7 +87,14 @@
         "Except the mate cast no reflection. Its hum came half a beat too late. It was a lie.",
         "Something was hiding in the walls: an intellect devourer, a brain on four crab legs, the puppeteer behind the whole illusion."
       ],
+      "cast": [
+        "radek",
+        "grozz",
+        "hiram",
+        "flumph"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 9332,
         "output_tokens": 1372
@@ -80,7 +111,16 @@
         "With its last ounce of strength, the devourer lunged for Pell, and the party closed ranks around their new friend.",
         "The final blow boiled the nefarious brain like a crab pot. Justice, and possibly dinner."
       ],
+      "cast": [
+        "flumph",
+        "gloomy",
+        "doom",
+        "hiram",
+        "grozz",
+        "radek"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 12032,
         "output_tokens": 1372
@@ -96,7 +136,16 @@
         "The party spotted the exit tunnel and sprinted, Pell dodging boulders beside them. Gloomy fired a parting shot over his shoulder.",
         "Gloomy squeezed through at the very last second, and emerged clutching a piece of the beast's glowing carapace. Legend."
       ],
+      "cast": [
+        "radek",
+        "doom",
+        "hiram",
+        "gloomy",
+        "flumph",
+        "grozz"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 12082,
         "output_tokens": 1372
@@ -111,7 +160,16 @@
         "Auntie Moth rolled up in her lantern-covered cart, pulled at a heroic crawl by Biscuit, a retired racing snail in a tiny knitted scarf who lost every race he ever ran and never cared once.",
         "Auntie Moth wanted no gold. She wanted glow."
       ],
+      "cast": [
+        "doom",
+        "radek",
+        "hiram",
+        "auntie-moth",
+        "biscuit",
+        "grozz"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 12507,
         "output_tokens": 1372
@@ -125,7 +183,17 @@
         "A fog rolled in, one that didn't feel natural. It moved like it was aware of them. The Feywild's stars winked out one by one. The air turned bitterly cold.",
         "And through the mist, the party could just make out the silhouette of a lone building, standing in the dark woods. Waiting."
       ],
+      "cast": [
+        "biscuit",
+        "auntie-moth",
+        "radek",
+        "doom",
+        "gloomy",
+        "grozz",
+        "hiram"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:34:20Z",
       "usage": {
         "input_tokens": 14134,
         "output_tokens": 1372

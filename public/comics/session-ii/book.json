@@ -15,7 +15,14 @@
         "Episode II: The Grand Slime",
         "No. 2"
       ],
+      "cast": [
+        "grozz",
+        "gloom-slaad",
+        "radek",
+        "hiram"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:34:20Z",
       "usage": {
         "input_tokens": 4930,
         "output_tokens": 1372
@@ -31,7 +38,16 @@
         "Tell Bramblecup that Pip says hello, while Gerald says nothing, because Gerald cannot talk.",
         "Gerald: ..."
       ],
+      "cast": [
+        "radek",
+        "hiram",
+        "pip",
+        "gerald",
+        "doom",
+        "gloomy"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 10974,
         "output_tokens": 1372
@@ -45,7 +61,17 @@
         "At a shrine to Eilistraee you met the travel-worn drow Sparkly McTwilight.",
         "Magistrate Bramblecup offered information on the missing flumph in exchange for your participation in the race."
       ],
+      "cast": [
+        "grozz",
+        "radek",
+        "hiram",
+        "rhylfryn",
+        "doom",
+        "gloomy",
+        "bramblecup"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:10:30Z",
       "usage": {
         "input_tokens": 12780,
         "output_tokens": 1372
@@ -59,7 +85,13 @@
         "A bold tactical decision that science may someday understand.",
         "Grozz Ulmhauer: GO! GO! GO!"
       ],
+      "cast": [
+        "grozz",
+        "gloom-slaad",
+        "hiram"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:34:20Z",
       "usage": {
         "input_tokens": 8776,
         "output_tokens": 1372
@@ -73,7 +105,14 @@
         "Bramblecup paid the prize (20 gp) and revealed what he knew.",
         "The frightened flumph is being drawn down through the roots into the Underdark, as though something below has hooked it and is reeling it in."
       ],
+      "cast": [
+        "grozz",
+        "gloom-slaad",
+        "bramblecup",
+        "radek"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:34:20Z",
       "usage": {
         "input_tokens": 11122,
         "output_tokens": 1372
@@ -87,7 +126,17 @@
         "Worse: whoever hired you may not care whether the flumph is rescued or led straight into a trap.",
         "With the dour deep gnome Wrenn hired to guide you as far as the Trembling Gate, you have one day to gather light and supplies before descending into the Deep Dark."
       ],
+      "cast": [
+        "bramblecup",
+        "radek",
+        "hiram",
+        "wrenn",
+        "doom",
+        "gloomy",
+        "grozz"
+      ],
       "drawn": true,
+      "drawn_at": "2026-11-19T01:34:20Z",
       "usage": {
         "input_tokens": 14111,
         "output_tokens": 1372

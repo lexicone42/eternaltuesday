@@ -572,8 +572,21 @@ pub struct BookPage {
     pub cover: bool,
     /// Every word lettered on the page, in reading order (alt text).
     pub text: Vec<String>,
+    /// Who is drawn on the page: the campaign's ids (`character:` when set,
+    /// else the cast key), in order of first appearance.
+    #[serde(default)]
+    pub cast: Vec<String>,
     #[serde(default)]
     pub drawn: bool,
+    /// When the current drawing was made, UTC, RFC 3339.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn_at: Option<String>,
+    /// The reference images that rode along, in the order sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
+    /// The exact prompt the current drawing was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
     #[serde(default)]
     pub usage: Usage,
 }
@@ -594,8 +607,22 @@ impl Book {
                 text.extend(panel.caption.clone());
                 for l in &panel.say { text.push(format!("{}: {}", s.cast.get(&l.who).map(|m| m.name.clone()).unwrap_or(l.who.clone()), l.text)); }
             }
+            let mut cast: Vec<String> = vec![];
+            let mut credit = |k: &str| {
+                let id = s.cast.get(k).and_then(|m| m.character.clone()).unwrap_or_else(|| k.to_string());
+                if !cast.contains(&id) { cast.push(id); }
+            };
+            for k in &p.cast { credit(k); }
+            for panel in &p.panels { for k in &panel.cast { credit(k); } for l in &panel.say { credit(&l.who); } }
             let old = existing.and_then(|b| b.pages.iter().find(|q| q.file == file));
-            BookPage { file, cover: p.cover, text, drawn: old.map_or(false, |o| o.drawn), usage: old.map(|o| o.usage.clone()).unwrap_or_default() }
+            BookPage {
+                file, cover: p.cover, text, cast,
+                drawn: old.map_or(false, |o| o.drawn),
+                drawn_at: old.and_then(|o| o.drawn_at.clone()),
+                references: old.map(|o| o.references.clone()).unwrap_or_default(),
+                prompt: old.and_then(|o| o.prompt.clone()),
+                usage: old.map(|o| o.usage.clone()).unwrap_or_default(),
+            }
         }).collect();
         Book { title: s.title.clone(), issue: s.issue, subtitle: s.subtitle.clone(), style: s.style.clone(), size: s.size.clone(), quality: s.quality.clone(),
             model: std::env::var("COMIC_MODEL").unwrap_or_else(|_| DEFAULT_MODEL.into()), pages }
@@ -603,6 +630,105 @@ impl Book {
 }
 
 pub fn page_file(index: usize) -> String { format!("page-{:02}.webp", index + 1) }
+
+/// Now, as an RFC 3339 UTC timestamp, without a date dependency.
+pub fn utc_now_rfc3339() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let (days, rem) = (secs / 86_400, secs % 86_400);
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, (rem % 3600) / 60, rem % 60)
+}
+
+fn xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The XMP packet stamped into a page: title, the lettering as the
+/// description, the cast as subjects, the drawing date and tool, and the
+/// book, issue and page under a `comic` namespace. Standard enough that
+/// Finder, Lightroom and exiftool all read it.
+pub fn page_xmp(book: &Book, page: &BookPage, page_no: usize, cast_names: &[String]) -> String {
+    let title = match book.issue { Some(n) => format!("{} No. {n}, {}", book.title, if page.cover { "cover".to_string() } else { format!("page {page_no}") }), None => book.title.clone() };
+    let subjects: String = cast_names.iter().map(|n| format!("<rdf:li>{}</rdf:li>", xml_escape(n))).collect();
+    format!(r#"<?xpacket begin="{}" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:comic="https://ondergang.eternaltuesday.com/ns/comic/1.0/"
+ xmp:CreateDate="{}" xmp:CreatorTool="comic ({})" comic:book="{}" comic:issue="{}" comic:page="{}" comic:cover="{}" comic:style="{}">
+<dc:title><rdf:Alt><rdf:li xml:lang="x-default">{}</rdf:li></rdf:Alt></dc:title>
+<dc:description><rdf:Alt><rdf:li xml:lang="x-default">{}</rdf:li></rdf:Alt></dc:description>
+<dc:subject><rdf:Bag>{}</rdf:Bag></dc:subject>
+</rdf:Description></rdf:RDF></x:xmpmeta>
+<?xpacket end="w"?>"#,
+        "\u{feff}",
+        page.drawn_at.as_deref().unwrap_or(""), xml_escape(&book.model), xml_escape(&book.title),
+        book.issue.map(|n| n.to_string()).unwrap_or_default(), page_no, page.cover, xml_escape(&book.style),
+        xml_escape(&title), xml_escape(&page.text.join(" / ")), subjects)
+}
+
+/// A WebP with an XMP chunk set (replacing any existing one). WebP is a
+/// RIFF container: a simple `VP8 `/`VP8L` file needs a `VP8X` header added
+/// with the XMP flag and the canvas size; an extended file just gets the
+/// flag and the chunk. `size` is WIDTHxHEIGHT for the header.
+pub fn with_xmp(webp: &[u8], xmp: &str, size: &str) -> Result<Vec<u8>, String> {
+    if webp.len() < 12 || &webp[0..4] != b"RIFF" || &webp[8..12] != b"WEBP" { return Err("not a WebP".into()); }
+    let (w, h) = size.split_once('x').and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?))).ok_or("bad size")?;
+    // Walk the chunks, dropping any old XMP.
+    let mut chunks: Vec<(&[u8], &[u8])> = vec![];
+    let mut i = 12;
+    while i + 8 <= webp.len() {
+        let id = &webp[i..i + 4];
+        let len = u32::from_le_bytes([webp[i + 4], webp[i + 5], webp[i + 6], webp[i + 7]]) as usize;
+        let end = (i + 8 + len).min(webp.len());
+        if id != b"XMP " { chunks.push((id, &webp[i + 8..end])); }
+        i = i + 8 + len + (len & 1);
+    }
+    let mut vp8x: Vec<u8> = match chunks.iter().find(|(id, _)| *id == b"VP8X") {
+        Some((_, data)) => data.to_vec(),
+        None => {
+            let mut d = vec![0u8; 10];
+            d[4..7].copy_from_slice(&(w - 1).to_le_bytes()[..3]);
+            d[7..10].copy_from_slice(&(h - 1).to_le_bytes()[..3]);
+            d
+        }
+    };
+    vp8x[0] |= 0x04; // XMP present
+    let mut out: Vec<u8> = Vec::with_capacity(webp.len() + xmp.len() + 64);
+    out.extend_from_slice(b"RIFF\0\0\0\0WEBP");
+    let put = |out: &mut Vec<u8>, id: &[u8], data: &[u8]| {
+        out.extend_from_slice(id);
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(data);
+        if data.len() & 1 == 1 { out.push(0); }
+    };
+    put(&mut out, b"VP8X", &vp8x);
+    for (id, data) in &chunks { if *id != b"VP8X" { put(&mut out, id, data); } }
+    put(&mut out, b"XMP ", xmp.as_bytes());
+    let riff_len = (out.len() - 8) as u32;
+    out[4..8].copy_from_slice(&riff_len.to_le_bytes());
+    Ok(out)
+}
+
+/// The XMP packet already in a WebP, if any.
+pub fn read_xmp(webp: &[u8]) -> Option<String> {
+    let mut i = 12;
+    while i + 8 <= webp.len() {
+        let id = &webp[i..i + 4];
+        let len = u32::from_le_bytes([webp[i + 4], webp[i + 5], webp[i + 6], webp[i + 7]]) as usize;
+        if id == b"XMP " { return String::from_utf8(webp[i + 8..(i + 8 + len).min(webp.len())].to_vec()).ok(); }
+        i = i + 8 + len + (len & 1);
+    }
+    None
+}
 
 /// A self-contained reader: the pages stacked, the lettering as alt text,
 /// arrow keys to turn. Dark, quiet, no external assets, so it can be dropped
@@ -808,6 +934,44 @@ pages:
         assert_eq!(&png[16..24], &[0, 0, 0, 64, 0, 0, 0, 96]);
         assert_eq!(png[24], 8, "8-bit"); assert_eq!(png[25], 0, "greyscale");
         assert_eq!(page_rows(&script().pages[1]), vec![2, 1]);
+    }
+
+    #[test]
+    fn the_manifest_credits_the_cast_by_campaign_id() {
+        let s = script();
+        let b = Book::from_script(&s, None);
+        assert_eq!(b.pages[0].cast, vec!["radek", "doom"]);
+        assert_eq!(b.pages[1].cast, vec!["radek", "gerald", "doom"], "say lines credit the speaker too");
+    }
+
+    #[test]
+    fn a_page_is_stamped_with_xmp_and_can_be_read_back() {
+        // A minimal simple-format WebP: RIFF + a fake VP8 chunk of 3 bytes (odd, so padded).
+        let mut webp = b"RIFF\0\0\0\0WEBPVP8 \x03\0\0\0abc\0".to_vec();
+        let len = (webp.len() - 8) as u32; webp[4..8].copy_from_slice(&len.to_le_bytes());
+        let s = script();
+        let mut b = Book::from_script(&s, None);
+        b.pages[1].drawn_at = Some("2026-11-22T05:00:00Z".into());
+        let xmp = page_xmp(&b, &b.pages[1], 2, &["Radek".into(), "Gerald".into()]);
+        assert!(xmp.contains("The Afterdark No. 3, page 2") && xmp.contains("<rdf:li>Gerald</rdf:li>") && xmp.contains("comic:page=\"2\""));
+        let stamped = with_xmp(&webp, &xmp, "64x96").unwrap();
+        assert_eq!(&stamped[12..16], b"VP8X");
+        assert_eq!(stamped[20] & 0x04, 0x04, "XMP flag set");
+        assert_eq!(&stamped[24..27], &63u32.to_le_bytes()[..3], "canvas width - 1");
+        assert_eq!(read_xmp(&stamped).as_deref(), Some(xmp.as_str()));
+        // Stamping again replaces rather than duplicates.
+        let again = with_xmp(&stamped, "<x/>", "64x96").unwrap();
+        assert_eq!(read_xmp(&again).as_deref(), Some("<x/>"));
+        assert_eq!(again.windows(4).filter(|w| w == b"XMP ").count(), 1);
+        let riff_len = u32::from_le_bytes([again[4], again[5], again[6], again[7]]) as usize;
+        assert_eq!(riff_len, again.len() - 8);
+    }
+
+    #[test]
+    fn the_clock_reads_as_rfc3339() {
+        let t = utc_now_rfc3339();
+        assert_eq!(t.len(), 20, "{t}");
+        assert!(t.starts_with("20") && t.ends_with('Z') && &t[10..11] == "T");
     }
 
     #[test]

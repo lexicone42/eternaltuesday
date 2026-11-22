@@ -9,7 +9,7 @@
 //! as a reference. A page that fails is reported and the rest continue.
 //! OPENAI_API_KEY comes from the environment and is never printed.
 
-use comic::{Book, Script, draw, load_ref, page_file, page_rows, reader_html, template_png};
+use comic::{Book, Script, draw, load_ref, page_file, page_rows, page_xmp, reader_html, template_png, utc_now_rfc3339, with_xmp};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -18,7 +18,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic reader <out DIR>");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>");
     std::process::exit(2)
 }
 
@@ -30,6 +30,7 @@ async fn main() {
         "check" => check(Path::new(target)),
         "sheets" => sheets(Path::new(target), &args).await,
         "draw" => draw_book(Path::new(target), &args).await,
+        "stamp" => stamp(Path::new(target), &args),
         "reader" => reader(Path::new(target)),
         _ => usage(),
     };
@@ -120,10 +121,15 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
         match draw(&http, &compiled.text, &refs, &script.size, &script.quality, script.compression).await {
             Ok((bytes, usage)) => {
                 let file = page_file(i);
-                if let Err(e) = std::fs::write(out.join(&file), &bytes) { eprintln!("{file}: {e}"); failed += 1; continue; }
-                println!("page {}/{} -> {} ({} KB, {}s, {} in / {} out tokens)", i + 1, script.pages.len(), file, bytes.len() / 1024, t0.elapsed().as_secs(), usage.input_tokens, usage.output_tokens);
                 book.pages[i].drawn = true;
+                book.pages[i].drawn_at = Some(utc_now_rfc3339());
+                book.pages[i].references = refs.iter().map(|(n, _)| n.clone()).collect();
+                book.pages[i].prompt = Some(compiled.text.clone());
                 book.pages[i].usage = usage;
+                let names = cast_names(&script, &book.pages[i].cast);
+                let stamped = with_xmp(&bytes, &page_xmp(&book, &book.pages[i], i + 1, &names), &script.size).unwrap_or_else(|e| { eprintln!("{file}: not stamped: {e}"); bytes.clone() });
+                if let Err(e) = std::fs::write(out.join(&file), &stamped) { eprintln!("{file}: {e}"); failed += 1; continue; }
+                println!("page {}/{} -> {} ({} KB, {}s, {} in / {} out tokens)", i + 1, script.pages.len(), file, stamped.len() / 1024, t0.elapsed().as_secs(), book.pages[i].usage.input_tokens, book.pages[i].usage.output_tokens);
                 write_book(&out, &book);
             }
             Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; }
@@ -174,6 +180,40 @@ async fn sheets(path: &Path, args: &[String]) -> i32 {
         }
     }
     if failed > 0 { 1 } else { 0 }
+}
+
+/// Display names for the campaign ids credited on a page.
+fn cast_names(script: &Script, ids: &[String]) -> Vec<String> {
+    ids.iter().map(|id| {
+        script.cast.iter().find(|(k, m)| m.character.as_deref() == Some(id.as_str()) || *k == id)
+            .map(|(_, m)| m.name.clone()).unwrap_or_else(|| id.clone())
+    }).collect()
+}
+
+/// Stamp every drawn page in DIR with its XMP from book.json (and the
+/// script, for cast names). For books drawn before stamping existed, and
+/// after any edit to the manifest.
+fn stamp(script_path: &Path, args: &[String]) -> i32 {
+    let Some((script, _base)) = load(script_path) else { return 1 };
+    let Some(out) = arg(args, "--out").map(PathBuf::from) else { eprintln!("--out DIR is required"); return 2 };
+    let Some(mut book) = read_book(&out) else { eprintln!("no book.json in {}", out.display()); return 1 };
+    // Refresh cast lists from the script in case they were never recorded.
+    let fresh = Book::from_script(&script, Some(&book));
+    for (p, f) in book.pages.iter_mut().zip(fresh.pages.iter()) { if p.cast.is_empty() { p.cast = f.cast.clone(); } }
+    let mut done = 0;
+    for (i, p) in book.pages.iter().enumerate() {
+        if !p.drawn { continue; }
+        let path = out.join(&p.file);
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("{}: unreadable", path.display()); continue };
+        let names = cast_names(&script, &p.cast);
+        match with_xmp(&bytes, &page_xmp(&book, p, i + 1, &names), &book.size) {
+            Ok(stamped) => { if std::fs::write(&path, stamped).is_ok() { done += 1; } }
+            Err(e) => eprintln!("{}: {e}", path.display()),
+        }
+    }
+    write_book(&out, &book);
+    println!("stamped {done} page(s) in {}", out.display());
+    0
 }
 
 fn reader(out: &Path) -> i32 {

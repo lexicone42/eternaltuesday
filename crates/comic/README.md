@@ -121,11 +121,18 @@ What the experiments taught about writing scenes:
     comic check  book.yaml
     comic sheets book.yaml [--only slug] [--dry-run]
     comic draw   book.yaml --out out/book [--page N] [--quality Q] [--size WxH] [--compression C] [--no-continuity] [--no-template] [--dry-run]
+    comic stamp  book.yaml --out out/book
     comic reader out/book
 
-`draw` writes `page-NN.webp`, `book.json` (title, pages, the lettering as
-text for alt/captions, token usage) and `index.html`, a self-contained dark
-reader with arrow-key page turns. A page that fails is reported and the
+`draw` writes `page-NN.webp`, `book.json` and `index.html`, a self-contained
+dark reader with arrow-key page turns. The manifest records, per page: the
+file, whether it is the cover, every word lettered on it, who is on it (the
+campaign's ids), when it was drawn, the references that rode along, the
+exact prompt, and token usage. Each page file is also stamped with an XMP
+packet (title, lettering as description, cast as subjects, date, tool, and
+book/issue/page), so a page copied out of the folder still says what it is;
+`exiftool page-11.webp` or Finder's Get Info shows it. `comic stamp` writes
+or refreshes those packets from the manifest for a book drawn earlier. A page that fails is reported and the
 rest continue; rerun with `--page N`. `--dry-run` prints the compiled
 prompts and spends nothing.
 
