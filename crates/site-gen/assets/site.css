@@ -446,7 +446,15 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .tcard__stats span { display: block; font-size: var(--text-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted); }
 .tcard__rows { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.45rem var(--space-md); margin: 0; }
 .tcard__rows dt { font-size: var(--text-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted); padding-top: 0.15rem; }
-.tcard__rows dd { margin: 0; font-size: var(--text-sm); line-height: 1.55; color: var(--color-text-secondary); }
+.tcard__rows dd { margin: 0; font-size: var(--text-base); line-height: 1.65; color: var(--color-text-secondary); }
+.tcard--full { padding: var(--space-xl); }
+.tcard--full .tcard__rows { gap: 0.9rem var(--space-lg); }
+.tcard--full .tcard__rows dt { padding-top: 0.35rem; }
+.tcard__gist { margin: 0; font-size: var(--text-base); line-height: 1.6; color: var(--color-text-secondary); }
+.tcard__doors { margin: var(--space-sm) 0 0; display: flex; gap: var(--space-md); font-size: var(--text-sm); }
+.tcard__door { color: var(--color-accent); text-decoration: none; }
+.tcard__door:hover { text-decoration: underline; }
+.tcard__door--quiet { color: var(--color-text-muted); }
 .tcard__list { margin: 0; padding-left: 1rem; }
 .tcard__dont { color: var(--ember) !important; }
 dd.tcard__dont { color: var(--color-text) !important; }

@@ -1305,109 +1305,202 @@ pub fn tuesday_page() -> Markup {
 
 /// The party synergy page — port of party.astro, with the skill-coverage
 /// table computed from the imported sheets.
+/// One card per player: what to do in the situations that come up every
+/// Tuesday. Written against the level-4 sheets; the numbers at the top
+/// of each card are read from the sheet at build time.
+struct Card {
+    slug: &'static str,
+    job: &'static str,
+    /// Two sentences: the whole card at a glance.
+    gist: &'static str,
+    turn: &'static str,
+    big: &'static str,
+    crowd: &'static str,
+    down: &'static str,
+    ambush: &'static str,
+    dark: &'static str,
+    empty: &'static str,
+    remember: &'static [&'static str],
+    dont: &'static str,
+    with: &'static str,
+}
+const CARDS: &[Card] = &[
+    Card {
+        slug: "doom", job: "The wall",
+        gist: "Hold the line with sword and shield, Sentinel on the doorway. Smite the big thing, Lay on Hands the fallen, and light the room for the humans.",
+        turn: "Hit it with the longsword, one hand, shield on the other arm. Savage Attacker: roll the damage twice, keep the higher. Whatever you hit has disadvantage on its next attack (Sap). Stand where they have to go through you.",
+        big: "Hit, then Divine Smite as a bonus action: 2d8 radiant on a 1st-level slot, 3d8 against undead or fiends. Keep one slot back for the crit. Open with Sacred Weapon (Channel Divinity): +2 to hit and twenty feet of light for ten minutes.",
+        crowd: "Take a doorway. Sentinel: anything that tries to slip past you eats a free attack and stops dead. Command the leader (\"Flee\", \"Grovel\"), Wisdom save 12.",
+        down: "Lay on Hands is a bonus action: five points gets them up, and the pool is twenty. Interception: your reaction cuts 1d10+2 off a hit on anyone within five feet of you.",
+        ambush: "Faerie Fire once a day: everything in a twenty-foot cube is outlined, advantage for everyone, no more invisibility. Bless if the fight will run long, and only if Sparkly isn't already holding it.",
+        dark: "You see in the dark. Radek and Hiram don't: Sacred Weapon's light is for them.",
+        empty: "Still +6 to hit, 1d8+4, and Sap. Channel Divinity and Lay on Hands come back on a short rest and a long rest.",
+        remember: &["Sentinel also fires when something next to you attacks someone else.", "Wrathful Smite: on a hit, 1d6 necrotic and the target is frightened of you (Wisdom save 12)."],
+        dont: "Don't smite every hit. Don't leave the line to chase.",
+        with: "Radek holds or whispers; you take the free swing or the automatic crit. Ohm beside you makes a wall two bodies wide.",
+    },
+    Card {
+        slug: "gloomy", job: "The dark",
+        gist: "Shoot from the dark: Hunter's Mark on the first target, Dreadful Strike on the first hit. Kill the one at the back, and never carry the lamp.",
+        turn: "Longbow from outside the light. Archery is +2 on top of the sheet's +5. Hunter's Mark on the first thing you shoot (bonus action, +1d6 a hit); when it dies, move the mark, don't recast it.",
+        big: "Dreadful Strike on your first hit: 2d6 psychic, twice a day. Then keep shooting the same thing until it falls.",
+        crowd: "Kill the one at the back first: the caster, the archer, the one giving orders. Faerie Fire once a day if they're clumped.",
+        down: "You can't heal. Kill the thing standing over them, from range, and leave the picking-up to Sparkly.",
+        ambush: "You are the ambush. Alert and your Wisdom go on initiative; on your first turn you move ten feet further and Dreadful Strike is waiting.",
+        dark: "Umbral Sight: standing in darkness, you are invisible to anything that sees by darkvision. Nobody with a lamp stands near you.",
+        empty: "Hunter's Mark is the only slot you need, and Favored Enemy casts it twice a day for free. Otherwise, shoot.",
+        remember: &["Disguise Self is always prepared.", "Thieves' tools, Stealth +5, passive Perception 16: locks, traps and watches are yours."],
+        dont: "Don't stand on the line. Don't carry the light.",
+        with: "Radek's Hex and your Mark go on different enemies. Doom holds them where you can shoot them.",
+    },
+    Card {
+        slug: "hiram", job: "The shape of the ground",
+        gist: "Fire Bolt from behind Doom, Sleep on the clump, Magic Missile for what must die. Misty Step to the fallen with a potion; a familiar's Help feeds Doom's crits.",
+        turn: "Fire Bolt from behind Doom: +5 to hit, 1d10 fire, 120 feet. If something is in your face, True Strike with the staff hits on your Wisdom.",
+        big: "Magic Missile never misses: three darts of 1d4+1. Land's Aid when the party can stand in a ten-foot circle: spend a Wild Shape, 2d6 necrotic to every enemy inside it (Constitution save 13) and 2d6 healing to one friend.",
+        crowd: "Sleep on the cluster (Wisdom save 13, a five-foot ball: whoever fails is out until the end of their next turn, and asleep if they fail again). Then Fire Bolt whoever is still standing.",
+        down: "Misty Step to the body (bonus action, thirty feet, always prepared), pour your potion. Medicine is yours: a 19 told the table what had killed Walter.",
+        ambush: "Misty Step out of reach. Brave: advantage against being frightened. Luck: reroll any 1.",
+        dark: "You can't see in it. Stay in Doom's light, or ask a drow to put Dancing Lights on the enemy, not on you.",
+        empty: "Fire Bolt and Shocking Grasp forever (Shocking Grasp: the target gets no reactions, so you can walk away from it). Two Wild Shapes a short rest: a wolf is an extra body with its own hit points.",
+        remember: &["Speak with Animals is prepared. The wolves had nothing to say; the next animal might.", "Find Familiar is a ritual: ten minutes, no slot. A familiar's Help gives Doom advantage and fishes for the smite crit."],
+        dont: "Don't melee anything with a name. Don't stand by the lamp if you want to be quiet.",
+        with: "Your familiar's Help feeds Doom's crits. Ruby's Faerie Fire and your Sleep want the same clump.",
+    },
+    Card {
+        slug: "radek", job: "The voice from the back",
+        gist: "Eldritch Blast every turn, Hex if the fight will last. Hold Person on a humanoid turns Doom's hits into crits, Cloud of Daggers holds a doorway, and only one of those at a time.",
+        turn: "Eldritch Blast: +6 to hit, 1d10+4 force, 240 feet, and Spell Sniper means cover doesn't matter and neither does something standing next to you. If the fight will last three rounds, Hex first (bonus action, +1d6 a beam).",
+        big: "If it's a humanoid, Hold Person (Wisdom save 14): paralysed, and every hit Doom lands within five feet is an automatic critical. Otherwise Mind Sliver first (Intelligence save 14, 1d6 psychic, and it subtracts 1d4 from its next save), then whoever's save spell comes next.",
+        crowd: "Cloud of Daggers on the doorway or wherever Doom is pinning them: 4d4 slashing a turn, no attack roll, no save. Blast whoever climbs out.",
+        down: "Healer feat: a use of the healer's kit as your action, and they roll a Hit Die plus two. Your healing dice reroll their 1s.",
+        ambush: "Hellish Rebuke when something hits you: reaction, 3d10 fire. Armor of Agathys at the top of a dangerous day: ten temporary hit points and ten cold damage to anything that hits you in melee.",
+        dark: "You can't see in it, and Eldritch Blast needs a target you can see. Stand in Doom's Sacred Weapon light; ask Sparkly to share Eyes of Night at dawn.",
+        empty: "Eldritch Blast and Mind Sliver never run out. Magical Cunning gives a pact slot back once a day after a minute's rest; a short rest gives back both.",
+        remember: &["Awakened Mind: speak into anyone's head within thirty feet, silently.", "Mage Armor at dawn: AC 14 for the day. Dissonant Whispers makes the target run, and Doom gets a free swing as it goes."],
+        dont: "Don't burn both slots in round one. Hex, Hold Person and Cloud of Daggers all take concentration: one at a time.",
+        with: "Doom turns your Hold Person into crits. Sparkly's Sanctuary ends the fear your saves fail against.",
+    },
+    Card {
+        slug: "rhylfryn", job: "The twilight",
+        gist: "Twilight Sanctuary on round one of any real fight, then Guiding Bolt to set up Doom. Healing Word from sixty feet; Eyes of Night shared at dawn.",
+        turn: "Sacred Flame (Dexterity save 14, 1d8 radiant, no attack roll), or Guiding Bolt (+6, 4d6 radiant) when Doom or Gloomy is about to hit the same thing: the next attack on it has advantage. Bonus action, Telekinetic: shove anything five feet (Strength save 14), a friend out of reach or a foe into Radek's daggers.",
+        big: "Twilight Sanctuary on turn one of any fight that will last (Channel Divinity, one minute, no concentration): everyone within thirty feet gets 1d6+4 temporary hit points at the end of each of their turns, or shakes off charmed and frightened instead. It is the party's best defence. Then Guiding Bolt to set up Doom's smite.",
+        crowd: "Sanctuary first; Command the one giving orders. Moonbeam, your domain spell, for a corridor.",
+        down: "Healing Word (bonus action, sixty feet) gets them up, and the Sanctuary tops them up next turn. Spare the Dying stabilises for nothing if a slot is precious.",
+        ambush: "Vigilant Blessing before the door opens: one person gets advantage on initiative, usually Doom. Shield (reaction, +5 AC) when something swings at you.",
+        dark: "Eyes of Night: you see three hundred feet in the dark. Share it with Radek and Hiram at the start of the day; it lasts an hour and is free once a day.",
+        empty: "Sacred Flame never runs out. Channel Divinity comes back on a short rest. Light is a cantrip.",
+        remember: &["Sanctuary takes no concentration, so Bless can run alongside it.", "Guidance on every skill check that matters, before the roll."],
+        dont: "Don't walk into the front line: AC 16 and 24 hit points. Don't spend both Channel Divinities before the big room.",
+        with: "Everyone, through the Sanctuary. Doom and Gloomy take the advantage your Guiding Bolt leaves behind.",
+    },
+    Card {
+        slug: "ruby", job: "The wall's other half",
+        gist: "Ohm first, every turn, as the bonus action: it is the other half of the wall. Faerie Fire on the clump, crossbow from behind Ohm, and keep building.",
+        turn: "Ohm first, as your bonus action: it attacks (+6, 1d8+2 force) or moves to where you need a wall. Then the crossbow (+6 with your Intelligence, 1d8+4) or throw the hammer; it comes back.",
+        big: "Ohm in its face, you behind Ohm. Deflect Attack: Ohm's reaction gives disadvantage to any attack against a creature within five feet of it, so park Ohm next to Doom and the big thing swings badly at both of them.",
+        crowd: "Faerie Fire on the clump (twenty-foot cube, Dexterity save 14): advantage for everyone and nothing can hide. Ohm in the doorway as a bollard.",
+        down: "Ohm can drag them; you can reach them behind it. Your action pours a potion. Ohm's own repairs (three a day, 2d8+2) are for Ohm.",
+        ambush: "Ohm cannot be surprised: if the rest of the party is, Ohm still acts. At the table, the flash you built on a 17 blinded the Decay for a turn. Keep building.",
+        dark: "You and Ohm both see sixty feet in it.",
+        empty: "The crossbow and the hammer never run out, and Ohm's attacks are free. Mending fixes anything that isn't a person.",
+        remember: &["Two infusions a long rest: the returning hammer is one; the other can go on a friend's weapon, as it did on Gloomy's crossbow.", "If Ohm falls, a long rest brings it back. If you don't command it, it Dodges."],
+        dont: "Don't forget the bonus action; an uncommanded Ohm just stands there. Don't send Ohm somewhere you can't see it.",
+        with: "Doom and Ohm are the line. Gloomy shoots over it with your infusion on his bow.",
+    },
+];
+
+fn card_for(slug: &str) -> Option<&'static Card> { CARDS.iter().find(|c| c.slug == slug) }
+
+/// One player's card: the sheet's numbers in the head, then either the
+/// gist with a door to the full card, or every row.
+fn tactics_card(e: &Entry<Character>, card: &Card, full: bool) -> Markup {
+    let c = &e.meta;
+    let ac = c.combat.as_ref().and_then(|x| x.ac);
+    let hp = c.combat.as_ref().and_then(|x| x.max_hp);
+    let dc = c.spellcasting.as_ref().and_then(|x| x.spell_save_dc);
+    let atk = c.attacks.iter().filter(|a| a.name != "Spell attack").max_by_key(|a| a.bonus).map(|a| (a.name.clone(), a.bonus, a.damage.clone()));
+    let door = format!("/party/{}", e.slug);
+    html! {
+        article class={ "tcard" @if full { " tcard--full" } } id=(e.slug) {
+            header class="tcard__head" {
+                div {
+                    @if full {
+                        span class="tcard__name" { (c.name) }
+                    } @else {
+                        a class="tcard__name" href=(door) { (c.name) }
+                    }
+                    span class="tcard__job" { (card.job) }
+                }
+                ul class="tcard__stats" {
+                    @if let Some(ac) = ac { li { span { "AC" } (ac) } }
+                    @if let Some(hp) = hp { li { span { "HP" } (hp) } }
+                    @if let Some(dc) = dc { li { span { "Save DC" } (dc) } }
+                    @if let Some((name, bonus, dmg)) = &atk { li class="tcard__stat--wide" { span { (name) } "+" (bonus) " · " (dmg) } }
+                }
+            }
+            @if full {
+                dl class="tcard__rows" {
+                    dt { "Every turn" } dd { (card.turn) }
+                    dt { "Something big" } dd { (card.big) }
+                    dt { "A crowd" } dd { (card.crowd) }
+                    dt { "Someone's down" } dd { (card.down) }
+                    dt { "Ambushed" } dd { (card.ambush) }
+                    dt { "In the dark" } dd { (card.dark) }
+                    dt { "Out of slots" } dd { (card.empty) }
+                    dt { "Remember" } dd { ul class="tcard__list" { @for r in card.remember { li { (r) } } } }
+                    dt class="tcard__dont" { "Don't" } dd class="tcard__dont" { (card.dont) }
+                    dt { "Works with" } dd { (card.with) }
+                }
+            } @else {
+                p class="tcard__gist" { (card.gist) }
+                p class="tcard__doors" {
+                    a class="tcard__door" href=(door) { "The full card \u{2192}" }
+                    a class="tcard__door tcard__door--quiet" href={ "/characters/" (e.slug) } { "the sheet" }
+                }
+            }
+        }
+    }
+}
+
+/// `/party/<slug>`: one player's full card, at reading size, with the
+/// cards either side of it a step away.
+pub fn party_card_page(pcs: &[&Entry<Character>], index: usize) -> Option<Markup> {
+    let walking: Vec<&Entry<Character>> = pcs.iter().filter(|e| e.meta.status == Status::Active).copied().collect();
+    let e = *walking.get(index)?;
+    let card = card_for(&e.slug)?;
+    let prev = (index > 0).then(|| walking[index - 1]);
+    let next = walking.get(index + 1).copied();
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", Some("/party")), (&e.meta.name, None)]))
+            header class="phead" {
+                h1 class="ptitle" { (e.meta.name) }
+                p class="psub" { (card.job) ". The numbers are read from " a href={ "/characters/" (e.slug) } { "the sheet" } "; the rest is what to do when the dice are out." }
+            }
+            section class="section tcards" {
+                (tactics_card(e, card, true))
+            }
+            footer class="pfoot" {
+                @if let Some(p) = prev { a class="back" href={ "/party/" (p.slug) } { "\u{2190} " (p.meta.name) } } @else { a class="back" href="/party" { "\u{2190} the party" } }
+                @if let Some(n) = next { a class="back" href={ "/party/" (n.slug) } { (n.meta.name) " \u{2192}" } } @else { a class="back" href="/party" { "the party \u{2192}" } }
+            }
+        }
+    };
+    Some(base(
+        &format!("{} · The Party · The Afterdark", e.meta.name),
+        &format!("{}'s tactics card: what to do every turn, against something big, in a crowd, when someone is down, ambushed, in the dark, and out of slots.", e.meta.name),
+        body,
+    ))
+}
+
 pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     // The party is who still walks: a departed PC keeps his page and his
     // place in the chronicle, but leaves the table.
     let walking: Vec<&Entry<Character>> = pcs.iter().filter(|e| e.meta.status == Status::Active).copied().collect();
     let pcs: &[&Entry<Character>] = &walking;
 
-    /// One card per player: what to do in the situations that come up every
-    /// Tuesday. Written against the level-4 sheets; the numbers at the top
-    /// of each card are read from the sheet at build time.
-    struct Card {
-        slug: &'static str,
-        job: &'static str,
-        turn: &'static str,
-        big: &'static str,
-        crowd: &'static str,
-        down: &'static str,
-        ambush: &'static str,
-        dark: &'static str,
-        empty: &'static str,
-        remember: &'static [&'static str],
-        dont: &'static str,
-        with: &'static str,
-    }
-    const CARDS: &[Card] = &[
-        Card {
-            slug: "doom", job: "The wall",
-            turn: "Hit it with the longsword, one hand, shield on the other arm. Savage Attacker: roll the damage twice, keep the higher. Whatever you hit has disadvantage on its next attack (Sap). Stand where they have to go through you.",
-            big: "Hit, then Divine Smite as a bonus action: 2d8 radiant on a 1st-level slot, 3d8 against undead or fiends. Keep one slot back for the crit. Open with Sacred Weapon (Channel Divinity): +2 to hit and twenty feet of light for ten minutes.",
-            crowd: "Take a doorway. Sentinel: anything that tries to slip past you eats a free attack and stops dead. Command the leader (\"Flee\", \"Grovel\"), Wisdom save 12.",
-            down: "Lay on Hands is a bonus action: five points gets them up, and the pool is twenty. Interception: your reaction cuts 1d10+2 off a hit on anyone within five feet of you.",
-            ambush: "Faerie Fire once a day: everything in a twenty-foot cube is outlined, advantage for everyone, no more invisibility. Bless if the fight will run long, and only if Sparkly isn't already holding it.",
-            dark: "You see in the dark. Radek and Hiram don't: Sacred Weapon's light is for them.",
-            empty: "Still +6 to hit, 1d8+4, and Sap. Channel Divinity and Lay on Hands come back on a short rest and a long rest.",
-            remember: &["Sentinel also fires when something next to you attacks someone else.", "Wrathful Smite: on a hit, 1d6 necrotic and the target is frightened of you (Wisdom save 12)."],
-            dont: "Don't smite every hit. Don't leave the line to chase.",
-            with: "Radek holds or whispers; you take the free swing or the automatic crit. Ohm beside you makes a wall two bodies wide.",
-        },
-        Card {
-            slug: "gloomy", job: "The dark",
-            turn: "Longbow from outside the light. Archery is +2 on top of the sheet's +5. Hunter's Mark on the first thing you shoot (bonus action, +1d6 a hit); when it dies, move the mark, don't recast it.",
-            big: "Dreadful Strike on your first hit: 2d6 psychic, twice a day. Then keep shooting the same thing until it falls.",
-            crowd: "Kill the one at the back first: the caster, the archer, the one giving orders. Faerie Fire once a day if they're clumped.",
-            down: "You can't heal. Kill the thing standing over them, from range, and leave the picking-up to Sparkly.",
-            ambush: "You are the ambush. Alert and your Wisdom go on initiative; on your first turn you move ten feet further and Dreadful Strike is waiting.",
-            dark: "Umbral Sight: standing in darkness, you are invisible to anything that sees by darkvision. Nobody with a lamp stands near you.",
-            empty: "Hunter's Mark is the only slot you need, and Favored Enemy casts it twice a day for free. Otherwise, shoot.",
-            remember: &["Disguise Self is always prepared.", "Thieves' tools, Stealth +5, passive Perception 16: locks, traps and watches are yours."],
-            dont: "Don't stand on the line. Don't carry the light.",
-            with: "Radek's Hex and your Mark go on different enemies. Doom holds them where you can shoot them.",
-        },
-        Card {
-            slug: "hiram", job: "The shape of the ground",
-            turn: "Fire Bolt from behind Doom: +5 to hit, 1d10 fire, 120 feet. If something is in your face, True Strike with the staff hits on your Wisdom.",
-            big: "Magic Missile never misses: three darts of 1d4+1. Land's Aid when the party can stand in a ten-foot circle: spend a Wild Shape, 2d6 necrotic to every enemy inside it (Constitution save 13) and 2d6 healing to one friend.",
-            crowd: "Sleep on the cluster (Wisdom save 13, a five-foot ball: whoever fails is out until the end of their next turn, and asleep if they fail again). Then Fire Bolt whoever is still standing.",
-            down: "Misty Step to the body (bonus action, thirty feet, always prepared), pour your potion. Medicine is yours: a 19 told the table what had killed Walter.",
-            ambush: "Misty Step out of reach. Brave: advantage against being frightened. Luck: reroll any 1.",
-            dark: "You can't see in it. Stay in Doom's light, or ask a drow to put Dancing Lights on the enemy, not on you.",
-            empty: "Fire Bolt and Shocking Grasp forever (Shocking Grasp: the target gets no reactions, so you can walk away from it). Two Wild Shapes a short rest: a wolf is an extra body with its own hit points.",
-            remember: &["Speak with Animals is prepared. The wolves had nothing to say; the next animal might.", "Find Familiar is a ritual: ten minutes, no slot. A familiar's Help gives Doom advantage and fishes for the smite crit."],
-            dont: "Don't melee anything with a name. Don't stand by the lamp if you want to be quiet.",
-            with: "Your familiar's Help feeds Doom's crits. Ruby's Faerie Fire and your Sleep want the same clump.",
-        },
-        Card {
-            slug: "radek", job: "The voice from the back",
-            turn: "Eldritch Blast: +6 to hit, 1d10+4 force, 240 feet, and Spell Sniper means cover doesn't matter and neither does something standing next to you. If the fight will last three rounds, Hex first (bonus action, +1d6 a beam).",
-            big: "If it's a humanoid, Hold Person (Wisdom save 14): paralysed, and every hit Doom lands within five feet is an automatic critical. Otherwise Mind Sliver first (Intelligence save 14, 1d6 psychic, and it subtracts 1d4 from its next save), then whoever's save spell comes next.",
-            crowd: "Cloud of Daggers on the doorway or wherever Doom is pinning them: 4d4 slashing a turn, no attack roll, no save. Blast whoever climbs out.",
-            down: "Healer feat: a use of the healer's kit as your action, and they roll a Hit Die plus two. Your healing dice reroll their 1s.",
-            ambush: "Hellish Rebuke when something hits you: reaction, 3d10 fire. Armor of Agathys at the top of a dangerous day: ten temporary hit points and ten cold damage to anything that hits you in melee.",
-            dark: "You can't see in it, and Eldritch Blast needs a target you can see. Stand in Doom's Sacred Weapon light; ask Sparkly to share Eyes of Night at dawn.",
-            empty: "Eldritch Blast and Mind Sliver never run out. Magical Cunning gives a pact slot back once a day after a minute's rest; a short rest gives back both.",
-            remember: &["Awakened Mind: speak into anyone's head within thirty feet, silently.", "Mage Armor at dawn: AC 14 for the day. Dissonant Whispers makes the target run, and Doom gets a free swing as it goes."],
-            dont: "Don't burn both slots in round one. Hex, Hold Person and Cloud of Daggers all take concentration: one at a time.",
-            with: "Doom turns your Hold Person into crits. Sparkly's Sanctuary ends the fear your saves fail against.",
-        },
-        Card {
-            slug: "rhylfryn", job: "The twilight",
-            turn: "Sacred Flame (Dexterity save 14, 1d8 radiant, no attack roll), or Guiding Bolt (+6, 4d6 radiant) when Doom or Gloomy is about to hit the same thing: the next attack on it has advantage. Bonus action, Telekinetic: shove anything five feet (Strength save 14), a friend out of reach or a foe into Radek's daggers.",
-            big: "Twilight Sanctuary on turn one of any fight that will last (Channel Divinity, one minute, no concentration): everyone within thirty feet gets 1d6+4 temporary hit points at the end of each of their turns, or shakes off charmed and frightened instead. It is the party's best defence. Then Guiding Bolt to set up Doom's smite.",
-            crowd: "Sanctuary first; Command the one giving orders. Moonbeam, your domain spell, for a corridor.",
-            down: "Healing Word (bonus action, sixty feet) gets them up, and the Sanctuary tops them up next turn. Spare the Dying stabilises for nothing if a slot is precious.",
-            ambush: "Vigilant Blessing before the door opens: one person gets advantage on initiative, usually Doom. Shield (reaction, +5 AC) when something swings at you.",
-            dark: "Eyes of Night: you see three hundred feet in the dark. Share it with Radek and Hiram at the start of the day; it lasts an hour and is free once a day.",
-            empty: "Sacred Flame never runs out. Channel Divinity comes back on a short rest. Light is a cantrip.",
-            remember: &["Sanctuary takes no concentration, so Bless can run alongside it.", "Guidance on every skill check that matters, before the roll."],
-            dont: "Don't walk into the front line: AC 16 and 24 hit points. Don't spend both Channel Divinities before the big room.",
-            with: "Everyone, through the Sanctuary. Doom and Gloomy take the advantage your Guiding Bolt leaves behind.",
-        },
-        Card {
-            slug: "ruby", job: "The wall's other half",
-            turn: "Ohm first, as your bonus action: it attacks (+6, 1d8+2 force) or moves to where you need a wall. Then the crossbow (+6 with your Intelligence, 1d8+4) or throw the hammer; it comes back.",
-            big: "Ohm in its face, you behind Ohm. Deflect Attack: Ohm's reaction gives disadvantage to any attack against a creature within five feet of it, so park Ohm next to Doom and the big thing swings badly at both of them.",
-            crowd: "Faerie Fire on the clump (twenty-foot cube, Dexterity save 14): advantage for everyone and nothing can hide. Ohm in the doorway as a bollard.",
-            down: "Ohm can drag them; you can reach them behind it. Your action pours a potion. Ohm's own repairs (three a day, 2d8+2) are for Ohm.",
-            ambush: "Ohm cannot be surprised: if the rest of the party is, Ohm still acts. At the table, the flash you built on a 17 blinded the Decay for a turn. Keep building.",
-            dark: "You and Ohm both see sixty feet in it.",
-            empty: "The crossbow and the hammer never run out, and Ohm's attacks are free. Mending fixes anything that isn't a person.",
-            remember: &["Two infusions a long rest: the returning hammer is one; the other can go on a friend's weapon, as it did on Gloomy's crossbow.", "If Ohm falls, a long rest brings it back. If you don't command it, it Dodges."],
-            dont: "Don't forget the bonus action; an uncommanded Ohm just stands there. Don't send Ohm somewhere you can't see it.",
-            with: "Doom and Ohm are the line. Gloomy shoots over it with your infusion on his bow.",
-        },
-    ];
     let card_for = |slug: &str| CARDS.iter().find(|c| c.slug == slug);
 
     // Skill coverage from the imported sheets.
@@ -1436,7 +1529,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", None)]))
             header class="phead" {
                 h1 class="ptitle" { "The Party" }
-                p class="psub" { "A card for each of you, for when the dice are out. The numbers are read from your sheet; the advice is for the fights this campaign keeps having. Print it." }
+                p class="psub" { "A card for each of you, for when the dice are out. The numbers are read from your sheet; the advice is for the fights this campaign keeps having." }
             }
 
             section class="section" {
@@ -1455,40 +1548,9 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
             section class="section tcards" {
                 h2 class="section__title" { "The Cards" }
+                p class="lede" { "Each opens to the full card: every turn, something big, a crowd, someone's down, ambushed, in the dark, out of slots." }
                 @for e in pcs {
-                    @let c = &e.meta;
-                    @let ac = c.combat.as_ref().and_then(|x| x.ac);
-                    @let hp = c.combat.as_ref().and_then(|x| x.max_hp);
-                    @let dc = c.spellcasting.as_ref().and_then(|x| x.spell_save_dc);
-                    @let atk = c.attacks.iter().filter(|a| a.name != "Spell attack").max_by_key(|a| a.bonus).map(|a| (a.name.clone(), a.bonus, a.damage.clone()));
-                    @if let Some(card) = card_for(&e.slug) {
-                        article class="tcard" id=(e.slug) {
-                            header class="tcard__head" {
-                                div {
-                                    a class="tcard__name" href={ "/characters/" (e.slug) } { (c.name) }
-                                    span class="tcard__job" { (card.job) }
-                                }
-                                ul class="tcard__stats" {
-                                    @if let Some(ac) = ac { li { span { "AC" } (ac) } }
-                                    @if let Some(hp) = hp { li { span { "HP" } (hp) } }
-                                    @if let Some(dc) = dc { li { span { "Save DC" } (dc) } }
-                                    @if let Some((name, bonus, dmg)) = &atk { li class="tcard__stat--wide" { span { (name) } "+" (bonus) " · " (dmg) } }
-                                }
-                            }
-                            dl class="tcard__rows" {
-                                dt { "Every turn" } dd { (card.turn) }
-                                dt { "Something big" } dd { (card.big) }
-                                dt { "A crowd" } dd { (card.crowd) }
-                                dt { "Someone's down" } dd { (card.down) }
-                                dt { "Ambushed" } dd { (card.ambush) }
-                                dt { "In the dark" } dd { (card.dark) }
-                                dt { "Out of slots" } dd { (card.empty) }
-                                dt { "Remember" } dd { ul class="tcard__list" { @for r in card.remember { li { (r) } } } }
-                                dt class="tcard__dont" { "Don't" } dd class="tcard__dont" { (card.dont) }
-                                dt { "Works with" } dd { (card.with) }
-                            }
-                        }
-                    }
+                    @if let Some(card) = card_for(&e.slug) { (tactics_card(e, card, false)) }
                 }
             }
 

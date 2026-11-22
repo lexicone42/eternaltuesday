@@ -123,6 +123,7 @@ What the experiments taught about writing scenes:
     comic draw   book.yaml --out out/book [--page N] [--quality Q] [--size WxH] [--compression C] [--no-continuity] [--no-template] [--dry-run]
     comic stamp  book.yaml --out out/book
     comic reader out/book
+    comic print  out/book [--reading] [--sheet tabloid|letter] [--fill] [--quality 90]
 
 `draw` writes `page-NN.webp`, `book.json` and `index.html`, a self-contained
 dark reader with arrow-key page turns. The manifest records, per page: the
@@ -149,3 +150,27 @@ prompts and spends nothing.
 
 The script and the pages are ordinary files: commit them, and the book is
 part of the campaign's record.
+
+## Printing
+
+`comic print <dir>` writes a PDF of the drawn book from `book.json`:
+
+```
+comic print public/comics/session-iv                 # book.pdf: saddle-stitch sheets
+comic print public/comics/session-iv --reading       # book-reading.pdf: one page per page
+comic print public/comics/session-iv --sheet letter  # digest size, half-letter pages
+comic print public/comics/session-iv --fill          # art covers the trim, long edges cropped
+```
+
+The default is imposed for a duplex printer and a booklet maker: landscape
+tabloid sheets, two pages a side, padded to a multiple of four, in
+saddle-stitch order (`8|1, 2|7, 6|3, 4|5`), with crop marks at the
+6.625 × 10.25 in comic trim and a slug line naming the sheet and side.
+The PDF asks the printer for a short-edge flip; fold the stack in the
+middle and staple on the fold. `--reading` is what a print shop wants:
+trim-size pages in order, so they can impose for their own press.
+
+Each page is one JPEG XObject (`--quality 1-100`, default 90); the PDF is
+hand-written, so the only image work is decoding the WebP pages. At
+1024 × 1536 a page is about 150 ppi on the comic trim, soft for line art
+on a laser; draw at `size: 2048x3072` for anything you mean to print.

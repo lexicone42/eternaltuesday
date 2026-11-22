@@ -3,6 +3,7 @@
 //!   comic check  <script.yaml>
 //!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]
 //!   comic reader <out DIR>
+//!   comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading] [--fill] [--quality 1-100]
 //!
 //! `draw` writes DIR/page-NN.webp, DIR/book.json and DIR/index.html. One
 //! page at a time, in order, because each page rides the previous one along
@@ -18,7 +19,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading] [--fill] [--quality 1-100]");
     std::process::exit(2)
 }
 
@@ -32,6 +33,7 @@ async fn main() {
         "draw" => draw_book(Path::new(target), &args).await,
         "stamp" => stamp(Path::new(target), &args),
         "reader" => reader(Path::new(target)),
+        "print" => print(Path::new(target), &args),
         _ => usage(),
     };
     std::process::exit(code);
@@ -214,6 +216,31 @@ fn stamp(script_path: &Path, args: &[String]) -> i32 {
     write_book(&out, &book);
     println!("stamped {done} page(s) in {}", out.display());
     0
+}
+
+/// An imposed PDF of the drawn book: saddle-stitch sheets for a duplex
+/// printer and a booklet maker, or `--reading` for a print shop that
+/// imposes its own.
+fn print(out: &Path, args: &[String]) -> i32 {
+    let Some(book) = read_book(out) else { eprintln!("no book.json in {}", out.display()); return 1 };
+    let mut opts = comic::print::PrintOptions::default();
+    if let Some(s) = arg(args, "--sheet") {
+        match comic::print::Sheet::parse(&s) { Some(sheet) => opts.sheet = sheet, None => { eprintln!("--sheet is tabloid or letter"); return 2 } }
+    }
+    opts.reading = args.iter().any(|a| a == "--reading");
+    opts.fill = args.iter().any(|a| a == "--fill");
+    if let Some(q) = arg(args, "--quality") {
+        match q.parse::<u8>() { Ok(q) if (1..=100).contains(&q) => opts.jpeg_quality = q, _ => { eprintln!("--quality is 1-100"); return 2 } }
+    }
+    let pdf = arg(args, "--pdf").map(PathBuf::from).unwrap_or_else(|| out.join(if opts.reading { "book-reading.pdf" } else { "book.pdf" }));
+    match comic::print::print_book(out, &book, &opts) {
+        Ok((bytes, summary)) => {
+            if let Err(e) = std::fs::write(&pdf, &bytes) { eprintln!("{}: {e}", pdf.display()); return 1 }
+            println!("{} ({} KB): {summary}", pdf.display(), bytes.len() / 1024);
+            0
+        }
+        Err(e) => { eprintln!("{e}"); 1 }
+    }
 }
 
 fn reader(out: &Path) -> i32 {

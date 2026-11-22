@@ -629,6 +629,8 @@ impl Book {
     }
 }
 
+pub mod print;
+
 pub fn page_file(index: usize) -> String { format!("page-{:02}.webp", index + 1) }
 
 /// Now, as an RFC 3339 UTC timestamp, without a date dependency.
