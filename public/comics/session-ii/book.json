@@ -10,6 +10,7 @@
     {
       "file": "page-01.webp",
       "cover": true,
+      "back": false,
       "text": [
         "THE AFTERDARK",
         "Episode II: The Grand Slime",
@@ -31,6 +32,7 @@
     {
       "file": "page-02.webp",
       "cover": false,
+      "back": false,
       "text": [
         "You followed the bright, laughing stream through the Feywild and reached the Bridge of Milady Inconvenient Consequences.",
         "There, Pip and Gerald demanded three riddles. You named a map, footsteps, and fire, earned passage, and received an important diplomatic instruction.",
@@ -56,6 +58,7 @@
     {
       "file": "page-03.webp",
       "cover": false,
+      "back": false,
       "text": [
         "Beyond the bridge stood Shellthorn Hollow, a riotous village built into a colossal hollow stump, preparing for its beloved Grand Slime snail race.",
         "At a shrine to Eilistraee you met the travel-worn drow Sparkly McTwilight.",
@@ -80,6 +83,7 @@
     {
       "file": "page-04.webp",
       "cover": false,
+      "back": false,
       "text": [
         "Naturally, you chose Gloom Slaad, a jet-black, deeply melancholic snail with surprising speed and a tendency to contemplate the void, and introduced it to Bottled Thunder, giving it shifting cuttlefish colors and glittering farts.",
         "A bold tactical decision that science may someday understand.",
@@ -100,6 +104,7 @@
     {
       "file": "page-05.webp",
       "cover": false,
+      "back": false,
       "text": [
         "Against all reasonable expectations, Grozz won the Grand Slime.",
         "Bramblecup paid the prize (20 gp) and revealed what he knew.",
@@ -121,6 +126,7 @@
     {
       "file": "page-06.webp",
       "cover": false,
+      "back": false,
       "text": [
         "Its bonded mate vanished some time ago, and Bramblecup fears that loss is being used as bait.",
         "Worse: whoever hired you may not care whether the flumph is rescued or led straight into a trap.",
@@ -139,6 +145,45 @@
       "drawn_at": "2026-11-19T01:34:20Z",
       "usage": {
         "input_tokens": 14111,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-07.webp",
+      "cover": false,
+      "back": true,
+      "text": [
+        "Down, then. Next Tuesday, the Deep Dark."
+      ],
+      "cast": [
+        "radek",
+        "doom",
+        "gloomy",
+        "grozz",
+        "hiram",
+        "wrenn"
+      ],
+      "drawn": true,
+      "drawn_at": "2026-11-22T21:23:08Z",
+      "references": [
+        "template.png",
+        "radek.webp",
+        "doom.jpeg",
+        "gloomy.webp",
+        "grozz.webp",
+        "hiram.jpeg",
+        "wrenn.webp",
+        "radek-poses.webp",
+        "doom-poses.webp",
+        "gloomy-poses.webp",
+        "grozz-poses.webp",
+        "hiram-poses.webp",
+        "earlier-page-0.webp",
+        "earlier-page-1.webp"
+      ],
+      "prompt": "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.\nRadek (human warlock, a man of about twenty-seven, tousled black hair, sharp tired eyes, clean-shaven, no beard; dark hooded robes with worn gold trim; carries a glowing red crackled orb): match the reference image.\nDoom McGloomface (drow paladin, long white hair, dark grey skin, chainmail and breastplate with a crescent-moon emblem, blue cloak, a blue crescent-moon shield and a sword): match the reference image.\nGloomy McGloomface (drow ranger, Doom's brother, white hair under a dark hood, dark grey skin, ragged dark cloak, longbow and quiver, watchful and deadpan): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nGrozz Ulmhauer (huge bald human fighter with a thick black beard, scarred arms, leather harness over a dark tunic, warhammer): match the reference image.\nHiram Hibernia Hellion (small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, a wooden flute tucked through his belt (not in his hands unless the scene says so), a staff on his back): match the reference image.\nWrenn (a dour deep gnome woman, a guide, small and wiry, grey skin, silver braid, hooded travelling cloak, heavy pack and a hooded lantern): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nExpression and pose sheets are also provided for Radek, Doom McGloomface, Gloomy McGloomface, Grozz Ulmhauer, Hiram Hibernia Hellion: draw them with that range, a different attitude and expression in every panel, never a stock standing pose.\nThe LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.\nScene: a complete comic-book page of 1 panels, read left to right, top to bottom. Layout, top to bottom: row 1 is one panel spanning the full width. White gutters, thin black panel borders.\nPanel 1 (row 1, full width): The back cover of the comic book, a single full-page image: the great dark gateway of twisted roots at the edge of Shellthorn Hollow at dawn, seen from inside the village looking out, the five companions small in silhouette walking into it with Wrenn's hooded lantern the only light, the stump village's lanterns and snail banners behind them and above; quiet, with empty sky at the top for the caption.  Only Radek, Doom McGloomface, Gloomy McGloomface, Grozz Ulmhauer, Hiram Hibernia Hellion, Wrenn appear in this panel; no other named character does.  A yellow caption box says exactly: \"Down, then. Next Tuesday, the Deep Dark.\"\nActing: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.\nLettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.\nStyle: 1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics.",
+      "usage": {
+        "input_tokens": 20191,
         "output_tokens": 1372
       }
     }

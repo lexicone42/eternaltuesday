@@ -309,3 +309,20 @@ pages:
           And through the mist, the party could just make out the silhouette
           of a lone building, standing in the dark woods. Waiting.
         say: []
+
+  # ================= Back cover =================
+  - back: true
+    rows: [1]
+    panels:
+      - scene: >-
+          The back cover of the comic book, a single full-page image: a wall
+          of grey fog filling the frame edge to edge, cold and faintly lit
+          from within, and in it, far off and barely there, the silhouette
+          of a lone house among bare trees with one window lit; in the
+          bottom foreground, half-swallowed by the fog, Biscuit the snail
+          with her scarf, looking back the way she came. Empty fog at the
+          top for the caption.
+        cast: [biscuit]
+        caption: >-
+          The house was waiting. Next Tuesday, the door.
+

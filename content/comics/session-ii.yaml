@@ -210,3 +210,20 @@ pages:
           With the dour deep gnome Wrenn hired to guide you as far as the
           Trembling Gate, you have one day to gather light and supplies before
           descending into the Deep Dark.
+
+  # ================= Back cover =================
+  - back: true
+    rows: [1]
+    panels:
+      - scene: >-
+          The back cover of the comic book, a single full-page image: the
+          great dark gateway of twisted roots at the edge of Shellthorn
+          Hollow at dawn, seen from inside the village looking out, the five
+          companions small in silhouette walking into it with Wrenn's hooded
+          lantern the only light, the stump village's lanterns and snail
+          banners behind them and above; quiet, with empty sky at the top
+          for the caption.
+        cast: [radek, doom, gloomy, grozz, hiram, wrenn]
+        caption: >-
+          Down, then. Next Tuesday, the Deep Dark.
+

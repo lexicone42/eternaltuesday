@@ -10,6 +10,7 @@
     {
       "file": "page-01.webp",
       "cover": true,
+      "back": false,
       "text": [
         "THE AFTERDARK",
         "Episode III: What the Dark Remembers",
@@ -32,6 +33,7 @@
     {
       "file": "page-02.webp",
       "cover": false,
+      "back": false,
       "text": [
         "The Underdark was not dark. Mushrooms the size of houses pulsed blue and violet, glowing moss ran down the walls like rivers, and every drip of water bloomed into rings of green light.",
         "One mushroom, however, took one look at its would-be harvester and said absolutely not, then sucked itself straight back into the ground.",
@@ -56,6 +58,7 @@
     {
       "file": "page-03.webp",
       "cover": false,
+      "back": false,
       "text": [
         "Gloomy and Hiram caught a face-full of giggle-spores.",
         "They crossed the chasm clinging to each other, cackling at absolutely everything. Including the chasm.",
@@ -80,6 +83,7 @@
     {
       "file": "page-04.webp",
       "cover": false,
+      "back": false,
       "text": [
         "Meanwhile, Radek incinerated the remaining enemies with a single, deeply unamused flick of the hand.",
         "Even he admitted the snot rocket was impressive.",
@@ -103,6 +107,7 @@
     {
       "file": "page-05.webp",
       "cover": false,
+      "back": false,
       "text": [
         "Pell tried to help with its stench spray, hit Gloomy instead.",
         "Pell: Sorry. Sorry! Oh, I'm so sorry.",
@@ -129,6 +134,7 @@
     {
       "file": "page-06.webp",
       "cover": false,
+      "back": false,
       "text": [
         "On its body they found a strange painted card: swirling grey fog, with a castle on a cliff on the back. All they could learn was that it came from “a realm that keeps its visitors.”",
         "Then the cavern began to shake.",
@@ -154,6 +160,7 @@
     {
       "file": "page-07.webp",
       "cover": false,
+      "back": false,
       "text": [
         "In a quiet chamber of roots, they found the remains of an adventurer who had come this way long before them and never left. His gear was still there, waiting for someone worthy.",
         "Then came a bell, and a warm, wobbling light.",
@@ -178,6 +185,7 @@
     {
       "file": "page-08.webp",
       "cover": false,
+      "back": false,
       "text": [
         "Then Biscuit spooked.",
         "A fog rolled in, one that didn't feel natural. It moved like it was aware of them. The Feywild's stars winked out one by one. The air turned bitterly cold.",
@@ -196,6 +204,30 @@
       "drawn_at": "2026-11-19T01:34:20Z",
       "usage": {
         "input_tokens": 14134,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-09.webp",
+      "cover": false,
+      "back": true,
+      "text": [
+        "The house was waiting. Next Tuesday, the door."
+      ],
+      "cast": [
+        "biscuit"
+      ],
+      "drawn": true,
+      "drawn_at": "2026-11-22T21:23:56Z",
+      "references": [
+        "template.png",
+        "biscuit.webp",
+        "earlier-page-0.webp",
+        "earlier-page-1.webp"
+      ],
+      "prompt": "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.\nBiscuit (a stout, elderly racing snail in a tiny knitted scarf, placid and unbothered): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nThe LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.\nScene: a complete comic-book page of 1 panels, read left to right, top to bottom. Layout, top to bottom: row 1 is one panel spanning the full width. White gutters, thin black panel borders.\nPanel 1 (row 1, full width): The back cover of the comic book, a single full-page image: a wall of grey fog filling the frame edge to edge, cold and faintly lit from within, and in it, far off and barely there, the silhouette of a lone house among bare trees with one window lit; in the bottom foreground, half-swallowed by the fog, Biscuit the snail with her scarf, looking back the way she came. Empty fog at the top for the caption.  Only Biscuit appears in this panel; no other named character does.  A yellow caption box says exactly: \"The house was waiting. Next Tuesday, the door.\"\nActing: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.\nLettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.\nStyle: 1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics.",
+      "usage": {
+        "input_tokens": 6691,
         "output_tokens": 1372
       }
     }
