@@ -57,7 +57,7 @@ It was addressed to "my most pathetic servant." Its writer wished to be clear th
 
 ## The third floor
 
-The third floor was cold, unlit and thick with dust, and the change was like walking into another house. A suit of armor at the top of the stairs woke as Gloomy reached it and threw him over the railing. Doom took the stairs two at a time and hit the thing so hard, twice, that the second blow was a natural twenty; Radek's last crossbow bolt of the fight was another. The armor folded into a heap and lay still.
+The third floor was cold, unlit and thick with dust, and the change was like walking into another house. A suit of armor at the top of the stairs woke as Gloomy reached it and threw him over the railing. Doom took the stairs two at a time and hit the thing so hard, twice, that the second blow was a natural twenty; Radek's last Eldritch Blast of the fight was another. The armor folded into a heap and lay still.
 
 In the master bedroom's jewelry box, under a platinum necklace worth more than the house, was a second letter, this one to Elizabeth from a woman she had been consulting. Her advice on "the unwanted whore in my home" was good advice indeed, Elizabeth wrote; tonight's ceremony would proceed when the moon was highest, without Mr. Durst, and with such an innocent sacrifice added the ritual might have better results. "Although innocent is not quite the word I would use."
 
