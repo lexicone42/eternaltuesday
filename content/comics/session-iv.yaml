@@ -495,7 +495,9 @@ pages:
           portrait: a stern man with side-whiskers holding a swaddled baby,
           a cold-eyed woman beside him looking at the baby with scorn, two
           smiling children in front. Two suits of armour with wolf-head helms
-          flank the doors. The party looks up at the painting.
+          flank the doors. The party looks up at the painting. Gustav Durst
+          appears ONLY as the painted figure inside the frame, never
+          standing in the room.
         cast: [gustav-durst, doom, sparkly, ruby]
         caption: >-
           Upstairs the family looked down from a portrait: Gustav and
@@ -658,7 +660,9 @@ pages:
           four-poster bed, and above it, in shadow, the hanging shape of a
           man in a black suit, only his polished shoes and a withered hand
           clutching a crumpled note in the lamplight; Radek in the doorway
-          with his orb raised.
+          with his orb raised. Gustav Durst is ONLY the hanged body, seen
+          from the shoes up with his face in shadow; he does not stand in
+          the room.
         cast: [gustav-durst, radek]
         caption: >-
           Gustav Durst had written to his children that he could not tell
