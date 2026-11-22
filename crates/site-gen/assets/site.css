@@ -451,10 +451,18 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .tcard--full .tcard__rows { gap: 0.9rem var(--space-lg); }
 .tcard--full .tcard__rows dt { padding-top: 0.35rem; }
 .tcard__gist { margin: 0; font-size: var(--text-base); line-height: 1.6; color: var(--color-text-secondary); }
-.tcard__doors { margin: var(--space-sm) 0 0; display: flex; gap: var(--space-md); font-size: var(--text-sm); }
-.tcard__door { color: var(--color-accent); text-decoration: none; }
-.tcard__door:hover { text-decoration: underline; }
-.tcard__door--quiet { color: var(--color-text-muted); }
+.tcard--full .tcard__gist { margin-bottom: var(--space-md); padding-bottom: var(--space-md); border-bottom: 1px dashed var(--color-border); color: var(--color-text); }
+.tcard--full .rules { margin: 0; }
+.deck { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0 0 var(--space-lg); }
+.deck__tab { font-family: var(--font-display); font-size: var(--text-md); padding: 0.35rem 0.95rem; border: 1px solid var(--color-border); border-radius: 999px; color: var(--color-text-secondary); text-decoration: none; transition: color 0.2s ease, border-color 0.2s ease; }
+.deck__tab:hover { color: var(--color-text); border-color: var(--color-text-muted); }
+.deck__tab--on { color: var(--ember); border-color: var(--ember); }
+.deck__tab--quiet { margin-left: auto; }
+.fold { border-top: 1px solid var(--color-border); padding-top: var(--space-md); }
+.fold__title { cursor: pointer; font-family: var(--font-display); font-weight: 400; font-size: var(--text-xl); color: var(--ember); list-style: none; margin-bottom: var(--space-md); }
+.fold__title::-webkit-details-marker { display: none; }
+.fold__title::after { content: " \25BE"; font-size: 0.7em; color: var(--color-text-muted); }
+.fold[open] .fold__title::after { content: " \25B4"; }
 .tcard__list { margin: 0; padding-left: 1rem; }
 .tcard__dont { color: var(--ember) !important; }
 dd.tcard__dont { color: var(--color-text) !important; }
@@ -792,4 +800,7 @@ dd.tcard__dont { color: var(--color-text) !important; }
   .tcard__rows dd, .rules, .tcard__stats { color: #111; }
   .tcard__job, .tcard__dont { color: #000 !important; }
   .tcards .tcard:nth-child(even) { page-break-after: always; }
+  .tcard[hidden] { display: block !important; }
+  .deck { display: none; }
+  .fold { display: block; } .fold:not([open]) > *:not(summary) { display: block; }
 }

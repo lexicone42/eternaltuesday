@@ -27,6 +27,7 @@ const SCREEN_JS: &str = include_str!("../assets/screen.js");
 const DREAMS_JS: &str = include_str!("../assets/dreams.js");
 const COMIC_JS: &str = include_str!("../assets/comic.js");
 const BOOK_JS: &str = include_str!("../assets/book.js");
+const PARTY_JS: &str = include_str!("../assets/party.js");
 const LOGIN_JS: &str = include_str!("../assets/login.js");
 const PASSKEYS_JS: &str = include_str!("../assets/passkeys.js");
 
@@ -1413,24 +1414,19 @@ const CARDS: &[Card] = &[
 
 fn card_for(slug: &str) -> Option<&'static Card> { CARDS.iter().find(|c| c.slug == slug) }
 
-/// One player's card: the sheet's numbers in the head, then either the
-/// gist with a door to the full card, or every row.
-fn tactics_card(e: &Entry<Character>, card: &Card, full: bool) -> Markup {
+/// One player's card: the sheet's numbers in the head, the gist, then
+/// every row.
+fn tactics_card(e: &Entry<Character>, card: &Card) -> Markup {
     let c = &e.meta;
     let ac = c.combat.as_ref().and_then(|x| x.ac);
     let hp = c.combat.as_ref().and_then(|x| x.max_hp);
     let dc = c.spellcasting.as_ref().and_then(|x| x.spell_save_dc);
     let atk = c.attacks.iter().filter(|a| a.name != "Spell attack").max_by_key(|a| a.bonus).map(|a| (a.name.clone(), a.bonus, a.damage.clone()));
-    let door = format!("/party/{}", e.slug);
     html! {
-        article class={ "tcard" @if full { " tcard--full" } } id=(e.slug) {
+        article class="tcard tcard--full" id=(e.slug) {
             header class="tcard__head" {
                 div {
-                    @if full {
-                        span class="tcard__name" { (c.name) }
-                    } @else {
-                        a class="tcard__name" href=(door) { (c.name) }
-                    }
+                    a class="tcard__name" href={ "/characters/" (e.slug) } { (c.name) }
                     span class="tcard__job" { (card.job) }
                 }
                 ul class="tcard__stats" {
@@ -1440,8 +1436,8 @@ fn tactics_card(e: &Entry<Character>, card: &Card, full: bool) -> Markup {
                     @if let Some((name, bonus, dmg)) = &atk { li class="tcard__stat--wide" { span { (name) } "+" (bonus) " · " (dmg) } }
                 }
             }
-            @if full {
-                dl class="tcard__rows" {
+            p class="tcard__gist" { (card.gist) }
+            dl class="tcard__rows" {
                     dt { "Every turn" } dd { (card.turn) }
                     dt { "Something big" } dd { (card.big) }
                     dt { "A crowd" } dd { (card.crowd) }
@@ -1452,47 +1448,9 @@ fn tactics_card(e: &Entry<Character>, card: &Card, full: bool) -> Markup {
                     dt { "Remember" } dd { ul class="tcard__list" { @for r in card.remember { li { (r) } } } }
                     dt class="tcard__dont" { "Don't" } dd class="tcard__dont" { (card.dont) }
                     dt { "Works with" } dd { (card.with) }
-                }
-            } @else {
-                p class="tcard__gist" { (card.gist) }
-                p class="tcard__doors" {
-                    a class="tcard__door" href=(door) { "The full card \u{2192}" }
-                    a class="tcard__door tcard__door--quiet" href={ "/characters/" (e.slug) } { "the sheet" }
-                }
             }
         }
     }
-}
-
-/// `/party/<slug>`: one player's full card, at reading size, with the
-/// cards either side of it a step away.
-pub fn party_card_page(pcs: &[&Entry<Character>], index: usize) -> Option<Markup> {
-    let walking: Vec<&Entry<Character>> = pcs.iter().filter(|e| e.meta.status == Status::Active).copied().collect();
-    let e = *walking.get(index)?;
-    let card = card_for(&e.slug)?;
-    let prev = (index > 0).then(|| walking[index - 1]);
-    let next = walking.get(index + 1).copied();
-    let body = html! {
-        div class="page page--narrow" {
-            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", Some("/party")), (&e.meta.name, None)]))
-            header class="phead" {
-                h1 class="ptitle" { (e.meta.name) }
-                p class="psub" { (card.job) ". The numbers are read from " a href={ "/characters/" (e.slug) } { "the sheet" } "; the rest is what to do when the dice are out." }
-            }
-            section class="section tcards" {
-                (tactics_card(e, card, true))
-            }
-            footer class="pfoot" {
-                @if let Some(p) = prev { a class="back" href={ "/party/" (p.slug) } { "\u{2190} " (p.meta.name) } } @else { a class="back" href="/party" { "\u{2190} the party" } }
-                @if let Some(n) = next { a class="back" href={ "/party/" (n.slug) } { (n.meta.name) " \u{2192}" } } @else { a class="back" href="/party" { "the party \u{2192}" } }
-            }
-        }
-    };
-    Some(base(
-        &format!("{} · The Party · The Afterdark", e.meta.name),
-        &format!("{}'s tactics card: what to do every turn, against something big, in a crowd, when someone is down, ambushed, in the dark, and out of slots.", e.meta.name),
-        body,
-    ))
 }
 
 pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
@@ -1501,7 +1459,6 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     let walking: Vec<&Entry<Character>> = pcs.iter().filter(|e| e.meta.status == Status::Active).copied().collect();
     let pcs: &[&Entry<Character>] = &walking;
 
-    let card_for = |slug: &str| CARDS.iter().find(|c| c.slug == slug);
 
     // Skill coverage from the imported sheets.
     let mut skill_map: HashMap<&str, Vec<(&str, &str, Option<i32>, bool)>> = HashMap::new();
@@ -1529,41 +1486,52 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", None)]))
             header class="phead" {
                 h1 class="ptitle" { "The Party" }
-                p class="psub" { "A card for each of you, for when the dice are out. The numbers are read from your sheet; the advice is for the fights this campaign keeps having." }
+                p class="psub" { "A card for each of you, for when the dice are out. The numbers are read from your sheet; the advice is for the fights this campaign keeps having. Arrow keys switch cards." }
             }
 
-            section class="section" {
-                h2 class="section__title" { "Together" }
-                ol class="rules" {
-                    li { strong { "The line." } " Doom and Ohm in front. Gloomy ahead of the light, alone. Radek and Hiram in the lamplight. Sparkly and Ruby behind it." }
-                    li { strong { "Round one." } " Sparkly's Sanctuary. Doom's Sacred Weapon. Radek's Hex and Gloomy's Mark on two different enemies. Only one Bless, and whoever casts it holds it." }
-                    li { strong { "Who to kill." } " The caster or the one giving orders first, from range. Then whatever Doom is holding. Nobody chases." }
-                    li { strong { "Someone's down." } " Sparkly's Healing Word from sixty feet, then Doom's Lay on Hands if he's adjacent, then Hiram's potion. Nobody else goes down to reach them." }
-                    li { strong { "One concentration each." } " Bless: Doom or Sparkly, not both. Radek: Hex, or Hold Person, or Cloud of Daggers. Gloomy: Hunter's Mark. Hiram's circle spells need none." }
-                    li { strong { "The dark." } " Radek and Hiram can't see in it. Sacred Weapon's light, Dancing Lights on the enemy's side of the room, and Sparkly shares Eyes of Night at dawn." }
-                    li { strong { "Before a save spell, a Mind Sliver." } " It takes 1d4 off the target's next save. Hold Person, Command and Sleep all land easier for it." }
-                    li { strong { "Leaving." } " Hiram Misty Steps. Ohm covers the door. Gloomy was never there." }
+            nav class="deck" aria-label="Cards" {
+                @for e in pcs {
+                    @if card_for(&e.slug).is_some() {
+                        a class="deck__tab" href={ "#" (e.slug) } { (e.meta.name.split(' ').next().unwrap_or(&e.meta.name)) }
+                    }
                 }
+                a class="deck__tab deck__tab--quiet" href="#together" { "Together" }
             }
 
             section class="section tcards" {
-                h2 class="section__title" { "The Cards" }
-                p class="lede" { "Each opens to the full card: every turn, something big, a crowd, someone's down, ambushed, in the dark, out of slots." }
                 @for e in pcs {
-                    @if let Some(card) = card_for(&e.slug) { (tactics_card(e, card, false)) }
+                    @if let Some(card) = card_for(&e.slug) { (tactics_card(e, card)) }
+                }
+                article class="tcard tcard--full" id="together" {
+                    header class="tcard__head" {
+                        div {
+                            span class="tcard__name" { "Together" }
+                            span class="tcard__job" { "The eight rules" }
+                        }
+                    }
+                    ol class="rules" {
+                        li { strong { "The line." } " Doom and Ohm in front. Gloomy ahead of the light, alone. Radek and Hiram in the lamplight. Sparkly and Ruby behind it." }
+                        li { strong { "Round one." } " Sparkly's Sanctuary. Doom's Sacred Weapon. Radek's Hex and Gloomy's Mark on two different enemies. Only one Bless, and whoever casts it holds it." }
+                        li { strong { "Who to kill." } " The caster or the one giving orders first, from range. Then whatever Doom is holding. Nobody chases." }
+                        li { strong { "Someone's down." } " Sparkly's Healing Word from sixty feet, then Doom's Lay on Hands if he's adjacent, then Hiram's potion. Nobody else goes down to reach them." }
+                        li { strong { "One concentration each." } " Bless: Doom or Sparkly, not both. Radek: Hex, or Hold Person, or Cloud of Daggers. Gloomy: Hunter's Mark. Hiram's circle spells need none." }
+                        li { strong { "The dark." } " Radek and Hiram can't see in it. Sacred Weapon's light, Dancing Lights on the enemy's side of the room, and Sparkly shares Eyes of Night at dawn." }
+                        li { strong { "Before a save spell, a Mind Sliver." } " It takes 1d4 off the target's next save. Hold Person, Command and Sleep all land easier for it." }
+                        li { strong { "Leaving." } " Hiram Misty Steps. Ohm covers the door. Gloomy was never there." }
+                    }
                 }
             }
 
             @if !skill_rows.is_empty() {
-                section class="section" {
-                    h2 class="section__title" { "Who rolls what" }
+                details class="section fold" {
+                    summary class="fold__title" { "Who rolls what" }
                     ul class="skills-grid" {
                         @for (skill, who) in &skill_rows {
                             li class="skillrow" {
                                 span class="skillrow__name" { (skill) }
                                 span class="skillrow__who" {
                                     @for (i, (name, slug, bonus, expertise)) in who.iter().enumerate() {
-                                        @if i > 0 { span class="skillrow__sep" { " · " } }
+                                        @if i > 0 { span class="skillrow__sep" { " \u{b7} " } }
                                         a class="skillrow__link" href={ "/characters/" (slug) } {
                                             (name)
                                             @if let Some(b) = bonus { " +" (b) }
@@ -1579,6 +1547,8 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                     }
                 }
             }
+
+            script { (PreEscaped(PARTY_JS)) }
 
             footer class="pfoot" {
                 a class="back" href="/reference" { "\u{2190} reference" }
@@ -2415,6 +2385,23 @@ mod tests {
     /// A character's profile lists the comic pages they were drawn on, each
     /// linking into the reader at that page; a character drawn nowhere has
     /// no such section.
+    #[test]
+    fn the_party_page_deals_one_card_per_walking_member() {
+        use crate::models::Character;
+        let pc = |slug: &str, name: &str, status: &str| {
+            let meta: Character = yaml_serde::from_str(&format!("name: {name}\nsubtype: pc\nstatus: {status}\n")).unwrap();
+            crate::content::Entry { slug: slug.into(), meta, body_html: String::new() }
+        };
+        let pcs = [pc("radek", "Radek", "active"), pc("grozz", "Grozz Ulmhauer", "inactive")];
+        let refs: Vec<&crate::content::Entry<Character>> = pcs.iter().collect();
+        let html = party_page(&refs).into_string();
+        assert!(html.contains(r##"<a class="deck__tab" href="#radek">Radek</a>"##), "{html}");
+        assert!(html.contains(r#"<article class="tcard tcard--full" id="radek">"#));
+        assert!(html.contains(r#"id="together""#), "the rules are a card too");
+        assert!(!html.contains("grozz"), "a departed member has no card");
+        assert!(html.contains("hashchange"), "the switcher script rides along");
+    }
+
     #[test]
     fn a_profile_links_to_the_pages_its_character_is_drawn_on() {
         use crate::models::{Character, ComicAppearance};

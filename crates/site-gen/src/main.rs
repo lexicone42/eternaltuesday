@@ -410,13 +410,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "spells", templates::spells_index(&spells))?;
     write_page(&out, "glossary", templates::glossary_index(&glossary))?;
     write_page(&out, "party", templates::party_page(&pcs))?;
-    pages += 1;
-    for (i, e) in pcs.iter().filter(|e| e.meta.status == site_gen::models::Status::Active).enumerate() {
-        if let Some(page) = templates::party_card_page(&pcs, i) {
-            write_page(&out, &format!("party/{}", e.slug), page)?;
-            pages += 1;
-        }
-    }
     write_page(&out, "eternal-tuesday", templates::tuesday_page())?;
     write_page(&out, "mcgloomface", templates::mcgloomface_page())?;
     write_page(&out, "search", templates::search_page(search.len()))?;
