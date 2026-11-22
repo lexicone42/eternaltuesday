@@ -42,7 +42,9 @@ Ahead, a large house sat alone off the road, and a child was crying.
 
 Two children stood on the porch. The girl was about ten and did the talking: her name was Rose, this was her little brother Thorn, there was a monster in the basement, their parents had gone down to deal with it as they sometimes had to, the screams tonight had been very loud, and their baby brother was alone in the nursery on the third floor. Would the strangers please go in and get him? They themselves were not allowed inside.
 
-Doom cast his senses wide for evil and felt only that something was off. Radek summoned a hawk and left it on the porch rail to watch the children, with orders to shriek if anything happened. Ruby offered Ohm and then thought better of it. Hiram, in a spirit of inquiry, poked one of the children with a stick. They went in.
+They looked solid enough to take by the hand. They were not. The house had made them: images of the two living children it remembered, worn like a face. There was nothing evil in them, because there was nothing in them at all, which is why Doom's senses found only that something was off.
+
+Doom cast his senses wide for evil and felt only that. Radek summoned a hawk and left it on the porch rail to watch the children, with orders to shriek if anything happened. Ruby offered Ohm and then thought better of it. Hiram, in a spirit of inquiry, poked one of the children with a stick. They went in.
 
 The ground floor was a tidy, well-kept lie. A shield in the foyer bore a golden windmill on a red field; Ruby knew a family crest when she saw one. The main hall had a black marble fireplace, a red marble staircase, and walls carved with vines and nymphs that, when Gloomy crept close with his eyes unlocked, turned out to be serpents and skulls. There was no dust anywhere. The kitchen had fresh food in it and ash in the oven. Sparkly took cheese. Gloomy took garlic. Radek found a pipe rack and some mildly wacky tobacco and tried it, for science, and pronounced it musty. Hiram opened a cabinet with a javelin at arm's length and found three crossbows and sixty bolts, which were shared out among people who had never needed a crossbow before and suspected they might.
 
@@ -118,7 +120,7 @@ Rose and Thorn came drifting in. Rose thanked them for destroying the monster an
 
 And then they were somewhere else: at a long table in a castle, a lavish feast in front of them, eating, with no memory of sitting down.
 
-They woke in the mud of a cul-de-sac on a lonely road, under a sky with no stars in it, where the house had been. There was no house. There had never been one. Somewhere beyond the trees was a village, and beyond that, the realm that keeps its visitors.
+They woke in the mud of a cul-de-sac on a lonely road, under a sky with no stars in it, where the house had been. There was no house. It had stood there, every floor of it, and they had bled in it; the feast was the only dream. Now there was mud and weeds. The Dursts had called it Durst Manor. It has another name, and the name is Death House. Somewhere beyond the trees was a village, and beyond that, the realm that keeps its visitors.
 
 The party has reached Level 4.
 

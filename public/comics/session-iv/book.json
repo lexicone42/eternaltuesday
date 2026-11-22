@@ -588,7 +588,7 @@
       "text": [
         "Walter Durst had been dead a long time. He had died of hunger.",
         "And then they were somewhere else: at a long table in a castle, a lavish feast in front of them, eating, with no memory of sitting down.",
-        "There was no house. There had never been one. The party has reached Level 4."
+        "There was no house. It had stood there, every floor of it, and they had bled in it; the feast was the only dream. The party has reached Level 4."
       ],
       "cast": [
         "hiram",
@@ -602,9 +602,28 @@
         "ohm"
       ],
       "drawn": true,
-      "drawn_at": "2026-11-22T02:53:57Z",
+      "drawn_at": "2026-11-22T08:11:29Z",
+      "references": [
+        "template.png",
+        "hiram.jpeg",
+        "rose-durst.webp",
+        "thorn-durst.webp",
+        "doom.jpeg",
+        "gloomy.webp",
+        "radek.webp",
+        "rhylfryn.jpeg",
+        "ruby-figurine.webp",
+        "ohm.webp",
+        "hiram-poses.webp",
+        "rose-durst-poses.webp",
+        "thorn-durst-poses.webp",
+        "doom-poses.webp",
+        "earlier-page-0.webp",
+        "earlier-page-1.webp"
+      ],
+      "prompt": "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.\nHiram Hibernia Hellion (small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, a wooden flute tucked through his belt (not in his hands unless the scene says so), a staff and a javelin): match the reference image.\nRose Durst (a solemn human girl of about ten in a faded grey pinafore over a white blouse, dark hair in two braids with ribbons, buttoned boots; pale-skinned, old-fashioned, too composed for her age): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nThorn Durst (a human boy of about eight in a brown waistcoat, white shirt and short trousers, dark tousled hair, tear-streaked round face, always half hidden behind his sister): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nDoom McGloomface (drow paladin, long white hair, dark grey skin, chainmail and breastplate with a crescent-moon emblem, blue cloak, a blue crescent-moon shield and a silvered longsword): match the reference image.\nGloomy McGloomface (drow ranger, Doom's brother, white hair under a dark hood, dark grey skin, ragged dark cloak, longbow and quiver, a light crossbow, watchful and deadpan): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nRadek (human warlock, a man of about twenty-seven, tousled black hair, sharp tired eyes, clean-shaven, no beard; dark hooded robes with worn gold trim; carries a glowing red crackled orb): match the reference image.\nSparkly McTwilight (drow cleric, a tall man with slate-blue skin, white hair swept up and back, golden eyes, pale ritual markings across his face, chain shirt under a dark mantle, a holy symbol of a crescent moon at his chest, warhammer): match the reference image.\nRuby Silverstich (half-elf artificer, a tall young woman with olive skin, green eyes and pointed ears; strawberry-blonde hair in two buns with round brass goggles pushed up on her forehead, brass disc earrings; a dark knitted scarf over a mustard-yellow tinkerer's coat with two rows of brass buttons, a tool belt hung with teal glass flasks, a brass gauntlet with pale green gem lights on her left hand, brass-rimmed shin plates, brown boots; a boxy brass-and-steel smith's hammer with pink gems, a light crossbow strapped to a backpack): match the reference image.\nOhm (a steel defender construct, an animal-like machine with no humanoid body or face: a sphere of hammered copper and brass the size of a large dog, a single round eye like the bowl of a ladle set into the front, four articulated crab-like legs, shifting plates; it can draw its legs in and roll as a ball; worn and dented): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nExpression and pose sheets are also provided for Hiram Hibernia Hellion, Rose Durst, Thorn Durst, Doom McGloomface: draw them with that range, a different attitude and expression in every panel, never a stock standing pose.\nThe LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.\nScene: a complete comic-book page of 3 panels, read left to right, top to bottom. Layout, top to bottom: row 1 has two equal panels side by side; row 2 is one panel spanning the full width. White gutters, thin black panel borders.\nPanel 1 (row 1, left): The dais, quiet: the flesh gone back into its alcove, a small swaddled shape lying on the stone, Hiram kneeling beside it with two fingers at its throat and his head bowed; Rose and Thorn's blue ghosts drifting in at the edge of the panel.  Only Hiram Hibernia Hellion, Rose Durst, Thorn Durst appear in this panel; no other named character does.  A yellow caption box says exactly: \"Walter Durst had been dead a long time. He had died of hunger.\"\nPanel 2 (row 1, right): A dream: the party seated at a vast candlelit table in a castle hall, heaped with a lavish feast, eating in a daze; the high-backed chair at the far end of the table is empty and in shadow.  Only Doom McGloomface, Gloomy McGloomface, Radek, Hiram Hibernia Hellion, Sparkly McTwilight, Ruby Silverstich appear in this panel; no other named character does.  A yellow caption box says exactly: \"And then they were somewhere else: at a long table in a castle, a lavish feast in front of them, eating, with no memory of sitting down.\"\nPanel 3 (row 2, full width): A wide final panel: grey dawn, the party waking in the mud of an empty cul-de-sac at the end of the lonely road, bare trees, fog, and where the house stood there is nothing but weeds; Ruby sits up first with Ohm nudging her; a hawk circles over an empty patch of ground.  Only Doom McGloomface, Gloomy McGloomface, Radek, Hiram Hibernia Hellion, Sparkly McTwilight, Ruby Silverstich, Ohm appear in this panel; no other named character does.  A yellow caption box says exactly: \"There was no house. It had stood there, every floor of it, and they had bled in it; the feast was the only dream. The party has reached Level 4.\"\nActing: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.\nLettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.\nStyle: 1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics.",
       "usage": {
-        "input_tokens": 22215,
+        "input_tokens": 22234,
         "output_tokens": 1372
       }
     },

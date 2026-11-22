@@ -4,7 +4,7 @@ type: character
 subtype: npc
 status: dead
 visibility: public
-description: About eight, and crying. The crying the party followed through the fog was his, not the baby's.
+description: About eight, and crying. The crying the party followed through the fog was his, not the baby's. On the porch he was an image the house made of the living boy; his ghost was upstairs.
 race: Human (ghost)
 relationships:
   - entity: rose-durst

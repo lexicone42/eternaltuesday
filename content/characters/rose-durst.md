@@ -4,7 +4,7 @@ type: character
 subtype: npc
 status: dead
 visibility: public
-description: About ten, and doing the talking. Met the party on the porch of a house that was not there, and asked them to find her baby brother. She had been dead a long time, and a part of her knew.
+description: About ten, and doing the talking. Met the party on the porch as an image the house had made of her living self, solid to the eye and hollow all through, and asked them to find her baby brother. She had been dead a long time, and a part of her knew.
 race: Human (ghost)
 relationships:
   - entity: thorn-durst
@@ -27,6 +27,8 @@ tags:
 ---
 
 Rosavelda Durst, in the will. Rose on the porch.
+
+The girl on the porch was not her ghost. The house projected the living Rose it remembered, a thing with her face and her voice and nothing behind them, which is why she was neither good nor evil to Doom's senses and why a stick went through her manners but not her. Her ghost, blue and translucent, waited upstairs with her memories.
 
 She let the party in because she did not remember what had happened to her, and when she remembered, she apologised for it. Her parents locked her and Thorn in their room while they dealt with the monster. The screams were the monster, their mother said. Margaret was supposed to come. There was no food.
 

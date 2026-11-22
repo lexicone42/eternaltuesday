@@ -3,7 +3,7 @@ name: Durst Manor
 subtype: manor
 status: unknown
 visibility: public
-description: A large house alone off a lonely road, with a child crying on the porch. Three tidy, dustless floors of windmill crests and carved wolves; a fourth under dust; an attic with a trunk in it; and under a dollhouse, a shaft down to a crypt, a cult, a well full of offal, and a dais. In the morning there was no house.
+description: Death House. A large house alone off a lonely road, with a child crying on the porch. Three tidy, dustless floors of windmill crests and carved wolves; a fourth under dust; an attic with a trunk in it; and under a dollhouse, a shaft down to a crypt, a cult, a well full of offal, and a dais. In the morning it was gone.
 parentLocation: the-lonely-road
 terrain: a ghost house, four storeys and a cellar, surrounded by fog that pushed inward
 controlledBy: priests-of-osybus
@@ -25,4 +25,4 @@ The ground floor was a well-kept lie: fresh food in the pantry, ash in the oven,
 
 Radek played the harpsichord and nothing happened. Hiram poked a ghost child with a stick and nothing happened. A suit of armor threw Gloomy over a railing, and that happened.
 
-It is on the chronicle's maps as a place the party has been and cannot go back to. When they woke, the cul-de-sac was empty, and had been for a long time.
+The Dursts called it Durst Manor. The DM calls it Death House, and so does the chronicle from here. It was real: every floor, every wound, the crypt and the cult and the thing on the dais. Only the feast at the end was a vision. When the party woke in the cul-de-sac the house was gone, and the ground where it had stood looked as if it had been empty a long time.
