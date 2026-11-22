@@ -53,6 +53,9 @@ pub struct Script {
     pub template: bool,
     #[serde(default)]
     pub cast: BTreeMap<String, Member>,
+    /// May be empty for a cast-only file, which `comic sheets` accepts;
+    /// `check` (and so `draw`) still requires at least one page.
+    #[serde(default)]
     pub pages: Vec<Page>,
 }
 
@@ -165,11 +168,20 @@ impl Member {
 
 impl Script {
     /// The prompt for a character model sheet: a turnaround the pages can
-    /// match, for anyone without a portrait.
-    pub fn sheet_prompt(&self, slug: &str) -> Result<String, String> {
+    /// match. When the member has a portrait it rides along as the
+    /// reference (a figurine or painted portrait becomes the canonical
+    /// design); otherwise the look alone is the design.
+    pub fn sheet_prompt(&self, slug: &str, base: &Path) -> Result<(String, Vec<RefSource>), String> {
         let m = self.cast.get(slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
         let style = self.style_text()?;
-        Ok(format!("Scene: a character model sheet for an animated series, on a plain flat light-grey background: {}. Full-body front view, three-quarter view and back view standing side by side in a neutral pose, plus two head close-ups with different expressions. Design: {}. Same character in every view, same costume, same proportions. No text, labels, or lettering anywhere.\nStyle: {style}", m.name, m.look.trim_end_matches('.')))
+        let (grounding, refs) = match m.grounding(slug, base) {
+            Grounding::Portrait(src) => (
+                "Match the character in the reference image exactly: same face, hair, ears, skin, costume, gear and proportions, redrawn in the style below. ",
+                vec![src],
+            ),
+            _ => ("", vec![]),
+        };
+        Ok((format!("{grounding}Scene: a character model sheet for an animated series, on a plain flat light-grey background: {}. Full-body front view, three-quarter view and back view standing side by side in a neutral pose, plus two head close-ups with different expressions. Design: {}. Same character in every view, same costume, same proportions. No text, labels, or lettering anywhere.\nStyle: {style}", m.name, m.look.trim_end_matches('.')), refs))
     }
 
     /// Cast members with neither portrait nor sheet, in script order.
@@ -704,8 +716,12 @@ pages:
         assert!(c.text.starts_with(TEMPLATE_NOTE), "{}", c.text);
         assert!(c.text.contains("Gerald (a frog.): match the character model sheet"));
         assert_eq!(c.refs[1], RefSource::Path(dir.join("sheets/gerald.webp")));
-        let prompt = s.sheet_prompt("gerald").unwrap();
+        let (prompt, refs) = s.sheet_prompt("gerald", &dir).unwrap();
         assert!(prompt.contains("character model sheet") && prompt.contains("Gerald") && prompt.contains("No text"));
+        assert!(refs.is_empty() && !prompt.contains("reference image"), "a look-only member has no reference");
+        let (prompt, refs) = s.sheet_prompt("radek", &dir).unwrap();
+        assert!(prompt.starts_with("Match the character in the reference image"), "{prompt}");
+        assert_eq!(refs, vec![RefSource::Path(dir.join("refs/radek.webp"))]);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(script().unsheeted(Path::new("/nowhere")), vec!["gerald".to_string()]);
     }

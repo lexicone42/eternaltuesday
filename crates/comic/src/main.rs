@@ -143,16 +143,22 @@ async fn sheets(path: &Path, args: &[String]) -> i32 {
         Some(slug) => vec![slug],
         None => script.unsheeted(&base),
     };
-    if todo.is_empty() { println!("every cast member has a portrait or a sheet"); return 0; }
+    if todo.is_empty() { println!("every cast member has a portrait or a sheet (use --only <slug> to draw a sheet from a portrait)"); return 0; }
     let dir = base.join("sheets");
     if !dry { if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1; } }
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
     let mut failed = 0;
     for slug in todo {
-        let prompt = match script.sheet_prompt(&slug) { Ok(p) => p, Err(e) => { eprintln!("{e}"); failed += 1; continue; } };
-        if dry { println!("=== sheet {slug}\n{prompt}\n"); continue; }
+        let (prompt, sources) = match script.sheet_prompt(&slug, &base) { Ok(p) => p, Err(e) => { eprintln!("{e}"); failed += 1; continue; } };
+        if dry { println!("=== sheet {slug} ({} refs)\n{prompt}\n", sources.len()); continue; }
+        let mut refs = vec![];
+        let mut ok = true;
+        for src in &sources {
+            match load_ref(&http, src).await { Ok(r) => refs.push(r), Err(e) => { eprintln!("sheet {slug}: reference {src:?}: {e}"); ok = false; } }
+        }
+        if !ok { failed += 1; continue; }
         let t0 = Instant::now();
-        match draw(&http, &prompt, &[], "1536x1024", "high", script.compression).await {
+        match draw(&http, &prompt, &refs, "1536x1024", "high", script.compression).await {
             Ok((bytes, usage)) => {
                 let file = dir.join(format!("{slug}.webp"));
                 if let Err(e) = std::fs::write(&file, &bytes) { eprintln!("{}: {e}", file.display()); failed += 1; continue; }

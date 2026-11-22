@@ -1,0 +1,14 @@
+# The Afterdark cast, for model sheets ahead of an episode: `comic sheets
+# content/comics/cast.yaml --only <slug>` draws sheets/<slug>.webp from the
+# member's portrait (or look). Episode scripts carry their own cast blocks;
+# copy a look from here when a character first appears.
+title: The Afterdark
+style: eclipse
+styles:
+  eclipse: "1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics."
+
+cast:
+  ruby:
+    name: Ruby Silverstich
+    look: "half-elf artificer, a tall young woman with olive skin, green eyes and pointed ears; strawberry-blonde hair gathered into two buns with round brass goggles pushed up on her forehead, brass disc earrings; a dark knitted scarf over a mustard-yellow tinkerer's coat with two rows of brass buttons, a tool belt hung with teal glass potion flasks, a brass gauntlet studded with pale green gem lights on her left hand, brass-rimmed knee and shin plates, brown leather boots; a boxy brass-and-steel smith's hammer with pink gems in the right hand, a coil of rope, a light crossbow strapped to a backpack over her shoulder"
+    portrait: ../../public/img/ruby-figurine.webp
