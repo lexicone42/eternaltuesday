@@ -109,7 +109,7 @@ Radek read its thoughts, spending his last spell to do it, and learned exactly w
 
 Gloomy shot first, and well. Radek set it alight. Doom went in with the sword. Sparkly's moonbeam fell on it and burned. Ruby parked Ohm in front of her cleric and went in with the hammer. Then the mound breathed, and the two shortest people in the room went down at once: Hiram on the floor, Doom beside him, both making death saves in a basement under a house that was not there. Sparkly let his moonbeam go to pull Doom back with a word. Ruby, improvising with a tinkerer's instinct and a 17, built a flash in her hand and threw it, and the thing reeled, half blind, long enough. Doom, back on his feet with a potion in him, hit it. Gloomy's radiant bolt hit it. Hiram, stabilized at one hit point and Sparkly's temporary seven, lay very still and let them. Sparkly's second channel wrapped the whole party in twilight again, and then his guiding bolt struck it for twenty-two, and the flesh shrank back into its alcove and let go.
 
-The baby fell onto the stone of the dais and did not move. Radek knelt and rolled a nineteen on the only medicine check that mattered. Walter Durst had been dead a long time. He had died of hunger.
+The baby fell onto the stone of the dais and did not move. Hiram knelt and rolled a nineteen on the only medicine check that mattered. Walter Durst had been dead a long time. He had died of hunger.
 
 ## The feast
 
