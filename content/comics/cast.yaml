@@ -12,3 +12,6 @@ cast:
     name: Ruby Silverstich
     look: "half-elf artificer, a tall young woman with olive skin, green eyes and pointed ears; strawberry-blonde hair gathered into two buns with round brass goggles pushed up on her forehead, brass disc earrings; a dark knitted scarf over a mustard-yellow tinkerer's coat with two rows of brass buttons, a tool belt hung with teal glass potion flasks, a brass gauntlet studded with pale green gem lights on her left hand, brass-rimmed knee and shin plates, brown leather boots; a boxy brass-and-steel smith's hammer with pink gems in the right hand, a coil of rope, a light crossbow strapped to a backpack over her shoulder"
     portrait: ../../public/img/ruby-figurine.webp
+  ohm:
+    name: Ohm
+    look: "a steel defender construct, an animal-like machine with no humanoid body or face: a sphere of hammered copper and brass about the size of a large dog, with a single round eye like the bowl of a ladle set into the front, four articulated crab-like legs it walks on, and shifting plates and tucked-away bits of mechanism; it can draw its legs inside and roll as a ball; worn and dented, built from heavy scrap in a repair shop"
