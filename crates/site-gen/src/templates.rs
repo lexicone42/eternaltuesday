@@ -1422,6 +1422,12 @@ fn tactics_card(e: &Entry<Character>, card: &Card) -> Markup {
     let hp = c.combat.as_ref().and_then(|x| x.max_hp);
     let dc = c.spellcasting.as_ref().and_then(|x| x.spell_save_dc);
     let atk = c.attacks.iter().filter(|a| a.name != "Spell attack").max_by_key(|a| a.bonus).map(|a| (a.name.clone(), a.bonus, a.damage.clone()));
+    let init = c.combat.as_ref().and_then(|x| x.initiative);
+    let slots: Option<String> = c.spellcasting.as_ref().and_then(|sc| {
+        if let Some(p) = &sc.pact_slots { return Some(format!("{}\u{d7}L{}", p.total, p.level)); }
+        let v: Vec<String> = sc.spell_slots.iter().map(|x| x.total.to_string()).collect();
+        (!v.is_empty()).then(|| v.join("/"))
+    });
     html! {
         details class="tcard" id=(e.slug) {
             summary class="tcard__sum" {
@@ -1433,7 +1439,9 @@ fn tactics_card(e: &Entry<Character>, card: &Card) -> Markup {
                     ul class="tcard__stats" {
                         @if let Some(ac) = ac { li { span { "AC" } (ac) } }
                         @if let Some(hp) = hp { li { span { "HP" } (hp) } }
-                        @if let Some(dc) = dc { li { span { "Save DC" } (dc) } }
+                        @if let Some(i) = init { li { span { "Init" } @if i >= 0 { "+" } (i) } }
+                        @if let Some(dc) = dc { li { span { "DC" } (dc) } }
+                        @if let Some(sl) = &slots { li { span { "Slots" } (sl) } }
                         @if let Some((name, bonus, dmg)) = &atk { li class="tcard__stat--wide" { span { (name) } "+" (bonus) " \u{b7} " (dmg) } }
                     }
                 }
@@ -1511,6 +1519,30 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 p class="lede" { "The line under the name is the whole card. Open it for every turn, something big, a crowd, someone's down, ambushed, in the dark, out of slots." }
                 @for e in pcs {
                     @if let Some(card) = card_for(&e.slug) { (tactics_card(e, card)) }
+                }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "By situation" }
+                p class="lede" { "The same cards, cut the other way: open the moment and read everyone's answer at once." }
+                @let moments: [(&str, fn(&Card) -> &'static str); 7] = [
+                    ("Every turn", |c| c.turn), ("Something big", |c| c.big), ("A crowd", |c| c.crowd),
+                    ("Someone's down", |c| c.down), ("Ambushed", |c| c.ambush), ("In the dark", |c| c.dark), ("Out of slots", |c| c.empty),
+                ];
+                div class="moments" {
+                    @for (title, pick) in moments.iter() {
+                        details class="moment" id={ "when-" (title.to_lowercase().replace(|ch: char| !ch.is_ascii_alphanumeric(), "-")) } {
+                            summary class="moment__title" { (title) }
+                            dl class="moment__rows" {
+                                @for e in pcs {
+                                    @if let Some(card) = card_for(&e.slug) {
+                                        dt { a href={ "#" (e.slug) } { (e.meta.name.split(' ').next().unwrap_or(&e.meta.name)) } }
+                                        dd { (pick(card)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -2391,6 +2423,7 @@ mod tests {
         let together = html.find("Together").unwrap();
         assert!(together < html.find(r#"id="radek""#).unwrap(), "the team rules lead");
         assert!(html.contains("tcard__gist"), "each card opens from its gist");
+        assert!(html.contains(r#"id="when-someone-s-down""#), "every moment is a view across the party");
         assert!(!html.contains("grozz"), "a departed member has no card");
         assert!(html.contains("hashchange"), "a hash link opens its card");
     }

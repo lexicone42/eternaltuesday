@@ -463,6 +463,18 @@ dd.tcard__dont { color: var(--color-text) !important; }
 .tcard__foot a { color: var(--color-text-muted); text-decoration: none; }
 .tcard__foot a:hover { color: var(--color-accent); }
 @media (max-width: 480px) { .tcard__rows { grid-template-columns: 1fr; gap: 0.1rem 0; } .tcard__rows dd { margin-bottom: 0.6rem; } }
+.moments { display: grid; gap: 2px; }
+.moment { border-bottom: 1px solid var(--color-border); }
+.moment__title { list-style: none; cursor: pointer; padding: 0.7rem 0; font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-text); }
+.moment__title::-webkit-details-marker { display: none; }
+.moment__title::after { content: " \25BE"; font-size: 0.65em; color: var(--color-text-muted); }
+.moment[open] .moment__title::after { content: " \25B4"; }
+.moment__rows { display: grid; grid-template-columns: 6rem 1fr; gap: 0.7rem var(--space-md); margin: 0; padding: 0.2rem 0 var(--space-md); }
+.moment__rows dt { font-family: var(--font-display); font-size: var(--text-md); padding-top: 0.1rem; }
+.moment__rows dt a { color: var(--ember); text-decoration: none; }
+.moment__rows dt a:hover { text-decoration: underline; }
+.moment__rows dd { margin: 0; font-size: var(--text-base); line-height: 1.6; color: var(--color-text-secondary); }
+@media (max-width: 480px) { .moment__rows { grid-template-columns: 1fr; gap: 0.1rem 0; } .moment__rows dd { margin-bottom: 0.6rem; } }
 .fold { border-top: 1px solid var(--color-border); padding-top: var(--space-md); }
 .fold__title { cursor: pointer; font-family: var(--font-display); font-weight: 400; font-size: var(--text-xl); color: var(--ember); list-style: none; margin-bottom: var(--space-md); }
 .fold__title::-webkit-details-marker { display: none; }
@@ -801,6 +813,7 @@ dd.tcard__dont { color: var(--color-text) !important; }
   .tcard__rows dd, .rules, .tcard__stats, .tcard__gist { color: #111; }
   .tcard__job, .tcard__dont { color: #000 !important; }
   .tcard:not([open]) > *:not(summary), .fold:not([open]) > *:not(summary) { display: block; }
+  .moments { display: none; }
   .tcard__more { display: none; }
 }
 }
