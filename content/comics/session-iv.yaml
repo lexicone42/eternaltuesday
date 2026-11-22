@@ -860,7 +860,8 @@ pages:
           Level 4.
 
   # ================= Back cover =================
-  - rows: [1]
+  - back: true
+    rows: [1]
     panels:
       - scene: >-
           The back cover of the comic book, a single full-page image: grey

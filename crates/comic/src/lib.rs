@@ -102,6 +102,10 @@ pub struct Member {
 pub struct Page {
     #[serde(default)]
     pub cover: bool,
+    /// The back cover: an ordinary panel page that must end the book, so
+    /// the printer pads blanks before it, not after.
+    #[serde(default)]
+    pub back: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -290,6 +294,9 @@ impl Script {
                 }
                 if panel.caption.as_deref().is_some_and(|c| c.contains('"')) { errs.push(format!("page {n} panel {k}: a caption may not contain a double quote")); }
             }
+        }
+        if let Some(k) = self.pages.iter().position(|p| p.back) {
+            if k + 1 != self.pages.len() { errs.push(format!("page {}: a back cover must be the last page", k + 1)); }
         }
         errs
     }
@@ -572,6 +579,8 @@ pub struct BookPage {
     pub file: String,
     #[serde(default)]
     pub cover: bool,
+    #[serde(default)]
+    pub back: bool,
     /// Every word lettered on the page, in reading order (alt text).
     pub text: Vec<String>,
     /// Who is drawn on the page: the campaign's ids (`character:` when set,
@@ -618,7 +627,7 @@ impl Book {
             for panel in &p.panels { for k in &panel.cast { credit(k); } for l in &panel.say { credit(&l.who); } }
             let old = existing.and_then(|b| b.pages.iter().find(|q| q.file == file));
             BookPage {
-                file, cover: p.cover, text, cast,
+                file, cover: p.cover, back: p.back, text, cast,
                 drawn: old.map_or(false, |o| o.drawn),
                 drawn_at: old.and_then(|o| o.drawn_at.clone()),
                 references: old.map(|o| o.references.clone()).unwrap_or_default(),

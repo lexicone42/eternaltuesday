@@ -61,10 +61,17 @@ const BLEED: f64 = 9.0;
 /// a multiple of four with `None`). Each entry is one side of one sheet:
 /// `(left, right)`; sides alternate front, back, front, back. Printed
 /// duplex with a short-edge flip, folded in the middle, the pages read
-/// in order.
-pub fn saddle_order(n: usize) -> Vec<(Option<usize>, Option<usize>)> {
+/// in order. With `back_cover`, the blanks go before the last page so it
+/// stays on the outside.
+pub fn saddle_order(n: usize, back_cover: bool) -> Vec<(Option<usize>, Option<usize>)> {
     let total = (n + 3) / 4 * 4;
-    let page = |p: usize| if p <= n { Some(p) } else { None };
+    let page = |p: usize| -> Option<usize> {
+        if back_cover && total > n {
+            if p == n { return None; }
+            if p == total { return Some(n); }
+        }
+        (p <= n).then_some(p)
+    };
     let mut sides = Vec::with_capacity(total / 2);
     for i in 0..total / 4 {
         sides.push((page(total - 2 * i), page(1 + 2 * i)));
@@ -172,7 +179,8 @@ pub fn print_book(dir: &Path, book: &Book, opts: &PrintOptions) -> Result<(Vec<u
         summary = format!("{} pages in reading order at {:.3}x{:.2} in{}", images.len(), trim.0 / 72.0, trim.1 / 72.0,
             if opts.bleed { " plus 0.125 in bleed" } else { "" });
     } else {
-        let sides = saddle_order(images.len());
+        let back_cover = book.pages.last().is_some_and(|p| p.back);
+        let sides = saddle_order(images.len(), back_cover);
         let (sw, sh) = opts.sheet.size();
         let x0 = (sw - 2.0 * trim.0) / 2.0;
         let y0 = (sh - trim.1) / 2.0;
@@ -221,9 +229,13 @@ mod tests {
 
     #[test]
     fn saddle_order_reads_in_sequence_after_folding() {
-        assert_eq!(saddle_order(8), vec![(Some(8), Some(1)), (Some(2), Some(7)), (Some(6), Some(3)), (Some(4), Some(5))]);
+        assert_eq!(saddle_order(8, false), vec![(Some(8), Some(1)), (Some(2), Some(7)), (Some(6), Some(3)), (Some(4), Some(5))]);
+        // A back cover keeps the outside: 7 pages pad to 8 with the blank
+        // inside, before page 7.
+        assert_eq!(saddle_order(7, true), vec![(Some(7), Some(1)), (Some(2), None), (Some(6), Some(3)), (Some(4), Some(5))]);
+        assert_eq!(saddle_order(8, true), saddle_order(8, false), "nothing to pad, nothing moves");
         // 26 pages pad to 28: the last two slots are blank.
-        let s = saddle_order(26);
+        let s = saddle_order(26, false);
         assert_eq!(s.len(), 14);
         assert_eq!(s[0], (None, Some(1)));
         assert_eq!(s[1], (Some(2), None));

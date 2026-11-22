@@ -201,7 +201,7 @@ fn stamp(script_path: &Path, args: &[String]) -> i32 {
     let Some(mut book) = read_book(&out) else { eprintln!("no book.json in {}", out.display()); return 1 };
     // Refresh cast lists from the script in case they were never recorded.
     let fresh = Book::from_script(&script, Some(&book));
-    for (p, f) in book.pages.iter_mut().zip(fresh.pages.iter()) { if p.cast.is_empty() { p.cast = f.cast.clone(); } }
+    for (p, f) in book.pages.iter_mut().zip(fresh.pages.iter()) { if p.cast.is_empty() { p.cast = f.cast.clone(); } p.back = f.back; }
     let mut done = 0;
     for (i, p) in book.pages.iter().enumerate() {
         if !p.drawn { continue; }
