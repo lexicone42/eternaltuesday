@@ -99,9 +99,18 @@ fn crumb(items: &[(&str, Option<&str>)]) -> Markup {
 pub fn index_page(
     pcs: &[&Entry<Character>],
     latest_session: Option<&Entry<crate::models::SessionLog>>,
+    session_count: usize,
+    drawn_pages: usize,
     spell_count: usize,
     glossary_count: usize,
 ) -> Markup {
+    // The roster is who still walks. A departed member keeps a line under
+    // it, with a lamp, until the chronicle says otherwise.
+    let walking: Vec<&&Entry<Character>> = pcs.iter().filter(|e| e.meta.status == Status::Active).collect();
+    let away: Vec<&&Entry<Character>> = pcs.iter().filter(|e| e.meta.status != Status::Active).collect();
+    let tuesdays = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"]
+        .get(latest_session.map(|e| e.meta.number as usize).unwrap_or(session_count)).copied().map(String::from)
+        .unwrap_or_else(|| session_count.to_string());
     let body = html! {
         div class="eclipse" aria-hidden="true" {}
         main class="stage" {
@@ -120,7 +129,7 @@ pub fn index_page(
             section class="party-block" aria-label="The party" {
                 h2 class="party__heading" { "Those who walk out past the last of it" }
                 ul class="roster" {
-                    @for e in pcs {
+                    @for e in walking {
                         @let c = &e.meta;
                         @let kin = c.tags.iter().any(|t| t == "party") && c.name.contains("McGloomface");
                         li {
@@ -141,6 +150,13 @@ pub fn index_page(
                     span class="kin-note__mark" { "\u{2766}" }
                     " Doom & Gloomy McGloomface — kin."
                 }
+                @for e in away {
+                    p class="kin-note away-note" {
+                        span class="kin-note__mark" { "\u{1f3ee}" }
+                        " " a class="away-note__link" href={ "/characters/" (e.slug) } { (e.meta.name) }
+                        " walks his own road. A lamp is lit."
+                    }
+                }
             }
             // ---- The descent: the site's rooms, arranged by depth. Each
             // stratum sits lower and darker; the live tools are deepest
@@ -153,6 +169,12 @@ pub fn index_page(
                         span class="door__gloss" {
                             @if let Some(s) = latest_session { (s.meta.name) }
                             @else { "the tale so far" }
+                        }
+                    }
+                    @if drawn_pages > 0 {
+                        a class="door" href="/sessions" {
+                            span class="door__name" { "The Comics" }
+                            span class="door__gloss" { (drawn_pages) " pages drawn, one book an episode" }
                         }
                     }
                     a class="door" href="/music" {
@@ -170,7 +192,7 @@ pub fn index_page(
                     }
                     a class="door" href="/party" {
                         span class="door__name" { "The Party Plan" }
-                        span class="door__gloss" { "tactics — audited against the sheets" }
+                        span class="door__gloss" { "a card for each of you, for when the dice are out" }
                     }
                     a class="door" href="/search" {
                         span class="door__name" { "Search" }
@@ -192,7 +214,7 @@ pub fn index_page(
                 }
             }
             footer class="land-foot" {
-                p class="foot__line" { "Two Tuesdays down. The rest is descent." }
+                p class="foot__line" { (tuesdays) " Tuesdays down. The rest is descent." }
                 p class="foot__mark" {
                     a class="foot__link" href="/eternal-tuesday" { "eternaltuesday.com" }
                     " · " a class="foot__link" href="/mcgloomface" { "House McGloomface" }
@@ -1285,39 +1307,108 @@ pub fn tuesday_page() -> Markup {
 /// table computed from the imported sheets.
 pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     // The party is who still walks: a departed PC keeps his page and his
-    // place in the chronicle, but leaves the tactics board.
+    // place in the chronicle, but leaves the table.
     let walking: Vec<&Entry<Character>> = pcs.iter().filter(|e| e.meta.status == Status::Active).copied().collect();
     let pcs: &[&Entry<Character>] = &walking;
-    struct Plan {
-        class: &'static str,
-        role: &'static str,
-        func: &'static str,
-        subclass: &'static str,
-        why: &'static str,
+
+    /// One card per player: what to do in the situations that come up every
+    /// Tuesday. Written against the level-4 sheets; the numbers at the top
+    /// of each card are read from the sheet at build time.
+    struct Card {
+        slug: &'static str,
+        job: &'static str,
+        turn: &'static str,
+        big: &'static str,
+        crowd: &'static str,
+        down: &'static str,
+        ambush: &'static str,
+        dark: &'static str,
+        empty: &'static str,
+        remember: &'static [&'static str],
+        dont: &'static str,
+        with: &'static str,
     }
-    const PLANS: &[Plan] = &[
-        Plan { class: "paladin", role: "Frontline · Burst", func: "Walks first into the dark. Divine Smite turns a hit into a crater.", subclass: "Oath of the Ancients", why: "The fey light-knight — resistance to spell damage, the green of the Feywild, and it literally \"carries the light in the family.\"" },
-        Plan { class: "ranger", role: "Skirmisher · Scout · (Secretly the Tank)", func: "Holds the edges. Marks a target and whittles it down from the treeline — and, at 28 HP, second only to the warlock's Tough feat as the hardest in the party to drop.", subclass: "Gloomstalker", why: "Watches from the dark, then erupts — a bonus attack and a burst of speed on turn one, near-invisibility in shadow, and the Drow line's own darkvision." },
-        Plan { class: "druid", role: "Control · Flex", func: "Bends the battlefield, then becomes something with far too many teeth.", subclass: "Circle of the Moon", why: "\"Occasionally something with far too many teeth\" is basically a Moon druid mission statement — combat wildshape." },
-        Plan { class: "warlock", role: "Blaster · Utility", func: "Eldritch Blast on tap; Hex, a familiar, and a pact best left unexamined.", subclass: "Archfey Patron", why: "An Unseelie archfey fits \"something answered from the dark\" — and wires Radek straight into the Gloaming Court and the Ondergang." },
-        Plan { class: "artificer", role: "Support · Pet · Ranged", func: "Fixes what is broken, including people. Ohm stands where she points; the crossbow speaks from behind him.", subclass: "Battle Smith", why: "A Steel Defender in the front line and an Intelligence-driven crossbow behind it — the party's first ranged specialist who is also its mechanic. In a campaign about light running out, someone who can mend the lantern matters." },
-        Plan { class: "cleric", role: "Healer · Anchor", func: "Keeps the line standing. Healing Word is on the sheet — the party finally has someone to pick them up off the floor from thirty feet away, on a bonus action.", subclass: "Domain TBD", why: "AC 16, 14 HP at level one, and the party's first at-will Light cantrip — the roster's new brightest object. Which power answers his prayers this far down is a question the campaign intends to ask." },
+    const CARDS: &[Card] = &[
+        Card {
+            slug: "doom", job: "The wall",
+            turn: "Hit it with the longsword, one hand, shield on the other arm. Savage Attacker: roll the damage twice, keep the higher. Whatever you hit has disadvantage on its next attack (Sap). Stand where they have to go through you.",
+            big: "Hit, then Divine Smite as a bonus action: 2d8 radiant on a 1st-level slot, 3d8 against undead or fiends. Keep one slot back for the crit. Open with Sacred Weapon (Channel Divinity): +2 to hit and twenty feet of light for ten minutes.",
+            crowd: "Take a doorway. Sentinel: anything that tries to slip past you eats a free attack and stops dead. Command the leader (\"Flee\", \"Grovel\"), Wisdom save 12.",
+            down: "Lay on Hands is a bonus action: five points gets them up, and the pool is twenty. Interception: your reaction cuts 1d10+2 off a hit on anyone within five feet of you.",
+            ambush: "Faerie Fire once a day: everything in a twenty-foot cube is outlined, advantage for everyone, no more invisibility. Bless if the fight will run long, and only if Sparkly isn't already holding it.",
+            dark: "You see in the dark. Radek and Hiram don't: Sacred Weapon's light is for them.",
+            empty: "Still +6 to hit, 1d8+4, and Sap. Channel Divinity and Lay on Hands come back on a short rest and a long rest.",
+            remember: &["Sentinel also fires when something next to you attacks someone else.", "Wrathful Smite: on a hit, 1d6 necrotic and the target is frightened of you (Wisdom save 12)."],
+            dont: "Don't smite every hit. Don't leave the line to chase.",
+            with: "Radek holds or whispers; you take the free swing or the automatic crit. Ohm beside you makes a wall two bodies wide.",
+        },
+        Card {
+            slug: "gloomy", job: "The dark",
+            turn: "Longbow from outside the light. Archery is +2 on top of the sheet's +5. Hunter's Mark on the first thing you shoot (bonus action, +1d6 a hit); when it dies, move the mark, don't recast it.",
+            big: "Dreadful Strike on your first hit: 2d6 psychic, twice a day. Then keep shooting the same thing until it falls.",
+            crowd: "Kill the one at the back first: the caster, the archer, the one giving orders. Faerie Fire once a day if they're clumped.",
+            down: "You can't heal. Kill the thing standing over them, from range, and leave the picking-up to Sparkly.",
+            ambush: "You are the ambush. Alert and your Wisdom go on initiative; on your first turn you move ten feet further and Dreadful Strike is waiting.",
+            dark: "Umbral Sight: standing in darkness, you are invisible to anything that sees by darkvision. Nobody with a lamp stands near you.",
+            empty: "Hunter's Mark is the only slot you need, and Favored Enemy casts it twice a day for free. Otherwise, shoot.",
+            remember: &["Disguise Self is always prepared.", "Thieves' tools, Stealth +5, passive Perception 16: locks, traps and watches are yours."],
+            dont: "Don't stand on the line. Don't carry the light.",
+            with: "Radek's Hex and your Mark go on different enemies. Doom holds them where you can shoot them.",
+        },
+        Card {
+            slug: "hiram", job: "The shape of the ground",
+            turn: "Fire Bolt from behind Doom: +5 to hit, 1d10 fire, 120 feet. If something is in your face, True Strike with the staff hits on your Wisdom.",
+            big: "Magic Missile never misses: three darts of 1d4+1. Land's Aid when the party can stand in a ten-foot circle: spend a Wild Shape, 2d6 necrotic to every enemy inside it (Constitution save 13) and 2d6 healing to one friend.",
+            crowd: "Sleep on the cluster (Wisdom save 13, a five-foot ball: whoever fails is out until the end of their next turn, and asleep if they fail again). Then Fire Bolt whoever is still standing.",
+            down: "Misty Step to the body (bonus action, thirty feet, always prepared), pour your potion. Medicine is yours: a 19 told the table what had killed Walter.",
+            ambush: "Misty Step out of reach. Brave: advantage against being frightened. Luck: reroll any 1.",
+            dark: "You can't see in it. Stay in Doom's light, or ask a drow to put Dancing Lights on the enemy, not on you.",
+            empty: "Fire Bolt and Shocking Grasp forever (Shocking Grasp: the target gets no reactions, so you can walk away from it). Two Wild Shapes a short rest: a wolf is an extra body with its own hit points.",
+            remember: &["Speak with Animals is prepared. The wolves had nothing to say; the next animal might.", "Find Familiar is a ritual: ten minutes, no slot. A familiar's Help gives Doom advantage and fishes for the smite crit."],
+            dont: "Don't melee anything with a name. Don't stand by the lamp if you want to be quiet.",
+            with: "Your familiar's Help feeds Doom's crits. Ruby's Faerie Fire and your Sleep want the same clump.",
+        },
+        Card {
+            slug: "radek", job: "The voice from the back",
+            turn: "Eldritch Blast: +6 to hit, 1d10+4 force, 240 feet, and Spell Sniper means cover doesn't matter and neither does something standing next to you. If the fight will last three rounds, Hex first (bonus action, +1d6 a beam).",
+            big: "If it's a humanoid, Hold Person (Wisdom save 14): paralysed, and every hit Doom lands within five feet is an automatic critical. Otherwise Mind Sliver first (Intelligence save 14, 1d6 psychic, and it subtracts 1d4 from its next save), then whoever's save spell comes next.",
+            crowd: "Cloud of Daggers on the doorway or wherever Doom is pinning them: 4d4 slashing a turn, no attack roll, no save. Blast whoever climbs out.",
+            down: "Healer feat: a use of the healer's kit as your action, and they roll a Hit Die plus two. Your healing dice reroll their 1s.",
+            ambush: "Hellish Rebuke when something hits you: reaction, 3d10 fire. Armor of Agathys at the top of a dangerous day: ten temporary hit points and ten cold damage to anything that hits you in melee.",
+            dark: "You can't see in it, and Eldritch Blast needs a target you can see. Stand in Doom's Sacred Weapon light; ask Sparkly to share Eyes of Night at dawn.",
+            empty: "Eldritch Blast and Mind Sliver never run out. Magical Cunning gives a pact slot back once a day after a minute's rest; a short rest gives back both.",
+            remember: &["Awakened Mind: speak into anyone's head within thirty feet, silently.", "Mage Armor at dawn: AC 14 for the day. Dissonant Whispers makes the target run, and Doom gets a free swing as it goes."],
+            dont: "Don't burn both slots in round one. Hex, Hold Person and Cloud of Daggers all take concentration: one at a time.",
+            with: "Doom turns your Hold Person into crits. Sparkly's Sanctuary ends the fear your saves fail against.",
+        },
+        Card {
+            slug: "rhylfryn", job: "The twilight",
+            turn: "Sacred Flame (Dexterity save 14, 1d8 radiant, no attack roll), or Guiding Bolt (+6, 4d6 radiant) when Doom or Gloomy is about to hit the same thing: the next attack on it has advantage. Bonus action, Telekinetic: shove anything five feet (Strength save 14), a friend out of reach or a foe into Radek's daggers.",
+            big: "Twilight Sanctuary on turn one of any fight that will last (Channel Divinity, one minute, no concentration): everyone within thirty feet gets 1d6+4 temporary hit points at the end of each of their turns, or shakes off charmed and frightened instead. It is the party's best defence. Then Guiding Bolt to set up Doom's smite.",
+            crowd: "Sanctuary first; Command the one giving orders. Moonbeam, your domain spell, for a corridor.",
+            down: "Healing Word (bonus action, sixty feet) gets them up, and the Sanctuary tops them up next turn. Spare the Dying stabilises for nothing if a slot is precious.",
+            ambush: "Vigilant Blessing before the door opens: one person gets advantage on initiative, usually Doom. Shield (reaction, +5 AC) when something swings at you.",
+            dark: "Eyes of Night: you see three hundred feet in the dark. Share it with Radek and Hiram at the start of the day; it lasts an hour and is free once a day.",
+            empty: "Sacred Flame never runs out. Channel Divinity comes back on a short rest. Light is a cantrip.",
+            remember: &["Sanctuary takes no concentration, so Bless can run alongside it.", "Guidance on every skill check that matters, before the roll."],
+            dont: "Don't walk into the front line: AC 16 and 24 hit points. Don't spend both Channel Divinities before the big room.",
+            with: "Everyone, through the Sanctuary. Doom and Gloomy take the advantage your Guiding Bolt leaves behind.",
+        },
+        Card {
+            slug: "ruby", job: "The wall's other half",
+            turn: "Ohm first, as your bonus action: it attacks (+6, 1d8+2 force) or moves to where you need a wall. Then the crossbow (+6 with your Intelligence, 1d8+4) or throw the hammer; it comes back.",
+            big: "Ohm in its face, you behind Ohm. Deflect Attack: Ohm's reaction gives disadvantage to any attack against a creature within five feet of it, so park Ohm next to Doom and the big thing swings badly at both of them.",
+            crowd: "Faerie Fire on the clump (twenty-foot cube, Dexterity save 14): advantage for everyone and nothing can hide. Ohm in the doorway as a bollard.",
+            down: "Ohm can drag them; you can reach them behind it. Your action pours a potion. Ohm's own repairs (three a day, 2d8+2) are for Ohm.",
+            ambush: "Ohm cannot be surprised: if the rest of the party is, Ohm still acts. At the table, the flash you built on a 17 blinded the Decay for a turn. Keep building.",
+            dark: "You and Ohm both see sixty feet in it.",
+            empty: "The crossbow and the hammer never run out, and Ohm's attacks are free. Mending fixes anything that isn't a person.",
+            remember: &["Two infusions a long rest: the returning hammer is one; the other can go on a friend's weapon, as it did on Gloomy's crossbow.", "If Ohm falls, a long rest brings it back. If you don't command it, it Dodges."],
+            dont: "Don't forget the bonus action; an uncommanded Ohm just stands there. Don't send Ohm somewhere you can't see it.",
+            with: "Doom and Ohm are the line. Gloomy shoots over it with your infusion on his bow.",
+        },
     ];
-    // What the level-3 sheets actually said, where the projection and the
-    // player disagreed. Keyed on the chosen subclass as DDB spells it.
-    fn chosen_note(subclass: &str) -> Option<&'static str> {
-        match subclass {
-            "Oath of Devotion" => Some("Devotion, not Ancients: the projection reached for fey green, and the player reached for the oldest oath there is. Sacred Weapon puts his Charisma on the sword, and Protection from Evil and Good is always prepared — the party now carries a light that fiends and fey specifically dislike."),
-            "Great Old One Patron" => Some("Great Old One, not Archfey: whatever answered from the dark, it was not fey. It was older. Awakened Mind lets him speak into anyone's head without a sound, and Psychic Spells reshape his list for a mind that has already been read."),
-            "Battle Smith" => Some("Battle Smith, chosen before she sat down: Ohm is a Steel Defender with 21 hit points, a Deflect Attack reaction, and a Force-Empowered Rend. Battle Ready puts her Intelligence on an infused crossbow — the rifle fell to a house rule, no firearms in this world — so the party's smartest member is also its best shot."),
-            "Gloom Stalker" => Some("Gloom Stalker, as projected — the one path the party called in advance. Ambusher's Leap adds ten feet of speed on his first turn, Dreadful Strike lays 2d6 psychic on top of a hit twice a day, Umbral Sight makes him invisible to anything that sees by darkvision while he stands in the dark, and Disguise Self is always prepared. The Afterdark now has something in it that hunts."),
-            "Circle of the Land" => Some("Land, not Moon: the projection reached for teeth, and the player reached for the ground under them. The temperate circle keeps Misty Step, Shocking Grasp, and Sleep always prepared, and Land's Aid spends a Wild Shape use to scorch every enemy in a ten-foot circle and heal one friend inside it in the same breath."),
-            _ => None,
-        }
-    }
-    let plan_for = |class: Option<&str>| -> Option<&Plan> {
-        class.and_then(|c| PLANS.iter().find(|p| p.class == c.to_lowercase()))
-    };
+    let card_for = |slug: &str| CARDS.iter().find(|c| c.slug == slug);
 
     // Skill coverage from the imported sheets.
     let mut skill_map: HashMap<&str, Vec<(&str, &str, Option<i32>, bool)>> = HashMap::new();
@@ -1327,8 +1418,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             skill_map.entry(s.name.as_str()).or_default().push((first, e.slug.as_str(), s.bonus, s.expertise));
         }
     }
-    let mut skill_rows: Vec<(&str, Vec<(&str, &str, Option<i32>, bool)>)> =
-        skill_map.into_iter().collect();
+    let mut skill_rows: Vec<(&str, Vec<(&str, &str, Option<i32>, bool)>)> = skill_map.into_iter().collect();
     skill_rows.sort_by(|a, b| a.0.cmp(b.0));
     for (_, who) in skill_rows.iter_mut() {
         who.sort_by(|a, b| b.2.unwrap_or(0).cmp(&a.2.unwrap_or(0)));
@@ -1340,98 +1430,71 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     ];
     let covered: Vec<&str> = skill_rows.iter().map(|(s, _)| *s).collect();
     let uncovered: Vec<&str> = ALL_SKILLS.iter().filter(|s| !covered.contains(s)).copied().collect();
-    let sheeted = pcs.iter().filter(|e| !e.meta.skills.is_empty()).count();
-
-    struct Combo { title: &'static str, who: &'static str, body: &'static str }
-    const COMBOS: &[Combo] = &[
-        Combo { title: "Familiar's Help → Smite crit-fishing", who: "Hiram + Doom", body: "Hiram's familiar (Find Familiar is on the sheet — a ritual, so it costs nothing but ten minutes) darts in and takes the Help action: Doom attacks with advantage, fishing for the crit that doubles his Divine Smite dice. On the sheet, at the table, today." },
-        Combo { title: "Oil + Fire Bolt", who: "Hiram + the quartermasters", body: "Hiram carries two flasks outright, and half the party's kits pack oil for the lamp. A doused target plus his Fire Bolt is five extra fire damage and something beautifully on-theme: in the Afterdark, light itself is the weapon." },
-        Combo { title: "Hex + focus fire", who: "Radek + the front line", body: "Radek hexes the priority target; Doom and Ohm delete it while Hex's disadvantage on checks kneecaps any escape, and Ruby's crossbow finishes from the back line whatever the front line started." },
-        Combo { title: "Hold Person → the automatic crit", who: "Radek + Doom", body: "A paralyzed target hands Doom advantage, and every melee hit within five feet is an automatic critical — which doubles the Divine Smite dice too. A longsword hit becomes 2d8 weapon plus 4d8 radiant before modifiers. Humanoids only, Wisdom save against DC 13, one target at this level: save it for the drow, the duergar, and the cultists. It is concentration, so Hex comes down to run it." },
-        Combo { title: "Dissonant Whispers → the free swing", who: "Radek + Doom (and anyone adjacent)", body: "The target must spend its reaction running from the whisper, and Doom takes an opportunity attack as it goes — with Sacred Weapon adding his Charisma to the roll. The honest caveat: Divine Smite is a bonus action, so it only lands on Doom's own turn, never on the free swing." },
-        Combo { title: "Laugh the other one", who: "Radek + Doom", body: "Hideous Laughter leaves a target prone and incapacitated, but it re-saves every time it takes damage. So Radek laughs the enemy the party wants out of the fight while Doom finishes the one in front of him. Phantasmal Force plays the same role: 'you deal with that, we deal with this.'" },
-        Combo { title: "Faerie Fire lights the blast", who: "Doom + Radek", body: "Doom's drow lineage spell outlines everything in a twenty-foot cube for advantage and kills invisibility outright. It is his concentration, which pairs cleanly with Hex being Radek's — two concentrations, two riders. Don't stack it with a familiar's Help; advantage doesn't double." },
-        Combo { title: "The silent play", who: "Radek + Doom", body: "Awakened Mind lets Radek speak straight into Doom's head within thirty feet, and Psychic Spells strips the words and gestures from his Enchantment and Illusion spells. Doom runs the intimidation across the table while Hold Person or Detect Thoughts goes out from behind him with nobody the wiser. His Divine Sense and Radek's Detect Thoughts make the pair the party's lie detector." },
-        Combo { title: "Sacred Weapon is a torch that hits back", who: "Doom + the humans", body: "Radek has no darkvision. Doom's blessed blade sheds twenty feet of bright light for ten minutes, so the warlock gets Eldritch Blast targets without holding a flame that says 'shoot me.' The Darkness Clock approves." },
-        Combo { title: "Two-person triage", who: "Radek + Doom", body: "Doom's Lay on Hands pool and Radek's Healer feat — now that there is a healer's kit in the pack — mean two people can stand someone back up between fights, and Radek rerolls the ones on his healing dice. The party's floor just got closer to the ceiling." },
-        Combo { title: "Aura of Protection (level 6)", who: "Doom + everyone", body: "Down the road, Doom's aura hands the whole cluster +CHA to every saving throw. It rewards fighting close together — which this melee-heavy party already wants to do." },
-    ];
 
     let body = html! {
         div class="page page--narrow" {
             (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", None)]))
             header class="phead" {
                 h1 class="ptitle" { "The Party" }
-                p class="psub" { "Six souls, one descent. Here is how they fit together — and, now that level 3 has come for five of them, which roads were taken and which still lie open." }
+                p class="psub" { "A card for each of you, for when the dice are out. The numbers are read from your sheet; the advice is for the fights this campaign keeps having. Print it." }
             }
 
             section class="section" {
-                h2 class="section__title" { "Roles" }
-                ul class="roles" {
-                    @for e in pcs {
-                        @let p = plan_for(e.meta.class.as_deref());
-                        li class="role" {
-                            a class="role__name" href={ "/characters/" (e.slug) } { (e.meta.name) }
-                            span class="role__class" {
-                                @let bits: Vec<String> = [e.meta.race.clone(), e.meta.class.clone()].into_iter().flatten().collect();
-                                (bits.join(" · "))
+                h2 class="section__title" { "Together" }
+                ol class="rules" {
+                    li { strong { "The line." } " Doom and Ohm in front. Gloomy ahead of the light, alone. Radek and Hiram in the lamplight. Sparkly and Ruby behind it." }
+                    li { strong { "Round one." } " Sparkly's Sanctuary. Doom's Sacred Weapon. Radek's Hex and Gloomy's Mark on two different enemies. Only one Bless, and whoever casts it holds it." }
+                    li { strong { "Who to kill." } " The caster or the one giving orders first, from range. Then whatever Doom is holding. Nobody chases." }
+                    li { strong { "Someone's down." } " Sparkly's Healing Word from sixty feet, then Doom's Lay on Hands if he's adjacent, then Hiram's potion. Nobody else goes down to reach them." }
+                    li { strong { "One concentration each." } " Bless: Doom or Sparkly, not both. Radek: Hex, or Hold Person, or Cloud of Daggers. Gloomy: Hunter's Mark. Hiram's circle spells need none." }
+                    li { strong { "The dark." } " Radek and Hiram can't see in it. Sacred Weapon's light, Dancing Lights on the enemy's side of the room, and Sparkly shares Eyes of Night at dawn." }
+                    li { strong { "Before a save spell, a Mind Sliver." } " It takes 1d4 off the target's next save. Hold Person, Command and Sleep all land easier for it." }
+                    li { strong { "Leaving." } " Hiram Misty Steps. Ohm covers the door. Gloomy was never there." }
+                }
+            }
+
+            section class="section cards" {
+                h2 class="section__title" { "The Cards" }
+                @for e in pcs {
+                    @let c = &e.meta;
+                    @let ac = c.combat.as_ref().and_then(|x| x.ac);
+                    @let hp = c.combat.as_ref().and_then(|x| x.max_hp);
+                    @let dc = c.spellcasting.as_ref().and_then(|x| x.spell_save_dc);
+                    @let atk = c.attacks.iter().filter(|a| a.name != "Spell attack").max_by_key(|a| a.bonus).map(|a| (a.name.clone(), a.bonus, a.damage.clone()));
+                    @if let Some(card) = card_for(&e.slug) {
+                        article class="tcard" id=(e.slug) {
+                            header class="tcard__head" {
+                                div {
+                                    a class="tcard__name" href={ "/characters/" (e.slug) } { (c.name) }
+                                    span class="tcard__job" { (card.job) }
+                                }
+                                ul class="tcard__stats" {
+                                    @if let Some(ac) = ac { li { span { "AC" } (ac) } }
+                                    @if let Some(hp) = hp { li { span { "HP" } (hp) } }
+                                    @if let Some(dc) = dc { li { span { "Save DC" } (dc) } }
+                                    @if let Some((name, bonus, dmg)) = &atk { li class="tcard__stat--wide" { span { (name) } "+" (bonus) " · " (dmg) } }
+                                }
                             }
-                            @if let Some(p) = p {
-                                span class="role__tag" { (p.role) }
-                                span class="role__fn" { (p.func) }
+                            dl class="tcard__rows" {
+                                dt { "Every turn" } dd { (card.turn) }
+                                dt { "Something big" } dd { (card.big) }
+                                dt { "A crowd" } dd { (card.crowd) }
+                                dt { "Someone's down" } dd { (card.down) }
+                                dt { "Ambushed" } dd { (card.ambush) }
+                                dt { "In the dark" } dd { (card.dark) }
+                                dt { "Out of slots" } dd { (card.empty) }
+                                dt { "Remember" } dd { ul class="tcard__list" { @for r in card.remember { li { (r) } } } }
+                                dt class="tcard__dont" { "Don't" } dd class="tcard__dont" { (card.dont) }
+                                dt { "Works with" } dd { (card.with) }
                             }
                         }
                     }
-                }
-            }
-
-            section class="section" {
-                h2 class="section__title" { "Signature Combos" }
-                div class="combos" {
-                    @for k in COMBOS {
-                        div class="combo" {
-                            div class="combo__head" {
-                                span class="combo__title" { (k.title) }
-                                span class="combo__who" { (k.who) }
-                            }
-                            p class="combo__body" { (k.body) }
-                        }
-                    }
-                }
-            }
-
-            section class="section" {
-                h2 class="section__title" { "What the Sheets Revealed" }
-                p class="lede" { "Corrections from the unsealed sheets (" (sheeted) " of " (pcs.len()) " imported) — the fiction and the math don't always agree." }
-                ul class="bullets" {
-                    li { strong { "Doom is the true anvil" } " — AC 18 (chain mail + shield), STR 17, Athletics +5, Divine Smite prepared. The wall the party stands behind now has math." }
-                    li { strong { "The oath was taken against orders" } " — Doom is a " em { "Soldier" } " who came out " em { "chaotic" } " good: a man who learned exactly which orders deserve following. He also carries the party's two healing potions — the shared coin lives in the live treasury these days." }
-                    li { strong { "The sturdiest was Gloomy" } " — at level one. Level 3 reshuffled the ledger: Radek's Tough feat puts the warlock at 30, Gloomy's d10 brings the ranger to 28, Doom stands at 25, Ruby at 24, and Hiram at 18. Still: don't spend the ranger like he's fragile." }
-                    li { strong { "Ruby is the new scholar" } " — INT 18 with Arcana, History, Investigation, and Nature all at +6, the highest lore numbers the party has ever fielded. The second lore-checker's chair did not stay empty long." }
-                    li { strong { "The party face is the hermit" } " — Radek's CHA 17 and Deception +5 beat everyone. Doom adds Intimidation +4, so the party can lie or threaten — but " em { "nobody has Persuasion" } ". Diplomacy will be improvised." }
-                    li { strong { "Gloomy is the whole scouting department" } " — Perception +6 with expertise (passive 16), Stealth +5, Sleight of Hand +5, and thieves' tools. Locks, traps, watches, ambushes: his." }
-                    li { strong { "Smite, Bless, Hex, and Hunter's Mark are all confirmed" } " — and the last two unsealings finished the set: Hiram brought Find Familiar and Fire Bolt; Sparkly brought Bless, Healing Word, and the party's first at-will Light. Ruby's sheet made it seven unsealed, and six still walk. Doom's Lay on Hands pool, Radek's second pact slot, Gloomy's Dreadful Strikes, Hiram's second-level slots, and Ohm's own hit points are all on the live table now." }
-                }
-            }
-
-            section class="section" {
-                h2 class="section__title" { "The Dark Itself" }
-                p class="prose-p" {
-                    "The campaign is named for darkness, and the sheets make it a real tactical problem: "
-                    strong { "Radek is human and Hiram is a halfling — neither can see in the dark." }
-                    " Only the three drow can — the McGloomface brothers and Sparkly — and Ruby, half-elf, sees sixty feet in the dark as well. Gloomy goes further now: a Gloom Stalker standing in darkness is invisible to anything that sees by darkvision. The party has already armed itself for this — Radek carries a lamp and ten flasks of oil, Ruby a hooded lantern and ten more, and all three drow were born with " em { "Dancing Lights" } " — but every flame does two things at once:"
-                }
-                ul class="bullets" {
-                    li { strong { "Marching order is a light decision." } " The drow scout beyond the lamplight; the humans hold the middle where the light is; nobody with a torch stands next to Gloomy when he's sneaking." }
-                    li { strong { "Dancing Lights is a weapon." } " Cast it " em { "on the enemy's position" } ", not the party's — the drow see everything either way, and the humans get targets without holding a torch that says \"shoot me.\"" }
-                    li { strong { "Light is a resource." } " Twenty flasks of oil between two lamps is a countdown. The deeper the descent, the more every hour of light matters — " a href="/darkness/" { "track it on the Darkness Clock" } "." }
                 }
             }
 
             @if !skill_rows.is_empty() {
                 section class="section" {
-                    h2 class="section__title" { "Skill Coverage" }
-                    p class="lede" { "Computed from the imported sheets — fills in as the rest of the party unseals." }
+                    h2 class="section__title" { "Who rolls what" }
                     ul class="skills-grid" {
                         @for (skill, who) in &skill_rows {
                             li class="skillrow" {
@@ -1450,43 +1513,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                         }
                     }
                     @if !uncovered.is_empty() {
-                        p class="lede" { "\u{2605} expertise. Nobody yet proficient: " (uncovered.join(", ")) " — the gaps are where the dice get scary." }
-                    }
-                }
-            }
-
-            section class="section" {
-                h2 class="section__title" { "The Concentration Problem" }
-                p class="prose-p" { "Most of the casters want to concentrate — Bless (Doom), Hex (Radek), Hunter's Mark (Gloomy), plus whatever Hiram prepared at dawn (druids re-choose daily, and his circle spells — Misty Step, Shocking Grasp, Sleep — are all concentration-free, which is its own kind of coordination). Sparkly arrives with Bless prepared too — two Bless casters means the party can keep the buff alive when one concentration breaks, not stack it twice. One spell per caster, so the fix is coordination:" }
-                ul class="bullets" {
-                    li { strong { "Pick ONE team buff per fight" } " — and remember the familiar's Help action costs no concentration at all: when advantage is the goal, the flying snake is free." }
-                    li { strong { "Radek and Gloomy split the single-target riders" } " — put Hex and Hunter's Mark on " em { "different" } " enemies so they never stack redundantly on one head." }
-                    li { strong { "Doom's smite doesn't concentrate" } " — Divine Smite lands regardless; his concentration slot is purely Bless-or-nothing." }
-                }
-            }
-
-            section class="section" {
-                h2 class="section__title" { "Subclass Paths" }
-                p class="lede" { "Ideas, not instructions — thematic picks for a fey campaign. The choice is always the player's, and five of them have now chosen; Sparkly's domain waits on his level 3." }
-                ul class="paths" {
-                    @for e in pcs {
-                        @if let Some(p) = plan_for(e.meta.class.as_deref()) {
-                            li class="path" {
-                                div class="path__head" {
-                                    a class="path__name" href={ "/characters/" (e.slug) } { (e.meta.name) }
-                                    @if let Some(chosen) = e.meta.subclass.as_deref() {
-                                        span class="path__pick path__pick--chosen" { (e.meta.class.as_deref().unwrap_or("")) " → " (chosen) " · chosen" }
-                                    } @else {
-                                        span class="path__pick" { (e.meta.class.as_deref().unwrap_or("")) " → " (p.subclass) " · projected" }
-                                    }
-                                }
-                                @if let Some(chosen) = e.meta.subclass.as_deref() {
-                                    p class="path__why" { (chosen_note(chosen).unwrap_or(p.why)) }
-                                } @else {
-                                    p class="path__why" { (p.why) }
-                                }
-                            }
-                        }
+                        p class="lede" { "\u{2605} expertise. Nobody proficient: " (uncovered.join(", ")) ". Sparkly's Guidance adds 1d4 to any of them." }
                     }
                 }
             }
@@ -1499,7 +1526,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     };
     base(
         "The Party · The Afterdark",
-        "How the six fit together — roles, combos, and the subclass roads taken or still open.",
+        "A tactics card for each member of the party, for the fights this campaign keeps having.",
         body,
     )
 }

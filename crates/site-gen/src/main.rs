@@ -329,8 +329,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(&out)?;
     let mut pages = 0;
 
+    // Comic books live beside their pages in public/comics/<slug>/; a book
+    // with nothing drawn yet is no book.
+    let books: HashMap<String, ComicBook> = sessions.iter().filter_map(|e| {
+        let raw = fs::read(Path::new(&public).join("comics").join(&e.slug).join("book.json")).ok()?;
+        let book: ComicBook = serde_json::from_slice(&raw).ok()?;
+        (!book.drawn().is_empty()).then(|| (e.slug.clone(), book))
+    }).collect();
+    let drawn_pages: usize = books.values().map(|b| b.drawn().len()).sum();
     let latest_session = sessions.iter().max_by_key(|e| e.meta.number);
-    write_page(&out, "", templates::index_page(&pcs, latest_session, spells.len(), glossary.len()))?;
+    write_page(&out, "", templates::index_page(&pcs, latest_session, sessions.len(), drawn_pages, spells.len(), glossary.len()))?;
     pages += 1;
 
     // Comic appearances: every page a character is drawn on, from the
@@ -411,13 +419,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "dm", templates::dm_page())?;
     write_page(&out, "screen", templates::screen_page())?;
     write_page(&out, "dreams", templates::dreams_page())?;
-    // Comic books live beside their pages in public/comics/<slug>/; a book
-    // with nothing drawn yet is no book.
-    let books: HashMap<String, ComicBook> = sessions.iter().filter_map(|e| {
-        let raw = fs::read(Path::new(&public).join("comics").join(&e.slug).join("book.json")).ok()?;
-        let book: ComicBook = serde_json::from_slice(&raw).ok()?;
-        (!book.drawn().is_empty()).then(|| (e.slug.clone(), book))
-    }).collect();
     write_page(&out, "sessions", templates::sessions_index(&sessions, &books))?;
     for e in &sessions {
         let strip = cast.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);

@@ -10,7 +10,7 @@ portrait: /img/rhylfryn.jpeg
 ddbId: 168137599
 race: "Elf"
 class: "Cleric"
-level: 3
+level: 4
 background: "Sage"
 alignment: "Neutral Good"
 
@@ -19,13 +19,13 @@ abilityScores:
   dex: 13
   con: 15
   int: 10
-  wis: 17
+  wis: 18
   cha: 9
 
 combat:
   ac: 16
-  hp: 20
-  maxHp: 20
+  hp: 24
+  maxHp: 24
   speed: 30
   initiative: 1
   proficiencyBonus: 2
@@ -43,29 +43,32 @@ skills:
     bonus: 2
   - name: "Insight"
     proficient: true
-    bonus: 5
+    bonus: 6
   - name: "Perception"
     proficient: true
-    bonus: 5
+    bonus: 6
   - name: "Religion"
     proficient: true
     bonus: 2
 
 senses:
-  passivePerception: 15
+  passivePerception: 16
 
 spellcasting:
   ability: wis
-  spellSaveDC: 13
-  spellAttackBonus: 5
+  spellSaveDC: 14
+  spellAttackBonus: 6
   spellSlots:
     - level: 1
+      total: 4
+    - level: 2
       total: 3
   cantrips:
     - "Chill Touch"
     - "Dancing Lights"
     - "Guidance"
     - "Light"
+    - "Mage Hand"
     - "Minor Illusion"
     - "Sacred Flame"
     - "Spare the Dying"
@@ -118,7 +121,7 @@ attacks:
     damage: "1d8 bludgeoning"
     notes: "versatile, push"
   - name: "Spell attack"
-    bonus: 5
+    bonus: 6
     damage: "by spell"
 
 languages:
@@ -190,6 +193,8 @@ features:
     source: "Cleric"
   - name: "Cleric Subclass"
     source: "Cleric"
+  - name: "Telekinetic"
+    source: "Feat"
 
 firstAppearance: session-ii
 
