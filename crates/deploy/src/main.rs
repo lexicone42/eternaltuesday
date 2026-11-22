@@ -720,7 +720,7 @@ async fn migrate_sheets(args: &[String]) -> Result<()> {
             .and_then(|n| n.parse::<u64>().ok())
             .ok_or_else(|| format!("{}: item has no version", tpl.slug))?;
         let mut live: sheet_model::SheetState = serde_json::from_str(&state_json)?;
-        if live.is_migrated() {
+        if live.is_migrated() || no_pool(&live) {
             skipped += 1;
             eprintln!("  = {} already migrated", tpl.slug);
             continue;
@@ -767,6 +767,12 @@ async fn migrate_sheets(args: &[String]) -> Result<()> {
 }
 
 /// Apply ONE GM action to a live sheet from the control plane — the same
+/// `is_migrated` means "has typed slots", which a fighter never will: a
+/// sheet with no spell pool at all has nothing to migrate and is current.
+fn no_pool(s: &sheet_model::SheetState) -> bool {
+    s.spell_slots.is_empty() && s.pact.is_none() && s.slots_total == 0
+}
+
 /// read-modify-write the API does, run under human AWS creds instead of a
 /// Cognito GM token. For level-up nights when nobody has a token handy.
 /// Goes through `sheet_model::apply` (same rules as the table), keeps the
@@ -798,7 +804,7 @@ async fn gm_action(args: &[String]) -> Result<()> {
         .and_then(|n| n.parse::<u64>().ok())
         .ok_or_else(|| format!("{slug}: item has no version"))?;
     let live: sheet_model::SheetState = serde_json::from_str(&state_json)?;
-    if !live.is_migrated() {
+    if !live.is_migrated() && !no_pool(&live) {
         return Err(format!("{slug}: sheet is pre-migration — run migrate-sheets first").into());
     }
 
