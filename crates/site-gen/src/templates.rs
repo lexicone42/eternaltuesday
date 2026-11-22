@@ -2209,7 +2209,7 @@ pub fn session_page(e: &Entry<crate::models::SessionLog>, cast: &[CastEntry], bo
                     span class="book-door__text" {
                         span class="book-door__kicker" { "Read it as a comic" }
                         span class="book-door__title" { (book.title) @if let Some(n) = book.issue { " No. " (n) } }
-                        span class="book-door__meta" { (drawn.len()) " pages" }
+                        span class="book-door__meta" { (drawn.len()) " pages" @if book.print.is_some() { " \u{b7} print files on the comic page" } }
                     }
                 }
             }
