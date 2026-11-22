@@ -1,0 +1,8 @@
+[package]
+name = "transcript"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Comb a session recording's transcript for the moments a retelling must attribute, and guess who did them"
+
+[dependencies]

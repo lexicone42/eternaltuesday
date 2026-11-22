@@ -6,6 +6,7 @@ members = ["crates/site-gen", "crates/ddb-import", "crates/deploy", "crates/shee
     "crates/flumph",
     "crates/conjure",
     "crates/comic",
+    "crates/transcript",
     "crates/ambience", "crates/token-handler", "crates/sheet-model", "crates/api"]
 
 [workspace.package]
