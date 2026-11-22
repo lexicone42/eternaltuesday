@@ -9,6 +9,7 @@ race: Construct (Steel Defender)
 relationships:
   - entity: ruby
     type: built by, and will not leave
+firstAppearance: session-iv
 tags:
   - npc
   - companion

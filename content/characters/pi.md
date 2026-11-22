@@ -9,6 +9,7 @@ race: Spoon (animated, allegedly)
 relationships:
   - entity: ruby
     type: made by, and lives in her backpack
+firstAppearance: session-iv
 tags:
   - npc
   - companion

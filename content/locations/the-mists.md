@@ -9,6 +9,7 @@ terrain: fog, cold, dark woods beyond
 pointsOfInterest:
   - A lone building, standing in the dark woods
 firstAppearance: session-iii
+lastAppearance: session-iv
 tags:
   - threshold
 ---
@@ -17,4 +18,4 @@ The Trembling Gate was a door with a guide on the near side. The Mists are a doo
 
 A painted card had already told them what kind of place they were being shown: *a realm that keeps its visitors.*
 
-To be continued.
+And then it was continued. The fog set them down on a muddy road under a stormy sky, with a sixth companion beside them who had not been there before, and the first thing it showed them was a house.
