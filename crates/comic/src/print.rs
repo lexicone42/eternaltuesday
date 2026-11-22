@@ -23,9 +23,11 @@ impl Sheet {
         match self { Sheet::Tabloid => (17.0 * 72.0, 11.0 * 72.0), Sheet::Letter => (11.0 * 72.0, 8.5 * 72.0) }
     }
     /// One book page's trim box in points: the standard US comic on
-    /// tabloid, a digest (half letter) on letter.
+    /// tabloid; on letter, a digest page a quarter inch inside the half
+    /// sheet all round, so a home printer's unprintable edge clips nothing
+    /// and the fold has a little room.
     pub fn trim(self) -> (f64, f64) {
-        match self { Sheet::Tabloid => (6.625 * 72.0, 10.25 * 72.0), Sheet::Letter => (5.5 * 72.0, 8.5 * 72.0) }
+        match self { Sheet::Tabloid => (6.625 * 72.0, 10.25 * 72.0), Sheet::Letter => (5.25 * 72.0, 8.0 * 72.0) }
     }
     /// Crop marks only make sense when the trim is smaller than half the sheet.
     pub fn marks(self) -> bool { matches!(self, Sheet::Tabloid) }
