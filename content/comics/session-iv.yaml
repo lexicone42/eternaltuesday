@@ -559,8 +559,11 @@ pages:
     panels:
       - scene: >-
           A dusty, cobwebbed landing: a suit of armour come to life hurls
-          Gloomy backward over the stair railing, his crossbow flying,
-          Doom charging up the stairs below with sword raised.
+          Gloomy backward over the stair railing, his crossbow flying. Gloomy
+          is seen from the side, tumbling head-first, both legs straight
+          behind him with the knees bending the natural way, cloak streaming;
+          his limbs are drawn in correct human proportion. Doom charges up
+          the stairs below with sword raised.
         cast: [gloomy, doom]
         caption: >-
           A suit of armor at the top of the stairs woke as Gloomy reached it
