@@ -727,13 +727,13 @@ pages:
         caption: >-
           Ohm was sent up to poke at it.
       - scene: >-
-          Radek on the dais, face turned away, a small summoned rat in his
+          Hiram on the dais, face turned away, a small summoned rat in his
           cupped hands held over the dagger; behind him the two drow brothers
           stand apart with arms folded and grim faces, and Sparkly covers his
           eyes.
-        cast: [radek, doom, gloomy, sparkly]
+        cast: [hiram, doom, gloomy, sparkly]
         caption: >-
-          In the end Radek summoned a rat, and the rat died on the dais, and
+          In the end Hiram summoned a rat, and the rat died on the dais, and
           the chanting stopped.
 
   # ================= The Decay =================

@@ -99,7 +99,7 @@ The chant had been under everything for an hour. Now, in a pillared hall ringed 
 
 On the dais in the center lay a bundle wrapped in black cloth. Hiram unwrapped it. It was a dagger.
 
-Nobody wanted to be the person who worked out what the dagger was for, so they tried everything else first. Ohm was sent up to poke at it. Somebody suggested a drop of blood. Somebody suggested Elizabeth's bones, since she was already dead and nobody liked her. The drow, who had grown up in a place with real priests of real dark gods, had a quiet moral crisis at the back of the room while the people who had grown up under the sun debated logistics. In the end Radek summoned a rat, and the rat died on the dais, and the chanting stopped.
+Nobody wanted to be the person who worked out what the dagger was for, so they tried everything else first. Ohm was sent up to poke at it. Somebody suggested a drop of blood. Somebody suggested Elizabeth's bones, since she was already dead and nobody liked her. The drow, who had grown up in a place with real priests of real dark gods, had a quiet moral crisis at the back of the room while the people who had grown up under the sun debated logistics. In the end Hiram summoned a rat, and the rat died on the dais, and the chanting stopped.
 
 The thirteen spoke a name, and called it the Decay, and the water that had been sloshing two feet deep around the dais drained away to show the bones it had been hiding, and the thing came up out of the alcove.
 
