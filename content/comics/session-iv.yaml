@@ -566,7 +566,8 @@ pages:
       - scene: >-
           Doom's silvered longsword shearing through the animated armour in
           a burst of sparks, its helm flying, the plates collapsing into a
-          heap.
+          heap. He fights sword-and-board: the sword in his right hand only,
+          his blue crescent-moon shield strapped on his left arm and raised.
         cast: [doom]
         caption: >-
           Doom took the stairs two at a time and hit the thing so hard, twice,
@@ -682,8 +683,11 @@ pages:
   - rows: [2, 1]
     panels:
       - scene: >-
-          Doom lunging at the ghast with his longsword blazing white-gold
-          with divine light, shield forward, teeth bared.
+          Doom lunging at the ghast, teeth bared: a plain straight longsword
+          in his right hand, blade blazing white-gold with divine light along
+          its whole length, his blue crescent-moon shield forward on his left
+          arm. The sword is a single straight blade with a crossguard, drawn
+          clearly, not bent or doubled.
         cast: [doom, elizabeth-durst]
         say:
           - who: doom
@@ -699,10 +703,12 @@ pages:
           She breathed out a rot that dropped half the party to their knees,
           and inspiration points were spent all round to shake it off.
       - scene: >-
-          A wide panel: Doom's second smite, the sword coming down in a
-          searing burst of silver and white light that fills the panel,
-          Elizabeth thrown back against the stone with her clawed hands up
-          and her mouth open in a scream.
+          A wide panel: Doom's second smite. He swings a plain straight
+          longsword one-handed from high over his right shoulder, shield
+          still on his left arm; the blade is a single clean straight line
+          wrapped in a searing burst of silver and white light. Elizabeth is
+          thrown back against the stone with her clawed hands up and her
+          mouth open in a scream.
         cast: [doom, elizabeth-durst]
         say:
           - who: elizabeth-durst
@@ -733,10 +739,11 @@ pages:
         caption: >-
           Ohm was sent up to poke at it.
       - scene: >-
-          Hiram on the dais, face turned away, a small summoned rat in his
-          cupped hands held over the dagger; behind him the two drow brothers
-          stand apart with arms folded and grim faces, and Sparkly covers his
-          eyes.
+          Hiram on the dais, face turned away, kneeling, both hands cupped
+          together in front of him holding a small grey rat, ten fingers and
+          nothing else in them; the dagger lies on the cloth beside his knee,
+          untouched; behind him the two drow brothers stand apart with arms
+          folded and grim faces, and Sparkly covers his eyes.
         cast: [hiram, doom, gloomy, sparkly]
         caption: >-
           In the end Hiram summoned a rat, and the rat died on the dais, and
