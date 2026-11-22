@@ -762,17 +762,17 @@ pages:
 
   # ================= The Decay =================
   - rows: [1, 2]
+    continuity: false
     panels:
       - scene: >-
           A wide panel: the green water drains from around the dais to show
-          a floor of bones, and out of a black alcove heaves a living mound
-          of flesh the size of a cart, a single creature made of many bodies
-          fused together: dozens of half-sunk faces, arms, ribcages, teeth
-          and eyes all through its surface, strands of sinew stretching and
-          writhing, the whole mass visibly moving and reaching; at its heart,
-          sunk into the meat up to the chest so only its head and one arm
-          show, a small pale baby crying. The party recoils in the red light
-          of Radek's orb.
+          a floor of old bones, and out of a black alcove heaves a single
+          huge creature the size of a cart, a shapeless pale mass with many
+          sleeping faces and reaching arms half-sunk in its surface like
+          figures in wet clay, strands of it stretching and writhing, the
+          whole mass visibly moving; held at its heart, only a small head
+          and one small arm showing, a swaddled infant with its mouth open
+          in a wail. The party recoils in the red light of Radek's orb.
         cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
         caption: >-
           It was a mound of flesh and bone and gore the size of a cart, and in
