@@ -25,6 +25,7 @@ function actText(a){
     case 'remove_condition': return 'shed a condition';
     case 'set_concentration': return a.value ? 'is concentrating on '+a.value : 'dropped concentration';
     case 'revive': return 'was revived';
+    case 'set_away': return a.value ? 'was set aside' : 'is back at the table';
     case 'roll': return 'rolled '+a.value.total+' ('+a.value.name+', '+a.value.detail+')';
     case 'toggle_slot_level': return 'toggled a level-'+a.value.level+' slot';
     case 'toggle_pact_slot': return 'toggled a pact slot';
@@ -79,13 +80,21 @@ function card(s){
       <select class="filter dm-cond" data-slug="${esc(s.slug)}"><option value="">+ condition…</option>${CONDITIONS.map(c=>'<option>'+c+'</option>').join('')}</select>
       <button class="btn btn--sm" data-slug="${esc(s.slug)}" data-act="long_rest">Long rest</button>
       <button class="btn btn--sm btn--heal" data-slug="${esc(s.slug)}" data-act="revive">Revive</button>
+      <button class="btn btn--sm btn--quiet" data-slug="${esc(s.slug)}" data-act="set_away" data-v="1" title="Set aside: off the board and the screen until brought back">Set aside</button>
     </div>
   </div>`;
 }
 
+// Members set aside: a line, not a card, with the way back.
+function asideLine(s){
+  return `<span class="aside__who">${esc(s.name)} <button class="btn btn--sm btn--quiet" data-slug="${esc(s.slug)}" data-act="set_away" data-v="0">bring back</button></span>`;
+}
+
 function render(){
   const slugs = Object.keys(local).sort((a,b)=>local[a].name.localeCompare(local[b].name));
-  grid.innerHTML = slugs.map(s=>card(local[s])).join('') || '<p class="note">No characters seeded yet.</p>';
+  const here = slugs.filter(s=>!local[s].away), aside = slugs.filter(s=>local[s].away);
+  grid.innerHTML = (here.map(s=>card(local[s])).join('') || '<p class="note">No characters seeded yet.</p>')
+    + (aside.length ? '<p class="aside">\u{1f3ee} Set aside: ' + aside.map(s=>asideLine(local[s])).join(' \u00b7 ') + '</p>' : '');
   const f = document.getElementById('feed');
   if(f) f.innerHTML = feed.length ? feed.map(e=>
     '<li class="feed__item"><strong>'+esc(e.name)+'</strong> '+esc(actText(e.action))
@@ -101,6 +110,7 @@ function optimistic(slug, act, v){
   else if(act==='heal') s.hp=Math.min(s.max_hp,s.hp+v);
   else if(act==='long_rest'){ s.hp=s.max_hp; s.temp_hp=0; s.conditions=[]; }
   else if(act==='revive') s.hp=Math.max(1,s.hp);
+  else if(act==='set_away') s.away=!!v;
   else if(act==='death_success') s.death_successes=Math.min(3,s.death_successes+1);
   else if(act==='death_failure') s.death_failures=Math.min(3,s.death_failures+1);
   render();
@@ -111,6 +121,7 @@ function actionFor(act, v){
   if(act==='heal') return {kind:'heal',value:v};
   if(act==='long_rest') return {kind:'long_rest'};
   if(act==='revive') return {kind:'revive'};
+  if(act==='set_away') return {kind:'set_away',value:!!v};
   if(act==='death_success') return {kind:'death_success'};
   if(act==='death_failure') return {kind:'death_failure'};
   return null;

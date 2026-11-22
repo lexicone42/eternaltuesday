@@ -607,6 +607,47 @@
         "input_tokens": 22215,
         "output_tokens": 1372
       }
+    },
+    {
+      "file": "page-27.webp",
+      "cover": false,
+      "text": [
+        "The road goes on. Next Tuesday, so do they."
+      ],
+      "cast": [
+        "doom",
+        "gloomy",
+        "radek",
+        "hiram",
+        "rhylfryn",
+        "ruby",
+        "ohm"
+      ],
+      "drawn": true,
+      "drawn_at": "2026-11-22T07:07:12Z",
+      "references": [
+        "template.png",
+        "doom.jpeg",
+        "gloomy.webp",
+        "radek.webp",
+        "hiram.jpeg",
+        "rhylfryn.jpeg",
+        "ruby-figurine.webp",
+        "ohm.webp",
+        "doom-poses.webp",
+        "gloomy-poses.webp",
+        "radek-poses.webp",
+        "hiram-poses.webp",
+        "sparkly-poses.webp",
+        "ruby-poses.webp",
+        "earlier-page-0.webp",
+        "earlier-page-1.webp"
+      ],
+      "prompt": "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.\nDoom McGloomface (drow paladin, long white hair, dark grey skin, chainmail and breastplate with a crescent-moon emblem, blue cloak, a blue crescent-moon shield and a silvered longsword): match the reference image.\nGloomy McGloomface (drow ranger, Doom's brother, white hair under a dark hood, dark grey skin, ragged dark cloak, longbow and quiver, a light crossbow, watchful and deadpan): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nRadek (human warlock, a man of about twenty-seven, tousled black hair, sharp tired eyes, clean-shaven, no beard; dark hooded robes with worn gold trim; carries a glowing red crackled orb): match the reference image.\nHiram Hibernia Hellion (small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, a wooden flute tucked through his belt (not in his hands unless the scene says so), a staff and a javelin): match the reference image.\nSparkly McTwilight (drow cleric, a tall man with slate-blue skin, white hair swept up and back, golden eyes, pale ritual markings across his face, chain shirt under a dark mantle, a holy symbol of a crescent moon at his chest, warhammer): match the reference image.\nRuby Silverstich (half-elf artificer, a tall young woman with olive skin, green eyes and pointed ears; strawberry-blonde hair in two buns with round brass goggles pushed up on her forehead, brass disc earrings; a dark knitted scarf over a mustard-yellow tinkerer's coat with two rows of brass buttons, a tool belt hung with teal glass flasks, a brass gauntlet with pale green gem lights on her left hand, brass-rimmed shin plates, brown boots; a boxy brass-and-steel smith's hammer with pink gems, a light crossbow strapped to a backpack): match the reference image.\nOhm (a steel defender construct, an animal-like machine with no humanoid body or face: a sphere of hammered copper and brass the size of a large dog, a single round eye like the bowl of a ladle set into the front, four articulated crab-like legs, shifting plates; it can draw its legs in and roll as a ball; worn and dented): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nExpression and pose sheets are also provided for Doom McGloomface, Gloomy McGloomface, Radek, Hiram Hibernia Hellion, Sparkly McTwilight, Ruby Silverstich: draw them with that range, a different attitude and expression in every panel, never a stock standing pose.\nThe LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.\nScene: a complete comic-book page of 1 panels, read left to right, top to bottom. Layout, top to bottom: row 1 is one panel spanning the full width. White gutters, thin black panel borders.\nPanel 1 (row 1, full width): The back cover of the comic book, a single full-page image: grey dawn on the lonely road, seen from behind as the six companions and Ohm walk away from the camera into thinning fog, small in the frame, Doom's blue cloak and shield at the front, Gloomy a little apart, Ruby and Ohm at the back; behind the camera's position the empty cul-de-sac with nothing but weeds where a house stood; bare trees, a single hawk circling high. Quiet and wide, with empty sky above for the caption.  Only Doom McGloomface, Gloomy McGloomface, Radek, Hiram Hibernia Hellion, Sparkly McTwilight, Ruby Silverstich, Ohm appear in this panel; no other named character does.  A yellow caption box says exactly: \"The road goes on. Next Tuesday, so do they.\"\nActing: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.\nLettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.\nStyle: 1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics.",
+      "usage": {
+        "input_tokens": 21859,
+        "output_tokens": 1372
+      }
     }
   ]
 }

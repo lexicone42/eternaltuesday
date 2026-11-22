@@ -856,3 +856,19 @@ pages:
         caption: >-
           There was no house. There had never been one. The party has reached
           Level 4.
+
+  # ================= Back cover =================
+  - rows: [1]
+    panels:
+      - scene: >-
+          The back cover of the comic book, a single full-page image: grey
+          dawn on the lonely road, seen from behind as the six companions
+          and Ohm walk away from the camera into thinning fog, small in
+          the frame, Doom's blue cloak and shield at the front, Gloomy a
+          little apart, Ruby and Ohm at the back; behind the camera's
+          position the empty cul-de-sac with nothing but weeds where a
+          house stood; bare trees, a single hawk circling high. Quiet and
+          wide, with empty sky above for the caption.
+        cast: [doom, gloomy, radek, hiram, sparkly, ruby, ohm]
+        caption: >-
+          The road goes on. Next Tuesday, so do they.

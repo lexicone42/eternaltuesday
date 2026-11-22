@@ -65,6 +65,7 @@ pub fn gm_only_reason(action: &Action) -> Option<&'static str> {
         Action::SetCounters(_) => Some("counter definitions are the DM's ledger"),
         Action::SetVitals { .. } => Some("vitals are the DM's ledger"),
         Action::SetName(_) => Some("names are the DM's ledger"),
+        Action::SetAway(_) => Some("who sits at the table is the DM's call"),
         Action::Damage(_)
         | Action::Heal(_)
         | Action::AddTemp(_)

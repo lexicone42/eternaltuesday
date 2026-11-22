@@ -101,6 +101,11 @@ pub struct SheetState {
     /// Generic feature/consumable counters (never torches/oil/lamps).
     #[serde(default)]
     pub counters: Vec<Counter>,
+    /// Set aside: the member has left the table for now (a player who
+    /// stepped away, a character on their own road). The sheet persists
+    /// untouched; the board and the screen stop showing it.
+    #[serde(default)]
+    pub away: bool,
 }
 
 impl SheetState {
@@ -123,6 +128,7 @@ impl SheetState {
             spell_slots: Vec::new(),
             pact: None,
             counters: Vec::new(),
+            away: false,
         }
     }
 
@@ -254,6 +260,9 @@ pub enum Action {
     /// the identity and never moves, so only the label changes. Trimmed,
     /// capped, and an empty name is a no-op.
     SetName(String),
+    /// GM-only: set the member aside (true) or bring them back (false).
+    /// Nothing else on the sheet changes.
+    SetAway(bool),
 }
 
 fn one_u8() -> u8 {
@@ -544,6 +553,9 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
                 s.name = name;
             }
         }
+        Action::SetAway(away) => {
+            s.away = away;
+        }
         Action::SetCounters(counters) => {
             let mut next: Vec<Counter> = Vec::new();
             for mut c in counters {
@@ -628,6 +640,7 @@ mod tests {
             (1i32..45, proptest::option::of("[A-Za-z ]{0,12}"))
                 .prop_map(|(max_hp, class_line)| Action::SetVitals { max_hp, class_line }),
             "[A-Za-z ]{0,12}".prop_map(Action::SetName),
+            any::<bool>().prop_map(Action::SetAway),
         ]
     }
 
@@ -858,6 +871,17 @@ mod tests {
     }
 
     #[test]
+    fn set_aside_touches_nothing_else_and_survives_a_rest() {
+        let s = apply(SheetState::radek(), Action::Damage(4));
+        let aside = apply(s.clone(), Action::SetAway(true));
+        assert!(aside.away);
+        assert_eq!(SheetState { away: false, ..aside.clone() }, s, "only the flag moved");
+        let rested = apply(aside, Action::LongRest);
+        assert!(rested.away, "a rest does not bring anyone back");
+        assert!(!apply(rested, Action::SetAway(false)).away);
+    }
+
+    #[test]
     fn rolls_are_pure_announcements() {
         let s = SheetState::radek();
         let before = s.clone();
@@ -1076,6 +1100,7 @@ mod tests {
             (r#"{"kind":"set_vitals","value":{"max_hp":16,"class_line":"Elf Cleric 2"}}"#,
              Action::SetVitals { max_hp: 16, class_line: Some("Elf Cleric 2".into()) }),
             (r#"{"kind":"set_name","value":"Sparkly McTwilight"}"#, Action::SetName("Sparkly McTwilight".into())),
+            (r#"{"kind":"set_away","value":true}"#, Action::SetAway(true)),
             (r#"{"kind":"toggle_slot","value":2}"#, Action::ToggleSlot(2)),
             (r#"{"kind":"short_rest"}"#, Action::ShortRest),
             (r#"{"kind":"long_rest"}"#, Action::LongRest),

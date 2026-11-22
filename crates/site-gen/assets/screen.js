@@ -24,6 +24,7 @@ function actText(a){
     case 'remove_condition': return 'shed a condition';
     case 'set_concentration': return a.value?'concentrates on '+a.value:'dropped concentration';
     case 'revive': return 'was revived';
+    case 'set_away': return a.value ? 'was set aside' : 'is back at the table';
     case 'roll': return 'rolled '+a.value.total+' ('+a.value.name+', '+a.value.detail+')';
     case 'toggle_slot_level': return 'toggled a level-'+a.value.level+' slot';
     case 'toggle_pact_slot': return 'toggled a pact slot';
@@ -54,7 +55,7 @@ function renderDarkness(d){
 }
 
 function renderParty(entries){
-  $('party').innerHTML = entries.map(e=>{
+  $('party').innerHTML = entries.filter(e=>!e.state.away).map(e=>{
     const s=e.state;
     const f=s.max_hp>0?Math.max(0,Math.min(1,s.hp/s.max_hp)):0;
     const dead=s.death_failures>=3, down=s.hp===0;

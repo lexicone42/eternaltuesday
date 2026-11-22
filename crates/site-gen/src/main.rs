@@ -253,6 +253,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 sheet_model::Counter { name: d.name.trim().to_string(), max: d.max, used: 0, recharge: d.recharge }
             }).collect();
+            st.away = c.status != site_gen::models::Status::Active;
             sheet_model::sync_legacy_mirror(&mut st);
             st
         }).collect();
