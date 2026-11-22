@@ -1453,7 +1453,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 }
             }
 
-            section class="section cards" {
+            section class="section tcards" {
                 h2 class="section__title" { "The Cards" }
                 @for e in pcs {
                     @let c = &e.meta;

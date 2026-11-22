@@ -436,7 +436,7 @@ a.rel__ent:hover { color: var(--color-accent); text-decoration: underline; }
 .rules { margin: 0; padding-left: 1.3rem; color: var(--color-text-secondary); line-height: 1.6; }
 .rules li { margin-bottom: var(--space-xs); }
 .rules strong { color: var(--color-text); }
-.cards { display: grid; gap: var(--space-lg); }
+.tcards { display: grid; gap: var(--space-lg); }
 .tcard { padding: var(--space-lg); background: var(--color-bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); break-inside: avoid; }
 .tcard__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-sm) var(--space-md); align-items: flex-start; margin-bottom: var(--space-md); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--color-border); }
 .tcard__name { font-family: var(--font-display); font-size: var(--text-xl); color: var(--color-text); text-decoration: none; display: block; }
@@ -783,5 +783,5 @@ dd.tcard__dont { color: var(--color-text) !important; }
   .tcard { break-inside: avoid; page-break-inside: avoid; border: 1px solid #999; background: #fff; margin-bottom: 0.4in; }
   .tcard__rows dd, .rules, .tcard__stats { color: #111; }
   .tcard__job, .tcard__dont { color: #000 !important; }
-  .cards .tcard:nth-child(even) { page-break-after: always; }
+  .tcards .tcard:nth-child(even) { page-break-after: always; }
 }
