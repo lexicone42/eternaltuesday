@@ -14,6 +14,6 @@ pointsOfInterest:
 firstAppearance: session-ii
 ---
 
-Shellthorn Hollow is what happens when a village decides a colossal hollow stump is not an obstacle but a floor plan. Its year turns around the Grand Slime, and its history now records a jet-black champion whose victory smelled faintly of thunder and glitter.
+Shellthorn Hollow is what happens when a village decides a colossal hollow stump is not an obstacle but a floor plan. Its year turns around the Grand Slime, and its history now records a jet-black champion whose victory smelled faintly of thunder and glitter. The green is always open: [run the Grand Slime](/grand-slime).
 
 Below the Hollow, the roots go down. Lately, things have been drawn down with them.

@@ -152,6 +152,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                 add(&s, &e.meta.name, format!("/enemies/{}", e.slug), "Foes", note.clone());
             }
         }
+        // Bestiary monsters the episode names: a Foes entry each, beside
+        // the named enemies.
+        for s in &sessions {
+            for slug in &s.meta.monsters {
+                if let Some(m) = monsters.iter().find(|m| m.slug == *slug) {
+                    add(&Some(s.slug.clone()), &m.meta.name, format!("/monsters/{}", m.slug), "Foes", Some(format!("{} {}", m.meta.size.to_lowercase(), m.meta.creature_type)));
+                }
+            }
+        }
         for e in &items {
             let mentions = e.meta.ownership_history.iter().filter_map(|o| o.acquired_in.clone()).map(Some)
                 .chain([e.meta.first_appearance.clone(), e.meta.last_appearance.clone()]);
@@ -411,6 +420,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "glossary", templates::glossary_index(&glossary))?;
     write_page(&out, "party", templates::party_page(&pcs))?;
     write_page(&out, "eternal-tuesday", templates::tuesday_page())?;
+    write_page(&out, "grand-slime", templates::slime_page())?;
     write_page(&out, "mcgloomface", templates::mcgloomface_page())?;
     write_page(&out, "search", templates::search_page(search.len()))?;
     write_page(&out, "login", templates::login_page())?;

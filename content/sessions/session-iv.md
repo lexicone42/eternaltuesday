@@ -3,6 +3,7 @@ name: "Episode IV: The House on the Lonely Road"
 number: 4
 date: "2026-11-21"
 description: A silent tavern, a frantic father, four dire wolves, a doll in the mud, and a house that was not there. The Dursts, floor by floor. One must die.
+monsters: [dire-wolf, animated-armor]
 ---
 
 *Retold from the table recording of 21 November 2026. Ruby Silverstich's first episode; Grozz Ulmhauer's first without him.*

@@ -1,0 +1,50 @@
+:root { --stump: #1a1208; --bark: #2e2214; --moss: #4f6b2a; --lantern: #ffcf6b; --cream: #f3e9d2; --glitter: #ff6fd8; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { min-height: 100vh; background: radial-gradient(120% 80% at 50% 0%, #3a2a14 0%, var(--stump) 60%); color: var(--cream); font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; overflow-x: hidden; }
+.bunting { position: fixed; inset: 0 0 auto; height: 44px; pointer-events: none; z-index: 0;
+  background: repeating-linear-gradient(90deg, #c8402c 0 28px, #ffcf6b 28px 56px, #3f7cc4 56px 84px, #6b9b2a 84px 112px);
+  clip-path: polygon(0 0, 100% 0, 100% 40%, 96% 100%, 92% 40%, 88% 100%, 84% 40%, 80% 100%, 76% 40%, 72% 100%, 68% 40%, 64% 100%, 60% 40%, 56% 100%, 52% 40%, 48% 100%, 44% 40%, 40% 100%, 36% 40%, 32% 100%, 28% 40%, 24% 100%, 20% 40%, 16% 100%, 12% 40%, 8% 100%, 4% 40%, 0 100%); opacity: 0.8; }
+main { position: relative; z-index: 1; max-width: 60rem; margin: 0 auto; padding: 4rem 1rem 4rem; }
+.kicker { margin: 0; font-size: 0.8rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--lantern); text-align: center; }
+h1 { margin: 0.2rem 0 0; text-align: center; font-size: clamp(2.6rem, 8vw, 5rem); font-weight: 400; letter-spacing: 0.04em; line-height: 1; }
+.sub { margin: 0.6rem 0 2rem; text-align: center; font-style: italic; color: #cdbf9f; }
+.purse { display: flex; justify-content: center; gap: 2rem; margin: 0 0 1.4rem; font-size: 0.9rem; letter-spacing: 0.08em; text-transform: uppercase; color: #cdbf9f; }
+.purse b { color: var(--lantern); font-size: 1.2rem; letter-spacing: 0; text-transform: none; margin-left: 0.3rem; }
+.course { position: relative; background: linear-gradient(180deg, #2b3b17, #22300f); border: 3px solid var(--bark); border-radius: 14px; padding: 0.8rem 0.6rem; box-shadow: inset 0 0 40px rgba(0,0,0,0.5); }
+.course::after { content: ""; position: absolute; top: 0; bottom: 0; right: 4.5rem; width: 10px; background: repeating-linear-gradient(180deg, #fff 0 10px, #c8402c 10px 20px); opacity: 0.9; border-radius: 3px; }
+.lane { position: relative; height: 54px; border-bottom: 1px dashed rgba(255,255,255,0.12); display: flex; align-items: center; }
+.lane:last-child { border-bottom: 0; }
+.lane__pick { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; text-align: left; padding: 0 0.4rem; border-radius: 8px; }
+.lane__pick:hover, .lane__pick:focus-visible { background: rgba(255,207,107,0.08); outline: none; }
+.lane--picked .lane__pick { background: rgba(255,207,107,0.14); box-shadow: inset 0 0 0 1px var(--lantern); }
+.lane__name { position: relative; z-index: 1; pointer-events: none; font-size: 0.85rem; letter-spacing: 0.04em; color: #e6d9b8; width: 10.5rem; padding-left: 0.5rem; }
+.lane__name small { display: block; font-size: 0.68rem; color: #a99c7e; font-style: italic; }
+.snail { position: absolute; left: 11rem; top: 50%; width: 46px; height: 30px; transform: translate(0, -50%); transition: none; pointer-events: none; }
+.snail__body { position: absolute; left: 0; bottom: 2px; width: 44px; height: 12px; border-radius: 10px 14px 6px 6px; background: var(--c-body, #8c7a52); }
+.snail__shell { position: absolute; right: 2px; bottom: 6px; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 60% 40%, var(--c-shell2, #b89a5c) 0 18%, var(--c-shell, #6e5630) 22% 100%); box-shadow: inset -3px -3px 0 rgba(0,0,0,0.3); }
+.snail__eye { position: absolute; left: 4px; top: 2px; width: 3px; height: 12px; background: var(--c-body, #8c7a52); border-radius: 2px; transform: rotate(-20deg); transform-origin: bottom; }
+.snail__eye + .snail__eye { left: 10px; transform: rotate(10deg); }
+.snail__eye::after { content: ""; position: absolute; top: -3px; left: -1.5px; width: 6px; height: 6px; border-radius: 50%; background: #111; }
+.snail--gloom { --c-body: #15121c; --c-shell: #0a0810; --c-shell2: #2a2238; }
+.snail--gloom .snail__eye::after { background: #000; box-shadow: 0 0 4px 1px rgba(120, 90, 200, 0.5); }
+.snail--thunder .snail__shell { background: conic-gradient(from 0deg, #ff6fd8, #7ad7ff, #ffe96b, #8cff7a, #ff6fd8); animation: cuttle 1.2s linear infinite; }
+@keyframes cuttle { to { filter: hue-rotate(360deg); } }
+.snail--void { opacity: 0.55; }
+.glitter { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--glitter); pointer-events: none; animation: puff 0.9s ease-out forwards; }
+@keyframes puff { to { transform: translate(-28px, -14px) scale(0.2); opacity: 0; } }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.8rem; margin: 1.4rem 0 0.6rem; }
+.btn { font: inherit; font-size: 1rem; letter-spacing: 0.12em; text-transform: uppercase; padding: 0.8rem 1.6rem; border-radius: 999px; border: 2px solid var(--lantern); background: transparent; color: var(--lantern); cursor: pointer; }
+.btn:hover, .btn:focus-visible { background: var(--lantern); color: var(--stump); outline: none; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn--go { font-size: 1.3rem; padding: 1rem 2.4rem; }
+.toggle { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: #e6d9b8; cursor: pointer; }
+.toggle input { accent-color: var(--glitter); width: 1.1rem; height: 1.1rem; }
+.call { min-height: 2.4rem; margin: 0.6rem 0 0; text-align: center; font-style: italic; color: var(--cream); font-size: 1.1rem; }
+.call--win { color: var(--lantern); font-style: normal; font-size: 1.4rem; }
+.record { margin: 2rem 0 0; text-align: center; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: #a99c7e; }
+.doors { margin: 2.2rem 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1.6rem; }
+.doors a { color: #cdbf9f; text-decoration: none; border-bottom: 1px dotted #7a6c50; }
+.doors a:hover { color: var(--lantern); }
+@media (max-width: 600px) { .lane__name { width: 7.5rem; font-size: 0.75rem; } .snail { left: 8rem; } .course::after { right: 1.2rem; } }
+@media (prefers-reduced-motion: reduce) { .snail--thunder .snail__shell { animation: none; } .glitter { animation: none; display: none; } }

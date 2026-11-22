@@ -17,6 +17,8 @@ const FLUMPH_CSS: &str = include_str!("../assets/flumph.css");
 const FLUMPH_JS: &str = include_str!("../assets/flumph.js");
 const LISTFILTER_JS: &str = include_str!("../assets/listfilter.js");
 const TUESDAY_CSS: &str = include_str!("../assets/tuesday.css");
+const SLIME_CSS: &str = include_str!("../assets/slime.css");
+const SLIME_JS: &str = include_str!("../assets/slime.js");
 const TUESDAY_JS: &str = include_str!("../assets/tuesday.js");
 const MCGLOOMFACE_CSS: &str = include_str!("../assets/mcgloomface.css");
 const MCGLOOMFACE_JS: &str = include_str!("../assets/mcgloomface.js");
@@ -575,7 +577,7 @@ pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &H
         article class="entity" {
             (crumb(&[("The Afterdark", Some("/")), (&c.name, None)]))
             header class="ehead" {
-                div class="ehead__portrait" data-egg=[c.egg.as_deref()] {
+                div class="ehead__portrait" data-egg=[c.egg.as_deref()] data-trick=[c.trick.as_deref()] {
                     @if let Some(p) = &c.portrait {
                         img class="portrait" src=(p) alt={ "Portrait of " (c.name) } width="120" height="120";
                     } @else {
@@ -605,6 +607,8 @@ pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &H
         }
         @if let Some(egg) = &c.egg {
             audio id="egg-audio" src=(egg) preload="none" {}
+            script { (PreEscaped(EGG_JS)) }
+        } @else if c.trick.is_some() {
             script { (PreEscaped(EGG_JS)) }
         }
         // Content-driven atmosphere: `ambience: pact` in frontmatter and the
@@ -1299,6 +1303,69 @@ pub fn tuesday_page() -> Markup {
                 }
                 audio id="anthem-audio" src="/audio/eternal-tuesday.mp3" loop preload="none" {}
                 script { (PreEscaped(TUESDAY_JS)) }
+            }
+        }
+    }
+}
+
+/// The Grand Slime: Shellthorn Hollow's snail race, run in the browser.
+/// Gloom Slaad is canon; the other five are the field.
+pub fn slime_page() -> Markup {
+    const FIELD: [(&str, &str, &str, &str, &str); 6] = [
+        ("gloom-slaad", "Gloom Slaad", "jet-black, contemplates the void", "#15121c", "#2a2238"),
+        ("mildew", "Mildew", "damp, dependable", "#6f7a4a", "#b7bf7a"),
+        ("sir-dampington", "Sir Dampington", "a knight's snail, allegedly", "#8c5a3c", "#d9a06b"),
+        ("the-favourite", "Bramblecup's Favourite", "the magistrate's money is on this one", "#b8862b", "#ffd77a"),
+        ("pace", "Pace", "named by an optimist", "#4f6b8c", "#9cc0e0"),
+        ("the-other-one", "The Other One", "nobody remembers entering it", "#7a7a7a", "#c9c9c9"),
+    ];
+    html! {
+        (DOCTYPE)
+        html lang="en" {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                title { "The Grand Slime · Shellthorn Hollow" }
+                meta name="description" content="Shellthorn Hollow's beloved snail race. Pick a snail. Twenty gold says you are wrong.";
+                meta name="theme-color" content="#1a1208";
+                link rel="icon" href="/favicon.svg" type="image/svg+xml";
+                style { (PreEscaped(SLIME_CSS)) }
+            }
+            body {
+                div class="bunting" aria-hidden="true" {}
+                main {
+                    p class="kicker" { "Shellthorn Hollow presents" }
+                    h1 { "The Grand Slime" }
+                    p class="sub" { "Six snails. One ribbon. A bold tactical decision that science may someday understand." }
+                    p class="purse" { span { "Your purse" b id="purse" { "20" } " gp" } span { "Stake" b { "20" } " gp" } span { "Pays" b { "2 to 1" } } }
+                    div class="course" aria-label="The racing green" {
+                        @for (slug, name, blurb, body, shell) in FIELD.iter() {
+                            div class="lane" data-name=(name) {
+                                button class="lane__pick" type="button" aria-label={ "Bet on " (name) } {}
+                                span class="lane__name" { (name) small { (blurb) } }
+                                div class={ "snail" @if *slug == "gloom-slaad" { " snail--gloom" } } style={ "--c-body:" (body) ";--c-shell:" (shell) ";--c-shell2:" (shell) "cc" } aria-hidden="true" {
+                                    span class="snail__eye" {} span class="snail__eye" {}
+                                    span class="snail__body" {}
+                                    span class="snail__shell" {}
+                                }
+                            }
+                        }
+                    }
+                    div class="controls" {
+                        label class="toggle" { input id="thunder" type="checkbox" checked; "Bottled Thunder for Gloom Slaad (cuttlefish colours, glittering farts)" }
+                        button id="go" class="btn btn--go" type="button" disabled { "GO! GO! GO!" }
+                        button id="again" class="btn" type="button" hidden { "Race again" }
+                    }
+                    p id="call" class="call" aria-live="polite" {}
+                    p id="record" class="record" {}
+                    p class="doors" {
+                        a href="/locations/shellthorn-hollow" { "Shellthorn Hollow" }
+                        a href="/characters/gloom-slaad" { "Gloom Slaad" }
+                        a href="/sessions/session-ii" { "Episode II, where it happened" }
+                        a href="/" { "back to the dark" }
+                    }
+                }
+                script { (PreEscaped(SLIME_JS)) }
             }
         }
     }
@@ -2409,7 +2476,7 @@ mod tests {
     fn session_page_frames_the_storyboard_and_hides_it_until_drawn() {
         use crate::models::{Panel, SessionLog};
         let panel = |n: usize| Panel { scene: format!("scene {n}"), cast: vec![], caption: format!("The chronicle said {n}.") };
-        let meta = SessionLog { name: "Episode IX".into(), number: 9, date: None, description: None, track: None, comic: vec![panel(1), panel(2), panel(3)] };
+        let meta = SessionLog { name: "Episode IX".into(), number: 9, date: None, description: None, track: None, comic: vec![panel(1), panel(2), panel(3)], monsters: vec![] };
         let entry = crate::content::Entry { slug: "session-ix".into(), meta, body_html: String::new() };
         let page = session_page(&entry, &[], None).into_string();
         assert!(page.contains(r#"<section id="comic" class="comic" hidden data-episode="9""#), "{page}");
@@ -2420,7 +2487,7 @@ mod tests {
         assert!(!page.contains(r#"data-panel="4""#));
         assert!(page.contains("/conjured/manifest.json"), "comic.js must be inlined");
 
-        let bare = SessionLog { name: "Episode X".into(), number: 10, date: None, description: None, track: None, comic: vec![] };
+        let bare = SessionLog { name: "Episode X".into(), number: 10, date: None, description: None, track: None, comic: vec![], monsters: vec![] };
         let entry = crate::content::Entry { slug: "session-x".into(), meta: bare, body_html: String::new() };
         let page = session_page(&entry, &[], None).into_string();
         assert!(!page.contains(r#"id="comic""#));
@@ -2473,7 +2540,7 @@ mod tests {
     fn a_drawn_book_gets_a_door_and_a_reader() {
         use crate::models::{ComicBook, Panel, SessionLog};
         let meta = SessionLog { name: "Episode III".into(), number: 3, date: None, description: None, track: None,
-            comic: vec![Panel { scene: "s".into(), cast: vec![], caption: "c".into() }] };
+            comic: vec![Panel { scene: "s".into(), cast: vec![], caption: "c".into() }] , monsters: vec![] };
         let entry = crate::content::Entry { slug: "session-iii".into(), meta, body_html: String::new() };
         let book: ComicBook = serde_json::from_str(r#"{"title":"The Afterdark","issue":3,"subtitle":"Episode III","pages":[
             {"file":"page-01.webp","cover":true,"text":["THE AFTERDARK","No. 3"],"drawn":true},

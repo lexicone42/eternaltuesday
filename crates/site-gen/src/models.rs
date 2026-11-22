@@ -272,6 +272,10 @@ pub struct Character {
     /// The easter egg: an audio track behind this character's portrait.
     #[serde(default)]
     pub egg: Option<String>,
+    /// A trick the portrait does when clicked ("roll": Ohm tucks in and
+    /// rolls across the page).
+    #[serde(default)]
+    pub trick: Option<String>,
     #[serde(default)]
     pub player: Option<String>,
     /// D&D Beyond character id — the sheet of record for upgrades/loot.
@@ -701,6 +705,10 @@ pub struct SessionLog {
     /// art direction; captions are the recap's own words, never rewritten.
     #[serde(default)]
     pub comic: Vec<Panel>,
+    /// Bestiary slugs the party fought this episode; the episode page lists
+    /// them under Foes beside the named enemies.
+    #[serde(default)]
+    pub monsters: Vec<String>,
 }
 
 /// A drawn comic book, as `comic draw` writes it to

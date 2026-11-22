@@ -268,6 +268,14 @@ a { color: var(--color-accent); }
   background: radial-gradient(circle at 50% 35%, rgba(169, 196, 217, 0.08), transparent 70%);
 }
 .ehead__portrait[data-egg] { cursor: pointer; }
+.ehead__portrait[data-trick] { cursor: pointer; }
+.ehead__portrait[data-trick="roll"].rolling { animation: ohm-roll 2.6s cubic-bezier(0.45, 0, 0.55, 1) 1; }
+@keyframes ohm-roll {
+  0% { transform: translateX(0) rotate(0); }
+  44% { transform: translateX(min(60vw, 560px)) rotate(1080deg); }
+  56% { transform: translateX(min(60vw, 560px)) rotate(1080deg); }
+  100% { transform: translateX(0) rotate(0); }
+}
 .portrait { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .sigil { font-family: var(--font-display); font-size: 3rem; color: var(--color-accent); }
@@ -286,7 +294,7 @@ a { color: var(--color-accent); }
   50% { box-shadow: 0 0 22px 5px rgba(194, 105, 75, 0.4); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ehead__portrait[data-egg-on], .eclipse, .stage { animation: none; }
+  .ehead__portrait[data-egg-on], .ehead__portrait.rolling, .eclipse, .stage { animation: none; }
 }
 
 .ekind { margin: 0 0 var(--space-xs); font-size: var(--text-xs); letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-text-muted); }

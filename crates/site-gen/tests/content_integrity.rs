@@ -178,6 +178,18 @@ fn appearances_point_at_real_episodes() {
 }
 
 #[test]
+fn episode_monsters_are_in_the_bestiary() {
+    let w = load();
+    let monsters: Vec<Entry<Monster>> = load_collection(&repo_root().join("content/monsters")).unwrap();
+    let slugs: HashSet<&str> = monsters.iter().map(|m| m.slug.as_str()).collect();
+    for s in &w.sessions {
+        for m in &s.meta.monsters {
+            assert!(slugs.contains(m.as_str()), "{}: monster '{m}' is not in content/monsters", s.slug);
+        }
+    }
+}
+
+#[test]
 fn comic_casts_are_characters_with_captions() {
     let w = load();
     // Storyboards ship in the bot pack, so a cast member must be a PUBLIC

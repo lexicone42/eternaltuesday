@@ -13,3 +13,12 @@
   });
   audio.addEventListener('ended', function () { frame.removeAttribute('data-egg-on'); });
 })();
+(function () {
+  var frame = document.querySelector('.ehead__portrait[data-trick="roll"]');
+  if (!frame) return;
+  frame.addEventListener('click', function () {
+    if (frame.classList.contains('rolling')) return;
+    frame.classList.add('rolling');
+  });
+  frame.addEventListener('animationend', function () { frame.classList.remove('rolling'); });
+})();
