@@ -18,7 +18,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic reader <out DIR>");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic reader <out DIR>");
     std::process::exit(2)
 }
 
@@ -138,18 +138,24 @@ async fn sheets(path: &Path, args: &[String]) -> i32 {
     let Some((script, base)) = load(path) else { return 1 };
     if let Err(e) = script.style_text() { eprintln!("{e}"); return 1; }
     let dry = args.iter().any(|a| a == "--dry-run");
+    let poses = args.iter().any(|a| a == "--poses");
     let only = arg(args, "--only");
     let todo: Vec<String> = match only {
         Some(slug) => vec![slug],
+        None if poses => script.unposed(&base),
         None => script.unsheeted(&base),
     };
-    if todo.is_empty() { println!("every cast member has a portrait or a sheet (use --only <slug> to draw a sheet from a portrait)"); return 0; }
+    if todo.is_empty() {
+        if poses { println!("every grounded cast member has a poses sheet"); } else { println!("every cast member has a portrait or a sheet (use --only <slug> to draw a sheet from a portrait)"); }
+        return 0;
+    }
     let dir = base.join("sheets");
     if !dry { if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1; } }
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
     let mut failed = 0;
     for slug in todo {
-        let (prompt, sources) = match script.sheet_prompt(&slug, &base) { Ok(p) => p, Err(e) => { eprintln!("{e}"); failed += 1; continue; } };
+        let built = if poses { script.poses_prompt(&slug, &base) } else { script.sheet_prompt(&slug, &base) };
+        let (prompt, sources) = match built { Ok(p) => p, Err(e) => { eprintln!("{e}"); failed += 1; continue; } };
         if dry { println!("=== sheet {slug} ({} refs)\n{prompt}\n", sources.len()); continue; }
         let mut refs = vec![];
         let mut ok = true;
@@ -160,7 +166,7 @@ async fn sheets(path: &Path, args: &[String]) -> i32 {
         let t0 = Instant::now();
         match draw(&http, &prompt, &refs, "1536x1024", "high", script.compression).await {
             Ok((bytes, usage)) => {
-                let file = dir.join(format!("{slug}.webp"));
+                let file = dir.join(if poses { format!("{slug}-poses.webp") } else { format!("{slug}.webp") });
                 if let Err(e) = std::fs::write(&file, &bytes) { eprintln!("{}: {e}", file.display()); failed += 1; continue; }
                 println!("sheet {slug} -> {} ({} KB, {}s, {} in / {} out tokens)", file.display(), bytes.len() / 1024, t0.elapsed().as_secs(), usage.input_tokens, usage.output_tokens);
             }

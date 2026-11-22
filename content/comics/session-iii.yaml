@@ -32,7 +32,7 @@ cast:
     portrait: ../../public/img/grozz.webp
   hiram:
     name: Hiram Hibernia Hellion
-    look: "small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, wooden flute, staff on his back"
+    look: "small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, a wooden flute tucked through his belt (not in his hands unless the scene says so), a staff on his back"
     portrait: ../../public/img/hiram.jpeg
   pell:
     name: Pell

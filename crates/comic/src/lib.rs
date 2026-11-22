@@ -19,7 +19,10 @@ use std::path::{Path, PathBuf};
 
 pub const DEFAULT_MODEL: &str = "gpt-image-2.6-sunburst";
 
+const ACTING_RULES: &str = "Acting: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.";
 const LETTERING_RULES: &str = "Lettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.";
+/// The edits endpoint takes at most sixteen input images.
+const MAX_REFERENCE_IMAGES: usize = 16;
 const CONTINUITY: &str = "The LAST reference image is the previous page of this same comic: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
 const TEMPLATE_NOTE: &str = "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.";
 const CONTINUITY2: &str = "The LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
@@ -79,6 +82,12 @@ pub struct Member {
     /// script is used if it exists. A portrait wins when both exist.
     #[serde(default)]
     pub sheet: Option<String>,
+    /// An expressions-and-poses sheet drawn by `comic sheets --poses`. When
+    /// unset, `sheets/<slug>-poses.webp` is used if it exists. It rides
+    /// along beside the design reference so the model has a range to draw
+    /// from instead of one standing pose.
+    #[serde(default)]
+    pub poses: Option<String>,
 }
 
 /// One page: a cover (title lettering over one illustration) or a grid of
@@ -157,6 +166,13 @@ fn to_source(p: &str, base: &Path) -> RefSource {
 }
 
 impl Member {
+    /// The poses sheet, if there is one.
+    pub fn poses_sheet(&self, slug: &str, base: &Path) -> Option<RefSource> {
+        if let Some(p) = &self.poses { return Some(to_source(p, base)); }
+        let conventional = base.join("sheets").join(format!("{slug}-poses.webp"));
+        conventional.exists().then_some(RefSource::Path(conventional))
+    }
+
     pub fn grounding(&self, slug: &str, base: &Path) -> Grounding {
         if let Some(p) = &self.portrait { return Grounding::Portrait(to_source(p, base)); }
         if let Some(p) = &self.sheet { return Grounding::Sheet(to_source(p, base)); }
@@ -182,6 +198,26 @@ impl Script {
             _ => ("", vec![]),
         };
         Ok((format!("{grounding}Scene: a character model sheet for an animated series, on a plain flat light-grey background: {}. Full-body front view, three-quarter view and back view standing side by side in a neutral pose, plus two head close-ups with different expressions. Design: {}. Same character in every view, same costume, same proportions. No text, labels, or lettering anywhere.\nStyle: {style}", m.name, m.look.trim_end_matches('.')), refs))
+    }
+
+    /// The prompt for an expressions-and-poses sheet, grounded on the
+    /// member's design reference (portrait or turnaround).
+    pub fn poses_prompt(&self, slug: &str, base: &Path) -> Result<(String, Vec<RefSource>), String> {
+        let m = self.cast.get(slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
+        let style = self.style_text()?;
+        let refs = match m.grounding(slug, base) {
+            Grounding::Portrait(src) | Grounding::Sheet(src) => vec![src],
+            Grounding::LookOnly => vec![],
+        };
+        let ground = if refs.is_empty() { String::new() } else { "Match the character in the reference image exactly: same face, hair, costume and gear. ".to_string() };
+        Ok((format!("{ground}Scene: an expression and action sheet for an animated series, on a plain flat light-grey background: {}. Top row: six head-and-shoulders studies with clearly different expressions, each a different angle: calm, furious, laughing, afraid, grieving, sly. Bottom row: five full-body action poses, each a different attitude and camera angle: sprinting, striking a blow, crouching low, reaching out, and thrown backward. Design: {}. Same character in every study, same costume and gear, nothing added. No text, labels, or lettering anywhere.\nStyle: {style}", m.name, m.look.trim_end_matches('.')), refs))
+    }
+
+    /// Cast members with a design reference but no poses sheet, in script order.
+    pub fn unposed(&self, base: &Path) -> Vec<String> {
+        self.cast.iter()
+            .filter(|(slug, m)| m.grounding(slug, base) != Grounding::LookOnly && m.poses_sheet(slug, base).is_none())
+            .map(|(s, _)| s.clone()).collect()
     }
 
     /// Cast members with neither portrait nor sheet, in script order.
@@ -276,6 +312,9 @@ impl Script {
         let mut text = String::new();
         let mut refs: Vec<RefSource> = vec![];
         if templated { text.push_str(TEMPLATE_NOTE); text.push('\n'); }
+        // Design references first, then poses sheets, so when the API's
+        // sixteen-image limit bites it is range that is lost, never identity.
+        let mut poses: Vec<(String, RefSource)> = vec![];
         for slug in &order {
             let m = self.cast.get(slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
             match m.grounding(slug, base) {
@@ -289,6 +328,14 @@ impl Script {
                 }
                 Grounding::LookOnly => text.push_str(&format!("{}: {}.\n", m.name, m.look.trim_end_matches('.'))),
             }
+            if let Some(p) = m.poses_sheet(slug, base) { poses.push((m.name.clone(), p)); }
+        }
+        let room = MAX_REFERENCE_IMAGES.saturating_sub(refs.len() + earlier + usize::from(templated));
+        poses.truncate(room);
+        if !poses.is_empty() {
+            let names: Vec<&str> = poses.iter().map(|(n, _)| n.as_str()).collect();
+            text.push_str(&format!("Expression and pose sheets are also provided for {}: draw them with that range, a different attitude and expression in every panel, never a stock standing pose.\n", names.join(", ")));
+            refs.extend(poses.into_iter().map(|(_, p)| p));
         }
         match earlier { 1 => { text.push_str(CONTINUITY); text.push('\n'); } 2 => { text.push_str(CONTINUITY2); text.push('\n'); } _ => {} }
 
@@ -325,6 +372,8 @@ impl Script {
                 }
             }
         }
+        text.push_str(ACTING_RULES);
+        text.push('\n');
         text.push_str(LETTERING_RULES);
         text.push('\n');
         text.push_str("Style: ");
@@ -724,6 +773,27 @@ pages:
         assert_eq!(refs, vec![RefSource::Path(dir.join("refs/radek.webp"))]);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(script().unsheeted(Path::new("/nowhere")), vec!["gerald".to_string()]);
+    }
+
+    #[test]
+    fn poses_sheets_ride_along_after_designs_and_never_past_the_image_limit() {
+        let dir = std::env::temp_dir().join(format!("comic-poses-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sheets")).unwrap();
+        std::fs::write(dir.join("sheets/gerald.webp"), b"x").unwrap();
+        std::fs::write(dir.join("sheets/gerald-poses.webp"), b"x").unwrap();
+        std::fs::write(dir.join("sheets/radek-poses.webp"), b"x").unwrap();
+        let s = script();
+        assert_eq!(s.unposed(&dir), vec!["doom".to_string()], "doom has a portrait but no poses sheet");
+        let c = s.compile(1, &dir, 0, false).unwrap();
+        // designs: radek portrait, gerald sheet, doom portrait; then poses: radek, gerald
+        assert_eq!(c.refs.len(), 5, "{:?}", c.refs);
+        assert_eq!(c.refs[3], RefSource::Path(dir.join("sheets/radek-poses.webp")));
+        assert!(c.text.contains("Expression and pose sheets are also provided for Radek, Gerald"), "{}", c.text);
+        assert!(c.text.contains(ACTING_RULES));
+        let (prompt, refs) = s.poses_prompt("radek", &dir).unwrap();
+        assert!(prompt.contains("six head-and-shoulders studies") && prompt.contains("five full-body action poses"));
+        assert_eq!(refs.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
