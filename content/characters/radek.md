@@ -106,8 +106,8 @@ spellcasting:
   preparedSpells:
     - "Detect Thoughts"
     - "Dissonant Whispers"
+    - "Hideous Laughter"
     - "Phantasmal Force"
-    - "Tasha's Hideous Laughter"
   knownSpells:
     - "Armor of Agathys"
     - "Cloud of Daggers"

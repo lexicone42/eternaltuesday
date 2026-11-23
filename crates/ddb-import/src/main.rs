@@ -465,7 +465,7 @@ fn spell_entries(d: &Ddb) -> Vec<SpellOut> {
         .flat_map(|cs| cs.spells.iter())
         .chain(d.spells.values().flatten().flatten());
     for s in refs {
-        let Some(name) = s.definition.as_ref().and_then(|d| d.name.clone()) else { continue };
+        let Some(name) = s.definition.as_ref().and_then(|d| d.name.clone()).map(|n| spell_name_2024(&n)) else { continue };
         let prepared = s.prepared || s.always_prepared;
         let level = s.definition.as_ref().map(|d| d.level).unwrap_or(0);
         let e = by_name.entry(name.clone()).or_insert(SpellOut { name, level, prepared });
@@ -1131,6 +1131,29 @@ fn sync_all(write: bool) -> Result<(), Box<dyn Error>> {
         exit(1);
     }
     Ok(())
+}
+
+/// The 2024 rules dropped the wizards' names from their spells; D&D Beyond
+/// still serves some sheets the 2014 names. The spellbook uses 2024.
+fn spell_name_2024(name: &str) -> String {
+    const RENAMED: &[(&str, &str)] = &[
+        ("Tasha's Hideous Laughter", "Hideous Laughter"),
+        ("Melf's Acid Arrow", "Acid Arrow"),
+        ("Leomund's Tiny Hut", "Tiny Hut"),
+        ("Leomund's Secret Chest", "Secret Chest"),
+        ("Mordenkainen's Faithful Hound", "Faithful Hound"),
+        ("Mordenkainen's Magnificent Mansion", "Magnificent Mansion"),
+        ("Mordenkainen's Private Sanctum", "Private Sanctum"),
+        ("Mordenkainen's Sword", "Arcane Sword"),
+        ("Bigby's Hand", "Arcane Hand"),
+        ("Otiluke's Freezing Sphere", "Freezing Sphere"),
+        ("Otiluke's Resilient Sphere", "Resilient Sphere"),
+        ("Rary's Telepathic Bond", "Telepathic Bond"),
+        ("Tenser's Floating Disk", "Floating Disk"),
+        ("Nystul's Magic Aura", "Arcanist's Magic Aura"),
+        ("Otto's Irresistible Dance", "Irresistible Dance"),
+    ];
+    RENAMED.iter().find(|(old, _)| *old == name).map(|(_, new)| new.to_string()).unwrap_or_else(|| name.to_string())
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
