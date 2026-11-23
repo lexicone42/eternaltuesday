@@ -100,6 +100,7 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "lore" => lore_reply(query, rich),
                 "entity" => entity_reply(query, rich),
                 "char" => char_reply(query, rich).await,
+                "kei" => kei_reply(query, rich).await,
                 "inventory" => inventory_reply(query, rich).await,
                 "loot" => loot_reply(&interaction, rich).await,
                 "roll" => roll_reply(&interaction),
@@ -156,7 +157,7 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "lore" => content()["glossary"].as_array().unwrap().as_slice(),
                 "entity" => content()["entities"].as_array().unwrap().as_slice(),
                 "conjure" => content()["entities"].as_array().unwrap().as_slice(),
-                "char" | "inventory" => {
+                "char" | "inventory" | "kei" => {
                     owned = content()["entities"].as_array().unwrap().iter()
                         .filter(|e| e["ddb_id"].is_u64()).cloned().collect();
                     owned.as_slice()
@@ -486,6 +487,7 @@ async fn register(args: &[String]) -> Result<(), Error> {
         cmd("entity", "Who or what is that? Characters, factions, places", "Name"),
         cmd("char", "A character, live from their D&D Beyond sheet", "Character"),
         cmd("inventory", "What a character is carrying, live from D&D Beyond", "Character"),
+        cmd("kei", "Kei Eaglesnout looks over a sheet: what the level still has to give", "Character"),
         {
             "name": "roll", "description": "Roll dice (2d6+3; advantage/disadvantage)",
             "integration_types": [0, 1], "contexts": [0, 1, 2],
@@ -1059,6 +1061,21 @@ async fn char_reply(query: &str, rich: bool) -> Value {
                 &format!("https://www.dndbeyond.com/characters/{id}"), portrait.as_deref())
         }
         Err(e) => json!({"content": format!("D&D Beyond will not answer for {name}: {e}"), "flags": 64}),
+    }
+}
+
+/// Kei Eaglesnout looks over a live sheet and says what the level still
+/// has to give. A nod to a friend from another table.
+async fn kei_reply(query: &str, rich: bool) -> Value {
+    let (name, id, portrait) = match resolve_ddb(query) { Ok(v) => v, Err(r) => return r };
+    match beyond_fetch(id).await {
+        Ok(d) => {
+            let report = academy::audit(&d);
+            let letter = academy::kei(&report);
+            render_card(rich, "\u{1f3f9}", "Kei Eaglesnout", format!("the Eaglesnout Academy \u{00b7} looking over {name}'s sheet"), &letter,
+                &format!("https://www.dndbeyond.com/characters/{id}"), portrait.as_deref())
+        }
+        Err(e) => json!({"content": format!("Kei cannot see {name}'s sheet: {e}"), "flags": 64}),
     }
 }
 
