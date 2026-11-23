@@ -1,11 +1,12 @@
-//! The Eaglesnout Academy: a retired champion looks over a character sheet
-//! and says, plainly and kindly, what the level still has to give.
+//! The Eaglesnout Academy: a school for guardians, founded by a champion
+//! who retired to build it. An instructor looks over a character sheet
+//! and writes back, plainly and kindly, what the level still has to give.
 //!
 //! Input is D&D Beyond's character-service v5 `data` object. Output is a
-//! report (what is missing, what the options are) and `kei()`, the same
-//! report in Kei Eaglesnout's voice. Rules are the 2024 Player's Handbook
-//! tables; a 2014 subclass on a 2024 class is handled where D&D Beyond
-//! mishandles it (domain spells that never attach).
+//! report (what is missing, what the options are) and `letter()`, the same
+//! report as the Academy would send it. Rules are the 2024 Player's
+//! Handbook tables; a 2014 subclass on a 2024 class is handled where D&D
+//! Beyond mishandles it (domain spells that never attach).
 
 use serde_json::Value;
 
@@ -240,39 +241,44 @@ pub fn audit(d: &Value) -> Report {
     r
 }
 
-// ---- Kei ----
+// ---- The letter ----
 
-/// The report in Kei Eaglesnout's voice: a retired champion who founded an
-/// academy to train guardians, writing to a friend. Plain, warm, short.
-pub fn kei(r: &Report) -> String {
+/// The Academy's motto, from its gate.
+pub const MOTTO: &str = "Strength to serve. Heart to protect.";
+
+/// The report as the Academy sends it: an instructor writing to a
+/// student, plain and warm, short sentences, no lecture. A sheet with
+/// nothing to fix gets the visitor at the tree line.
+pub fn letter(r: &Report) -> String {
     let first = r.name.split(' ').next().unwrap_or(&r.name).to_string();
-    let who = match &r.subclass { Some(s) => format!("{} {} ({})", r.class, r.level, s), None => format!("{} {}", r.class, r.level) };
+    let who = match &r.subclass { Some(s) => format!("{} {}, {}", r.class, r.level, s), None => format!("{} {}", r.class, r.level) };
     let mut out = String::new();
-    out.push_str(&format!("{first}. I looked over your sheet. {who}.\n"));
+    out.push_str(&format!("{first}. We looked over your sheet at the Academy today. {who}.\n"));
     if r.complete() && r.notes.is_empty() {
-        out.push_str("\nEverything the level gives you is on the page. There is nothing to fix, only to use. I am proud of you.\n");
+        out.push_str("\nEverything the level gives you is on the page. Nothing to fix; only to use. The visitor at the tree line watched you train. It seemed to approve.\n");
     } else {
         if r.complete() {
             out.push_str("\nThe level is all there. Two things worth your eye:\n");
         } else {
-            out.push_str("\nYou have grown, and the page has not caught up. Here is what the level still owes you:\n");
+            out.push_str("\nYou have grown, and the page has not caught up. What the level still owes you:\n");
         }
         for f in &r.findings {
             if f.want == 1 && f.have == 0 && f.what.starts_with("level-4") {
-                out.push_str(&format!("\n**A feat, or two points.** I do not see one. If you took the ability score instead, good; if you took nothing, take something. For a {}: {}.\n", r.class.to_lowercase(), join_options(&f.options, 3)));
+                out.push_str(&format!("\n**A feat, or two points.** We do not see one. If you took the ability score, good; if you took nothing, take something. For a {}: {}.\n", r.class.to_lowercase(), join_options(&f.options, 3)));
             } else if f.what == "subclass" {
                 out.push_str("\n**Your path.** At third level you choose one, and the sheet has none. Choose.\n");
             } else {
                 out.push_str(&format!("\n**{}: {} of {}.** ", capitalise(&f.what), f.have, f.want));
                 let short = f.want - f.have;
                 out.push_str(&match short { 1 => "One more to pick.".to_string(), n => format!("{n} more to pick.") });
-                if !f.options.is_empty() { out.push_str(&format!(" Where I would start: {}.", join_options(&f.options, 4))); }
+                if !f.options.is_empty() { out.push_str(&format!(" Where we would start: {}.", join_options(&f.options, 4))); }
                 out.push('\n');
             }
         }
         for n in &r.notes { out.push_str(&format!("\n{n}\n")); }
+        out.push_str("\nStrength means nothing without purpose. Fill the page, then come train.\n");
     }
-    out.push_str("\nWield your strength.\n\u{2014} Kei Eaglesnout, the Academy");
+    out.push_str(&format!("\n{MOTTO}\n\u{2014} The Eaglesnout Academy"));
     out
 }
 
@@ -314,7 +320,8 @@ mod tests {
         let d = sheet("Warlock", 4, &[("Hex", 1, false), ("Hellish Rebuke", 1, false), ("Hold Person", 2, false), ("Armor of Agathys", 1, false), ("Cloud of Daggers", 2, false)], &["Eldritch Blast", "Chill Touch", "Mind Sliver"], &["Tough", "Spell Sniper", "Dark Bargain"]);
         let r = audit(&d);
         assert!(r.complete(), "{:?}", r.findings);
-        assert!(kei(&r).contains("nothing to fix"));
+        assert!(letter(&r).contains("Nothing to fix"));
+        assert!(letter(&r).contains("tree line"));
     }
 
     #[test]
@@ -324,9 +331,10 @@ mod tests {
         assert_eq!(r.findings.len(), 1);
         assert_eq!((r.findings[0].have, r.findings[0].want), (0, 4));
         assert!(r.findings[0].options[0].starts_with("Zephyr Strike"));
-        let text = kei(&r);
+        let text = letter(&r);
         assert!(text.contains("Prepared spells: 0 of 4"), "{text}");
-        assert!(text.contains("Wield your strength"));
+        assert!(text.contains(MOTTO));
+        assert!(!text.contains("Kei"), "the founder is not the speaker");
     }
 
     #[test]

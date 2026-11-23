@@ -3,7 +3,7 @@ name = "academy"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "The Eaglesnout Academy looks over a D&D Beyond sheet and says what the level still has to give, in Kei's voice"
+description = "The Eaglesnout Academy looks over a D&D Beyond sheet and writes back: what the level still has to give"
 
 [dependencies]
 serde_json = "1"
