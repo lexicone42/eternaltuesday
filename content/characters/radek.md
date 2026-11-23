@@ -107,7 +107,7 @@ spellcasting:
     - "Detect Thoughts"
     - "Dissonant Whispers"
     - "Phantasmal Force"
-    - "Hideous Laughter"
+    - "Tasha's Hideous Laughter"
   knownSpells:
     - "Armor of Agathys"
     - "Cloud of Daggers"

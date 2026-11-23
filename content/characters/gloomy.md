@@ -10,13 +10,13 @@ egg: /audio/doom-and-gloom.mp3
 
 race: "Elf"
 class: "Ranger"
-level: 3
+level: 4
 background: "Criminal"
 alignment: "Neutral Good"
 
 abilityScores:
   str: 10
-  dex: 17
+  dex: 18
   con: 14
   int: 8
   wis: 14
@@ -24,10 +24,10 @@ abilityScores:
 
 combat:
   ac: 15
-  hp: 28
-  maxHp: 28
+  hp: 36
+  maxHp: 36
   speed: 30
-  initiative: 3
+  initiative: 4
   proficiencyBonus: 2
 
 savingThrows:
@@ -47,10 +47,10 @@ skills:
     bonus: 6
   - name: "Sleight of Hand"
     proficient: true
-    bonus: 5
+    bonus: 6
   - name: "Stealth"
     proficient: true
-    bonus: 5
+    bonus: 6
   - name: "Survival"
     proficient: true
     bonus: 4
@@ -106,13 +106,13 @@ equipment:
       quantity: 1
     - name: "Arrows"
       quantity: 20
-    - name: "Healer's Kit"
-      quantity: 1
     - name: "Sprig of Mistletoe"
       quantity: 1
     - name: "Crowbar"
       quantity: 1
     - name: "Traveler's Clothes"
+      quantity: 1
+    - name: "Healer's Kit"
       quantity: 1
     - name: "Oil"
       quantity: 2
@@ -139,24 +139,24 @@ relationships:
 
 attacks:
   - name: "Crossbow, Hand"
-    bonus: 5
-    damage: "1d6+3 piercing"
+    bonus: 6
+    damage: "1d6+4 piercing"
     notes: "ammunition, range, light, loading, vex"
   - name: "Dagger"
-    bonus: 5
-    damage: "1d4+3 piercing"
+    bonus: 6
+    damage: "1d4+4 piercing"
     notes: "finesse, light, thrown, nick"
   - name: "Scimitar"
-    bonus: 5
-    damage: "1d6+3 slashing"
+    bonus: 6
+    damage: "1d6+4 slashing"
     notes: "finesse, light, nick"
   - name: "Shortsword"
-    bonus: 5
-    damage: "1d6+3 piercing"
+    bonus: 6
+    damage: "1d6+4 piercing"
     notes: "finesse, light, vex"
   - name: "Longbow"
-    bonus: 5
-    damage: "1d8+3 piercing"
+    bonus: 6
+    damage: "1d8+4 piercing"
     notes: "ammunition, heavy, range, two-handed, slow"
   - name: "Spell attack"
     bonus: 4
@@ -164,7 +164,7 @@ attacks:
 
 languages:
   - "Common"
-  - "Deep Speech"
+  - "Druidic"
   - "Elvish"
   - "Gnomish"
   - "Undercommon"
@@ -235,6 +235,8 @@ features:
     source: "Ranger"
   - name: "Ranger Subclass"
     source: "Ranger"
+  - name: "Crossbow Expert"
+    source: "Feat"
 
 subclass: "Gloom Stalker"
 tags:
