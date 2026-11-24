@@ -100,7 +100,7 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "lore" => lore_reply(query, rich),
                 "entity" => entity_reply(query, rich),
                 "char" => char_reply(query, rich).await,
-                "academy" => academy_reply(query, rich).await,
+                "academy" => academy_reply(&interaction, query, rich).await,
                 "inventory" => inventory_reply(query, rich).await,
                 "loot" => loot_reply(&interaction, rich).await,
                 "roll" => roll_reply(&interaction),
@@ -487,7 +487,14 @@ async fn register(args: &[String]) -> Result<(), Error> {
         cmd("entity", "Who or what is that? Characters, factions, places", "Name"),
         cmd("char", "A character, live from their D&D Beyond sheet", "Character"),
         cmd("inventory", "What a character is carrying, live from D&D Beyond", "Character"),
-        cmd("academy", "The Eaglesnout Academy looks over a sheet: what the level still has to give", "Character"),
+        {
+            "name": "academy", "description": "The Eaglesnout Academy looks over a sheet: what the level still has to give",
+            "integration_types": [0, 1], "contexts": [0, 1, 2],
+            "options": [
+                {"type": 3, "name": "name", "description": "Character", "required": true, "autocomplete": true},
+                {"type": 5, "name": "share", "description": "Post the letter in the channel for everyone (otherwise only you see it)", "required": false}
+            ]
+        },
         {
             "name": "roll", "description": "Roll dice (2d6+3; advantage/disadvantage)",
             "integration_types": [0, 1], "contexts": [0, 1, 2],
@@ -1067,19 +1074,26 @@ async fn char_reply(query: &str, rich: bool) -> Value {
 /// The Eaglesnout Academy looks over a live sheet and writes back what
 /// the level still has to give. A nod to a friend from another table:
 /// the school he founded, speaking for him.
-async fn academy_reply(query: &str, rich: bool) -> Value {
+async fn academy_reply(interaction: &Value, query: &str, rich: bool) -> Value {
     let (name, id, portrait) = match resolve_ddb(query) { Ok(v) => v, Err(r) => return r };
+    // `share: true` posts the letter in the channel; otherwise it is private.
+    let share = interaction["data"]["options"].as_array()
+        .and_then(|os| os.iter().find(|o| o["name"] == "share"))
+        .and_then(|o| o["value"].as_bool()).unwrap_or(false);
     match beyond_fetch(id).await {
         Ok(d) => {
             let report = academy::audit(&d);
             let letter = academy::letter(&report);
-            // A letter is between the Academy and the one who asked: ephemeral,
-            // so nobody's gaps are read out to the channel.
+            // A letter is between the Academy and the one who asked: ephemeral
+            // unless they chose to share it, so nobody's gaps are read out to
+            // the channel without their say.
             let mut card = render_card(rich, "\u{2694}\u{fe0f}", "The Eaglesnout Academy", format!("{} \u{00b7} a letter about {name}'s sheet", academy::MOTTO), &letter,
                 &format!("https://www.dndbeyond.com/characters/{id}"), portrait.as_deref());
-            if let Some(o) = card.as_object_mut() {
-                let flags = o.get("flags").and_then(Value::as_u64).unwrap_or(0) | 64;
-                o.insert("flags".into(), json!(flags));
+            if !share {
+                if let Some(o) = card.as_object_mut() {
+                    let flags = o.get("flags").and_then(Value::as_u64).unwrap_or(0) | 64;
+                    o.insert("flags".into(), json!(flags));
+                }
             }
             card
         }
