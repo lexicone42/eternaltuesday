@@ -656,6 +656,70 @@
     {
       "file": "page-27.webp",
       "cover": false,
+      "back": false,
+      "text": [
+        "Dramatis personae. Radek, human warlock. The voice from the back.",
+        "Doom McGloomface, drow paladin. The wall.",
+        "Gloomy McGloomface, drow ranger. His brother, in the dark.",
+        "Hiram Hibernia Hellion, halfling druid. Knows the shape of the ground.",
+        "Sparkly McTwilight, drow cleric. The twilight.",
+        "Ruby Silverstich, half-elf artificer. Learning her new hands.",
+        "Ohm, her steel defender. Copper. Stands between her and the thing she is looking at.",
+        "Grozz Ulmhauer, human fighter. Walked his own road. A lamp is lit.",
+        "Vale, a frantic father on a stormy road. Vanished at the gate.",
+        "Rose Durst. About ten, and doing the talking.",
+        "Thorn Durst. About eight, and crying.",
+        "Margaret, the nursemaid. Given a crypt the house never built her.",
+        "Gustav Durst, master of the house. A letter in his fist.",
+        "Elizabeth Durst, mistress of the house. What she became."
+      ],
+      "cast": [
+        "radek",
+        "doom",
+        "gloomy",
+        "hiram",
+        "rhylfryn",
+        "ruby",
+        "ohm",
+        "grozz",
+        "vale",
+        "rose-durst",
+        "thorn-durst",
+        "margaret",
+        "gustav-durst",
+        "elizabeth-durst"
+      ],
+      "drawn": true,
+      "drawn_at": "2026-11-24T17:44:36Z",
+      "references": [
+        "template.png",
+        "radek.webp",
+        "doom.jpeg",
+        "gloomy.webp",
+        "hiram.jpeg",
+        "rhylfryn.jpeg",
+        "ruby-figurine.webp",
+        "ohm.webp",
+        "grozz.webp",
+        "vale.webp",
+        "rose-durst.webp",
+        "thorn-durst.webp",
+        "margaret.webp",
+        "gustav-durst.webp",
+        "elizabeth-durst.webp",
+        "radek-poses.webp",
+        "earlier-page-0.webp",
+        "earlier-page-1.webp"
+      ],
+      "prompt": "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.\nRadek (human warlock, a man of about twenty-seven, tousled black hair, sharp tired eyes, clean-shaven, no beard; dark hooded robes with worn gold trim; carries a glowing red crackled orb): match the reference image.\nDoom McGloomface (drow paladin, long white hair, dark grey skin, chainmail and breastplate with a crescent-moon emblem, blue cloak, a blue crescent-moon shield and a silvered longsword): match the reference image.\nGloomy McGloomface (drow ranger, Doom's brother, white hair under a dark hood, dark grey skin, ragged dark cloak, longbow and quiver, a light crossbow, watchful and deadpan): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nHiram Hibernia Hellion (small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, a wooden flute tucked through his belt (not in his hands unless the scene says so), a staff and a javelin): match the reference image.\nSparkly McTwilight (drow cleric, a tall man with slate-blue skin, white hair swept up and back, golden eyes, pale ritual markings across his face, chain shirt under a dark mantle, a holy symbol of a crescent moon at his chest, warhammer): match the reference image.\nRuby Silverstich (half-elf artificer, a tall young woman with olive skin, green eyes and pointed ears; strawberry-blonde hair in two buns with round brass goggles pushed up on her forehead, brass disc earrings; a dark knitted scarf over a mustard-yellow tinkerer's coat with two rows of brass buttons, a tool belt hung with teal glass flasks, a brass gauntlet with pale green gem lights on her left hand, brass-rimmed shin plates, brown boots; a boxy brass-and-steel smith's hammer with pink gems, a light crossbow strapped to a backpack): match the reference image.\nOhm (a steel defender construct, an animal-like machine with no humanoid body or face: a sphere of hammered copper and brass the size of a large dog, a single round eye like the bowl of a ladle set into the front, four articulated crab-like legs, shifting plates; it can draw its legs in and roll as a ball; worn and dented): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nGrozz Ulmhauer (huge bald human fighter with a thick black beard, scarred arms, a worn leather smith's apron over a dark tunic, warhammer, heavy pack): match the reference image.\nVale (a gaunt, rain-soaked peasant man in his thirties, mud-spattered brown coat and cap, wild wet hair, hollow frantic eyes, hands always reaching): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nRose Durst (a solemn human girl of about ten in a faded grey pinafore over a white blouse, dark hair in two braids with ribbons, buttoned boots; pale-skinned, old-fashioned, too composed for her age): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nThorn Durst (a human boy of about eight in a brown waistcoat, white shirt and short trousers, dark tousled hair, tear-streaked round face, always half hidden behind his sister): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nMargaret (the ghost of a young woman of about twenty in a plain grey nursemaid's dress with a white apron and cap, hair pinned up, slight and shy; her whole body pale blue, translucent and faintly glowing, feet not quite touching the floor): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nGustav Durst (a middle-aged man of means with greying side-whiskers and a stern mouth, black frock coat, high collar and cravat, a gold windmill pin at his throat): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nElizabeth Durst (a ghast, undead: a tall gaunt woman in a tattered once-beautiful red gown under a black robe, grey rotting skin, black lips and gums, yellow sharpened teeth in a mad smile, long black claws, and an open rotting chest cavity in which a black heart is visible): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nExpression and pose sheets are also provided for Radek: draw them with that range, a different attitude and expression in every panel, never a stock standing pose.\nScene: a complete comic-book page of 14 panels, read left to right, top to bottom. Layout, top to bottom: row 1 has four equal panels side by side; row 2 has four equal panels side by side; row 3 has four equal panels side by side; row 4 has two equal panels side by side. White gutters, thin black panel borders.\nPanel 1 (row 1, left): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Radek appears in this panel; no other named character does.  A yellow caption box says exactly: \"Dramatis personae. Radek, human warlock. The voice from the back.\"\nPanel 2 (row 1, middle): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Doom McGloomface appears in this panel; no other named character does.  A yellow caption box says exactly: \"Doom McGloomface, drow paladin. The wall.\"\nPanel 3 (row 1, middle-right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Gloomy McGloomface appears in this panel; no other named character does.  A yellow caption box says exactly: \"Gloomy McGloomface, drow ranger. His brother, in the dark.\"\nPanel 4 (row 1, right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Hiram Hibernia Hellion appears in this panel; no other named character does.  A yellow caption box says exactly: \"Hiram Hibernia Hellion, halfling druid. Knows the shape of the ground.\"\nPanel 5 (row 2, left): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Sparkly McTwilight appears in this panel; no other named character does.  A yellow caption box says exactly: \"Sparkly McTwilight, drow cleric. The twilight.\"\nPanel 6 (row 2, middle): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Ruby Silverstich appears in this panel; no other named character does.  A yellow caption box says exactly: \"Ruby Silverstich, half-elf artificer. Learning her new hands.\"\nPanel 7 (row 2, middle-right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Ohm appears in this panel; no other named character does.  A yellow caption box says exactly: \"Ohm, her steel defender. Copper. Stands between her and the thing she is looking at.\"\nPanel 8 (row 2, right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Grozz Ulmhauer appears in this panel; no other named character does.  A yellow caption box says exactly: \"Grozz Ulmhauer, human fighter. Walked his own road. A lamp is lit.\"\nPanel 9 (row 3, left): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Vale appears in this panel; no other named character does.  A yellow caption box says exactly: \"Vale, a frantic father on a stormy road. Vanished at the gate.\"\nPanel 10 (row 3, middle): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Rose Durst appears in this panel; no other named character does.  A yellow caption box says exactly: \"Rose Durst. About ten, and doing the talking.\"\nPanel 11 (row 3, middle-right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Thorn Durst appears in this panel; no other named character does.  A yellow caption box says exactly: \"Thorn Durst. About eight, and crying.\"\nPanel 12 (row 3, right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Margaret appears in this panel; no other named character does.  A yellow caption box says exactly: \"Margaret, the nursemaid. Given a crypt the house never built her.\"\nPanel 13 (row 4, left): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Gustav Durst appears in this panel; no other named character does.  A yellow caption box says exactly: \"Gustav Durst, master of the house. A letter in his fist.\"\nPanel 14 (row 4, right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Elizabeth Durst appears in this panel; no other named character does.  A yellow caption box says exactly: \"Elizabeth Durst, mistress of the house. What she became.\"\nActing: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.\nLettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.\nStyle: 1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics.",
+      "usage": {
+        "input_tokens": 26235,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-28.webp",
+      "cover": false,
       "back": true,
       "text": [
         "The road goes on. Next Tuesday, so do they."

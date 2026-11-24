@@ -859,6 +859,81 @@ pages:
           had bled in it; the feast was the only dream. The party has reached
           Level 4.
 
+  # ================= Dramatis personae =================
+  - rows: [4, 4, 4, 2]
+    continuity: false
+    panels:
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [radek]
+        caption: "Dramatis personae. Radek, human warlock. The voice from the back."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [doom]
+        caption: "Doom McGloomface, drow paladin. The wall."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [gloomy]
+        caption: "Gloomy McGloomface, drow ranger. His brother, in the dark."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [hiram]
+        caption: "Hiram Hibernia Hellion, halfling druid. Knows the shape of the ground."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [sparkly]
+        caption: "Sparkly McTwilight, drow cleric. The twilight."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [ruby]
+        caption: "Ruby Silverstich, half-elf artificer. Learning her new hands."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [ohm]
+        caption: "Ohm, her steel defender. Copper. Stands between her and the thing she is looking at."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [grozz]
+        caption: "Grozz Ulmhauer, human fighter. Walked his own road. A lamp is lit."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [vale]
+        caption: "Vale, a frantic father on a stormy road. Vanished at the gate."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [rose-durst]
+        caption: "Rose Durst. About ten, and doing the talking."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [thorn-durst]
+        caption: "Thorn Durst. About eight, and crying."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [margaret]
+        caption: "Margaret, the nursemaid. Given a crypt the house never built her."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [gustav-durst]
+        caption: "Gustav Durst, master of the house. A letter in his fist."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [elizabeth-durst]
+        caption: "Elizabeth Durst, mistress of the house. What she became."
+
   # ================= Back cover =================
   - back: true
     rows: [1]

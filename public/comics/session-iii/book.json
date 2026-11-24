@@ -210,6 +210,98 @@
     {
       "file": "page-09.webp",
       "cover": false,
+      "back": false,
+      "text": [
+        "Dramatis personae. Radek, human warlock. The voice from the back.",
+        "Doom McGloomface, drow paladin. The wall.",
+        "Gloomy McGloomface, drow ranger. His brother, in the dark."
+      ],
+      "cast": [
+        "radek",
+        "doom",
+        "gloomy"
+      ],
+      "drawn": true,
+      "drawn_at": "2026-11-24T17:46:12Z",
+      "references": [
+        "template.png",
+        "radek.webp",
+        "doom.jpeg",
+        "gloomy.webp",
+        "radek-poses.webp",
+        "doom-poses.webp",
+        "gloomy-poses.webp",
+        "earlier-page-0.webp",
+        "earlier-page-1.webp"
+      ],
+      "prompt": "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.\nRadek (human warlock, a man of about twenty-seven, tousled black hair, sharp tired eyes, clean-shaven, no beard; dark hooded robes with worn gold trim; carries a glowing red crackled orb): match the reference image.\nDoom McGloomface (drow paladin, long white hair, dark grey skin, chainmail and breastplate with a crescent-moon emblem, blue cloak, a blue crescent-moon shield and a sword): match the reference image.\nGloomy McGloomface (drow ranger, Doom's brother, white hair under a dark hood, dark grey skin, ragged dark cloak, longbow and quiver, watchful and deadpan): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nExpression and pose sheets are also provided for Radek, Doom McGloomface, Gloomy McGloomface: draw them with that range, a different attitude and expression in every panel, never a stock standing pose.\nScene: a complete comic-book page of 3 panels, read left to right, top to bottom. Layout, top to bottom: row 1 is one panel spanning the full width; row 2 has two equal panels side by side. White gutters, thin black panel borders.\nPanel 1 (row 1, full width): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Radek appears in this panel; no other named character does.  A yellow caption box says exactly: \"Dramatis personae. Radek, human warlock. The voice from the back.\"\nPanel 2 (row 2, left): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Doom McGloomface appears in this panel; no other named character does.  A yellow caption box says exactly: \"Doom McGloomface, drow paladin. The wall.\"\nPanel 3 (row 2, right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Gloomy McGloomface appears in this panel; no other named character does.  A yellow caption box says exactly: \"Gloomy McGloomface, drow ranger. His brother, in the dark.\"\nActing: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.\nLettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.\nStyle: 1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics.",
+      "usage": {
+        "input_tokens": 13629,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-10.webp",
+      "cover": false,
+      "back": false,
+      "text": [
+        "Grozz Ulmhauer, human fighter and blacksmith. Snot rockets of unusual force.",
+        "Hiram Hibernia Hellion, halfling druid. Knows the shape of the ground.",
+        "Pell, a flumph. Hummed to a mate that was never there."
+      ],
+      "cast": [
+        "grozz",
+        "hiram",
+        "flumph"
+      ],
+      "drawn": true,
+      "drawn_at": "2026-11-24T17:46:55Z",
+      "references": [
+        "template.png",
+        "grozz.webp",
+        "hiram.jpeg",
+        "flumph-icon.png",
+        "grozz-poses.webp",
+        "hiram-poses.webp",
+        "earlier-page-0.webp",
+        "earlier-page-1.webp"
+      ],
+      "prompt": "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.\nGrozz Ulmhauer (huge bald human fighter with a thick black beard, scarred arms, leather harness over a dark tunic, warhammer): match the reference image.\nHiram Hibernia Hellion (small halfling druid, sandy-blond hair in a topknot, bushy sideburns, warm weathered face, serene half-smile, simple travelling robes, a wooden flute tucked through his belt (not in his hands unless the scene says so), a staff on his back): match the reference image.\nPell (a flumph: a pale translucent jellyfish-like creature the size of a cushion, faintly glowing green, three dark eye-spots, trailing tendrils, floating): match the reference image.\nExpression and pose sheets are also provided for Grozz Ulmhauer, Hiram Hibernia Hellion: draw them with that range, a different attitude and expression in every panel, never a stock standing pose.\nScene: a complete comic-book page of 3 panels, read left to right, top to bottom. Layout, top to bottom: row 1 is one panel spanning the full width; row 2 has two equal panels side by side. White gutters, thin black panel borders.\nPanel 1 (row 1, full width): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Grozz Ulmhauer appears in this panel; no other named character does.  A yellow caption box says exactly: \"Grozz Ulmhauer, human fighter and blacksmith. Snot rockets of unusual force.\"\nPanel 2 (row 2, left): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Hiram Hibernia Hellion appears in this panel; no other named character does.  A yellow caption box says exactly: \"Hiram Hibernia Hellion, halfling druid. Knows the shape of the ground.\"\nPanel 3 (row 2, right): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Pell appears in this panel; no other named character does.  A yellow caption box says exactly: \"Pell, a flumph. Hummed to a mate that was never there.\"\nActing: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.\nLettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.\nStyle: 1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics.",
+      "usage": {
+        "input_tokens": 11270,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-11.webp",
+      "cover": false,
+      "back": false,
+      "text": [
+        "Auntie Moth. Keeps a lantern-covered cart. Wants no gold. Wants glow.",
+        "Biscuit, a retired racing snail in a tiny knitted scarf. Lost every race and never cared once."
+      ],
+      "cast": [
+        "auntie-moth",
+        "biscuit"
+      ],
+      "drawn": true,
+      "drawn_at": "2026-11-24T17:47:37Z",
+      "references": [
+        "template.png",
+        "auntie-moth.webp",
+        "biscuit.webp",
+        "earlier-page-0.webp",
+        "earlier-page-1.webp"
+      ],
+      "prompt": "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.\nAuntie Moth (a plump, elderly fey merchant woman with fluffy feathered antennae, big dark eyes and spectacles, wrapped in dusty moth-wing shawls and hung with lanterns): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nBiscuit (a stout, elderly racing snail in a tiny knitted scarf, placid and unbothered): match the character model sheet provided as a reference image exactly: same face, hair, costume and gear.\nScene: a complete comic-book page of 2 panels, read left to right, top to bottom. Layout, top to bottom: row 1 is one panel spanning the full width; row 2 is one panel spanning the full width. White gutters, thin black panel borders.\nPanel 1 (row 1, full width): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Auntie Moth appears in this panel; no other named character does.  A yellow caption box says exactly: \"Auntie Moth. Keeps a lantern-covered cart. Wants no gold. Wants glow.\"\nPanel 2 (row 2, full width): Portrait panel: head and shoulders, three-quarter view, looking at the viewer, a plain dark background with a thin painted frame.  Only Biscuit appears in this panel; no other named character does.  A yellow caption box says exactly: \"Biscuit, a retired racing snail in a tiny knitted scarf. Lost every race and never cared once.\"\nActing: each character has a distinct pose, gesture and expression in every panel, suited to what is happening; vary camera angles between panels; hands hold only what the scene names, and every figure has exactly two arms and two hands.\nLettering rules: every word of text must appear exactly as written here, spelled correctly. Caption boxes are pale yellow rectangles with black, bold, uppercase comic-book lettering; speech bubbles are white with black, bold, uppercase comic-book lettering. No other words, signs, logos, or stray letters anywhere in the image.\nStyle: 1990s dark fantasy anime cel animation still: hand-painted cels, bold clean ink outlines, dramatic muted palette pierced by searing red accents, moody rim backlighting, subtle film grain and screen-tone shading, expressive faces, in the lineage of grim OVA fantasy epics.",
+      "usage": {
+        "input_tokens": 8284,
+        "output_tokens": 1372
+      }
+    },
+    {
+      "file": "page-12.webp",
+      "cover": false,
       "back": true,
       "text": [
         "The house was waiting. Next Tuesday, the door."

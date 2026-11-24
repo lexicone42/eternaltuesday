@@ -310,6 +310,59 @@ pages:
           of a lone building, standing in the dark woods. Waiting.
         say: []
 
+  # ================= Dramatis personae =================
+  - rows: [1, 2]
+    continuity: false
+    panels:
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [radek]
+        caption: "Dramatis personae. Radek, human warlock. The voice from the back."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [doom]
+        caption: "Doom McGloomface, drow paladin. The wall."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [gloomy]
+        caption: "Gloomy McGloomface, drow ranger. His brother, in the dark."
+
+  - rows: [1, 2]
+    continuity: false
+    panels:
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [grozz]
+        caption: "Grozz Ulmhauer, human fighter and blacksmith. Snot rockets of unusual force."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [hiram]
+        caption: "Hiram Hibernia Hellion, halfling druid. Knows the shape of the ground."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [pell]
+        caption: "Pell, a flumph. Hummed to a mate that was never there."
+
+  - rows: [1, 1]
+    continuity: false
+    panels:
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [auntie-moth]
+        caption: "Auntie Moth. Keeps a lantern-covered cart. Wants no gold. Wants glow."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [biscuit]
+        caption: "Biscuit, a retired racing snail in a tiny knitted scarf. Lost every race and never cared once."
+
   # ================= Back cover =================
   - back: true
     rows: [1]

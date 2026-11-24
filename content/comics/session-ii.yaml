@@ -211,6 +211,66 @@ pages:
           Trembling Gate, you have one day to gather light and supplies before
           descending into the Deep Dark.
 
+  # ================= Dramatis personae =================
+  - rows: [3, 4, 4]
+    continuity: false
+    panels:
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [radek]
+        caption: "Dramatis personae. Radek, human warlock. The voice from the back."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [doom]
+        caption: "Doom McGloomface, drow paladin. The wall."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [gloomy]
+        caption: "Gloomy McGloomface, drow ranger. His brother, in the dark."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [grozz]
+        caption: "Grozz Ulmhauer, human fighter and blacksmith. Champion of the Grand Slime."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [hiram]
+        caption: "Hiram Hibernia Hellion, halfling druid. Knows the shape of the ground."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [sparkly]
+        caption: "Sparkly McTwilight, drow cleric. Met at a shrine, travel-worn."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [pip]
+        caption: "Pip, sprite knight of the bridge. Three riddles, or no passage."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [gerald]
+        caption: "Gerald, a frog. Says nothing, because Gerald cannot talk."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [bramblecup]
+        caption: "Bramblecup, magistrate of Shellthorn Hollow. Keeps a ledger of favours."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [gloom-slaad]
+        caption: "Gloom Slaad, a racing snail. Jet-black. Contemplates the void."
+      - scene: >-
+          Portrait panel: head and shoulders, three-quarter view, looking at
+          the viewer, a plain dark background with a thin painted frame.
+        cast: [wrenn]
+        caption: "Wrenn, a dour deep gnome. Guide as far as the Trembling Gate."
+
   # ================= Back cover =================
   - back: true
     rows: [1]
