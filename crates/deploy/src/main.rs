@@ -219,6 +219,25 @@ async fn deploy(args: &[String]) -> Result<()> {
         }
     }
 
+    // ---- 0c. Bot (optional): refresh the Discord bot's code, same pattern.
+    // The bot has no routing on the site; this is only the code push that
+    // used to need scripts/ship-bot.sh and a human's login.
+    if let (Some(bot_stack), Some(zip)) = (arg(args, "--bot-stack"), arg(args, "--bot-lambda-zip")) {
+        match stack_output(&client, &bot_stack, "BotHandlerNameOutput").await {
+            Ok(function) => {
+                let bytes = std::fs::read(&zip)?;
+                let lambda = aws_sdk_lambda::Client::new(&config);
+                match lambda.update_function_code().function_name(&function)
+                    .zip_file(aws_sdk_lambda::primitives::Blob::new(bytes)).send().await {
+                    Ok(_) => eprintln!("bot code updated: {function}"),
+                    Err(e) => eprintln!("bot code update skipped ({e}) — continuing"),
+                }
+            }
+            Err(e) if is_missing_stack(e.as_ref()) => eprintln!("bot stack {bot_stack} not found — skipping bot code"),
+            Err(e) => return Err(format!("bot stack {bot_stack}: {e}").into()),
+        }
+    }
+
     // ---- 1. Ensure the stack ----
     let zone_id = hosted_zone_id(&config, &zone_name).await?;
     let mut tpl = template::site_stack(&domain, &zone_id);

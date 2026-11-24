@@ -272,6 +272,10 @@ export class GithubOidc extends Construct {
         resources: [
           `arn:aws:lambda:${region}:${account}:function:AfterdarkAuthStack-token-handler`,
           `arn:aws:lambda:${region}:${account}:function:AfterdarkApiStack-api`,
+          // The Discord bot: same rule, code only. Its stack, public key and
+          // secrets stay a human's job; slash-command registration stays
+          // Discord's.
+          `arn:aws:lambda:${region}:${account}:function:AfterdarkBotStack-flumph`,
         ],
       })
     );

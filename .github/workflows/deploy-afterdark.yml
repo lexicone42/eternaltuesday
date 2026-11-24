@@ -64,7 +64,7 @@ jobs:
         run: |
           {
             echo "bins=bins-v1-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}"
-            echo "lambda=lambda-v1-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}"
+            echo "lambda=lambda-v2-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/flumph/**', 'crates/academy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}"
             echo "wasm=wasm-v1-${{ hashFiles('crates/sheet/**', 'crates/darkness/**', 'crates/ambience/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}"
           } >> "$GITHUB_OUTPUT"
       - id: bins
@@ -206,14 +206,16 @@ jobs:
           curl -fsSL -o /tmp/cargo-lambda.tgz "https://github.com/cargo-lambda/cargo-lambda/releases/download/${CL_VERSION}/cargo-lambda-${CL_VERSION}.x86_64-unknown-linux-musl.tar.gz"
           echo "${CL_SHA256}  /tmp/cargo-lambda.tgz" | sha256sum -c -
           tar -xzf /tmp/cargo-lambda.tgz -C /usr/local/bin cargo-lambda
-          cargo lambda build --release --arm64 -p l42-token-handler -p api
+          cargo lambda build --release --arm64 -p l42-token-handler -p api -p flumph
           (cd target/lambda/l42-token-handler && zip -q bootstrap.zip bootstrap)
           (cd target/lambda/api && zip -q bootstrap.zip bootstrap)
+          (cd target/lambda/flumph && zip -q bootstrap.zip bootstrap)
       - uses: actions/cache/save@v4
         with:
           path: |
             target/lambda/l42-token-handler/bootstrap.zip
             target/lambda/api/bootstrap.zip
+            target/lambda/flumph/bootstrap.zip
           key: ${{ needs.prep.outputs.lambda_key }}
 
   # ---------------------------------------------------------------- deploy
@@ -255,6 +257,7 @@ jobs:
           path: |
             target/lambda/l42-token-handler/bootstrap.zip
             target/lambda/api/bootstrap.zip
+            target/lambda/flumph/bootstrap.zip
           key: ${{ needs.prep.outputs.lambda_key }}
 
       - name: Generate site
@@ -284,6 +287,8 @@ jobs:
             --auth-lambda-zip target/lambda/l42-token-handler/bootstrap.zip \
             --api-stack AfterdarkApiStack \
             --api-lambda-zip target/lambda/api/bootstrap.zip \
+            --bot-stack AfterdarkBotStack \
+            --bot-lambda-zip target/lambda/flumph/bootstrap.zip \
             --replace-foreign
 
       - name: Output deployment URL

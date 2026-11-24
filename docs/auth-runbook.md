@@ -154,7 +154,11 @@ theirs and the Darkness Clock goes live for them.
 Content refresh: the bot bakes crates/flumph/content.json (spells + glossary
 + PUBLIC entities; monsters deliberately excluded). After content changes:
 `cargo run --bin site-gen -- --bot-content crates/flumph/content.json`,
-rebuild flumph, re-run bot-bootstrap (or wire CI UpdateFunctionCode later).
+commit it. Since 2026-11-24 the site deploy ships the bot's CODE too
+(`--bot-stack AfterdarkBotStack --bot-lambda-zip …`, the same UpdateFunctionCode
+grant as the API, added to the OIDC role by `deploy-oidc`). `scripts/ship-bot.sh`
+remains for a local push; `scripts/ship-bot.sh --register` for command-shape
+changes, which stay a Discord-side, bot-token step.
 
 ## Table Screen + treasury
 /screen (any logged-in member; meant for a TV at the table) polls state +
