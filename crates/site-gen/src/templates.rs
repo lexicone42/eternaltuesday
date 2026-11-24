@@ -194,8 +194,8 @@ pub fn index_page(
                         span class="door__gloss" { (spell_count) " spells · " (glossary_count) " terms · the rules of the dark" }
                     }
                     a class="door" href="/party" {
-                        span class="door__name" { "The Party Plan" }
-                        span class="door__gloss" { "a card for each of you, for when the dice are out" }
+                        span class="door__name" { "The Academy" }
+                        span class="door__gloss" { "training notes and a card for each of you, for when the dice are out" }
                     }
                     a class="door" href="/search" {
                         span class="door__name" { "Search" }
@@ -1572,15 +1572,21 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
     let uncovered: Vec<&str> = ALL_SKILLS.iter().filter(|s| !covered.contains(s)).copied().collect();
 
     let body = html! {
-        div class="page page--narrow" {
-            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Party", None)]))
-            header class="phead" {
-                h1 class="ptitle" { "The Party" }
-                p class="psub" { "How the six of you fight, then a card for each of you. The numbers are read from your sheet; the advice is for the fights this campaign keeps having." }
+        div class="page page--narrow academy" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("The Academy", None)]))
+            div class="tartan" aria-hidden="true" {}
+            header class="phead academy__head" {
+                img class="academy__crest" src="/img/academy-crest.webp" alt="The crest of the Eaglesnout Academy: an eagle's head over crossed training swords" width="1024" height="1024";
+                div {
+                    p class="academy__eyebrow" { "The Eaglesnout Academy \u{b7} correspondence course" }
+                    h1 class="ptitle" { "Training Notes for the Afterdark Company" }
+                    p class="academy__motto" { "Strength to serve. Heart to protect." }
+                    p class="psub" { "An instructor's notes on how the six of you fight, then a card for each of you. The numbers are read from your sheet; the advice is for the fights this campaign keeps having. The Academy also writes letters: " code { "/academy" } " in Discord." }
+                }
             }
 
             section class="section together" {
-                h2 class="section__title" { "Together" }
+                h2 class="section__title" { "Tactical Awareness" span class="section__sub" { "how the company fights" } }
                 ol class="rules" {
                     li { strong { "The line." } " Doom and Ohm in front. Gloomy ahead of the light, alone. Radek and Hiram in the lamplight. Sparkly and Ruby behind it." }
                     li { strong { "Round one." } " Sparkly's Sanctuary. Doom's Sacred Weapon. Radek's Hex and Gloomy's Mark on two different enemies. Only one Bless, and whoever casts it holds it." }
@@ -1594,7 +1600,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             }
 
             section class="section tcards" {
-                h2 class="section__title" { "Each of you" }
+                h2 class="section__title" { "Your Instructor's Notes" span class="section__sub" { "one card each" } }
                 p class="lede" { "The line under the name is the whole card. Open it for every turn, something big, a crowd, someone's down, ambushed, in the dark, out of slots." }
                 @for e in pcs {
                     @if let Some(card) = card_for(&e.slug) { (tactics_card(e, card)) }
@@ -1602,7 +1608,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             }
 
             section class="section" {
-                h2 class="section__title" { "By situation" }
+                h2 class="section__title" { "Drills" span class="section__sub" { "by situation" } }
                 p class="lede" { "The same cards, cut the other way: open the moment and read everyone's answer at once." }
                 @let moments: [(&str, fn(&Card) -> &'static str); 7] = [
                     ("Every turn", |c| c.turn), ("Something big", |c| c.big), ("A crowd", |c| c.crowd),
@@ -1627,7 +1633,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
 
             @if !skill_rows.is_empty() {
                 section class="section" {
-                    h2 class="section__title" { "Who rolls what" }
+                    h2 class="section__title" { "The Roster" span class="section__sub" { "who rolls what" } }
                     ul class="skills-grid" {
                         @for (skill, who) in &skill_rows {
                             li class="skillrow" {
@@ -1652,7 +1658,7 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
             }
 
             section class="section" {
-                h2 class="section__title" { "The game itself" }
+                h2 class="section__title" { "Combat Fundamentals" span class="section__sub" { "the game itself" } }
                 p class="lede" { "Fifth edition habits that pay off every week, whoever is at the table." }
                 ol class="rules" {
                     li { strong { "Short rest after every real fight." } " One hour, in a safe room. It gives back Radek's pact slots, a Channel Divinity each for Doom and Sparkly, Hiram's Wild Shapes, and anyone's Hit Dice. Two in a day is normal." }
@@ -1678,10 +1684,14 @@ pub fn party_page(pcs: &[&Entry<Character>]) -> Markup {
                 a class="back" href="/reference" { "\u{2190} reference" }
                 a class="back" href="/music" { "music \u{2192}" }
             }
+            p class="academy__visitor" { "Something the size of a large raccoon watches from the tree line while you train. It never comes closer. It seems to approve." }
+            p class="academy__founder" { "The Academy stands on a rebuilt farm far from here, founded by a champion who retired to train guardians. Its notes reach this table by a road nobody has mapped." }
+            div class="tartan" aria-hidden="true" {
+            }
         }
     };
     base(
-        "The Party · The Afterdark",
+        "The Academy · The Afterdark",
         "A tactics card for each member of the party, for the fights this campaign keeps having.",
         body,
     )
@@ -2554,7 +2564,7 @@ mod tests {
         let refs: Vec<&crate::content::Entry<Character>> = pcs.iter().collect();
         let html = party_page(&refs).into_string();
         assert!(html.contains(r#"<details class="tcard" id="radek">"#), "{html}");
-        let together = html.find("Together").unwrap();
+        let together = html.find("Tactical Awareness").unwrap();
         assert!(together < html.find(r#"id="radek""#).unwrap(), "the team rules lead");
         assert!(html.contains("tcard__gist"), "each card opens from its gist");
         assert!(html.contains(r#"id="when-someone-s-down""#), "every moment is a view across the party");

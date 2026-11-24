@@ -835,4 +835,24 @@ dd.tcard__dont { color: var(--color-text) !important; }
   .moments { display: none; }
   .tcard__more { display: none; }
 }
-}
+
+/* The Eaglesnout Academy: the party page in the school's colours. */
+.academy { --acad-green: #2f5d3a; --acad-gold: #c9a227; --acad-red: #9c2a2a; }
+.tartan { height: 10px; margin: var(--space-md) 0 var(--space-xl); border-radius: 2px; opacity: 0.9;
+  background: repeating-linear-gradient(90deg, var(--acad-green) 0 26px, var(--acad-gold) 26px 29px, var(--acad-green) 29px 44px, var(--acad-red) 44px 47px, var(--acad-green) 47px 60px); }
+.academy__head { display: grid; grid-template-columns: 7.5rem 1fr; gap: var(--space-lg); align-items: center; }
+.academy__crest { width: 100%; height: auto; border-radius: 50%; border: 1px solid var(--acad-gold); box-shadow: 0 0 0 4px rgba(201, 162, 39, 0.12), 0 8px 30px rgba(0,0,0,0.5); }
+.academy__eyebrow { margin: 0 0 0.3rem; font-size: var(--text-xs); letter-spacing: 0.22em; text-transform: uppercase; color: var(--acad-gold); }
+.academy__motto { margin: 0.2rem 0 var(--space-sm); font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-text); letter-spacing: 0.02em; }
+.academy .section__title { color: var(--acad-gold); }
+.section__sub { display: block; margin-top: 0.15rem; font-family: var(--font-body, inherit); font-size: var(--text-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-text-muted); }
+.academy .tcard { border-color: rgba(47, 93, 58, 0.6); }
+.academy .tcard[open] { border-color: var(--acad-gold); }
+.academy .tcard__job, .academy .tcard__dont { color: var(--acad-red) !important; }
+.academy dd.tcard__dont { color: var(--color-text) !important; }
+.academy .moment__rows dt a { color: var(--acad-gold); }
+.academy .rules strong { color: var(--acad-gold); }
+.academy__visitor { margin: var(--space-xl) 0 0; font-style: italic; color: var(--color-text-muted); font-size: var(--text-sm); }
+.academy__founder { margin: var(--space-sm) 0 0; color: var(--color-text-muted); font-size: var(--text-xs); letter-spacing: 0.04em; }
+@media (max-width: 520px) { .academy__head { grid-template-columns: 1fr; } .academy__crest { width: 6rem; } }
+@media print { .tartan { display: none; } .academy__crest { max-width: 1.2in; } }
