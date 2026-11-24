@@ -1073,8 +1073,15 @@ async fn academy_reply(query: &str, rich: bool) -> Value {
         Ok(d) => {
             let report = academy::audit(&d);
             let letter = academy::letter(&report);
-            render_card(rich, "\u{2694}\u{fe0f}", "The Eaglesnout Academy", format!("{} \u{00b7} a letter about {name}'s sheet", academy::MOTTO), &letter,
-                &format!("https://www.dndbeyond.com/characters/{id}"), portrait.as_deref())
+            // A letter is between the Academy and the one who asked: ephemeral,
+            // so nobody's gaps are read out to the channel.
+            let mut card = render_card(rich, "\u{2694}\u{fe0f}", "The Eaglesnout Academy", format!("{} \u{00b7} a letter about {name}'s sheet", academy::MOTTO), &letter,
+                &format!("https://www.dndbeyond.com/characters/{id}"), portrait.as_deref());
+            if let Some(o) = card.as_object_mut() {
+                let flags = o.get("flags").and_then(Value::as_u64).unwrap_or(0) | 64;
+                o.insert("flags".into(), json!(flags));
+            }
+            card
         }
         Err(e) => json!({"content": format!("The Academy cannot see {name}'s sheet: {e}"), "flags": 64}),
     }

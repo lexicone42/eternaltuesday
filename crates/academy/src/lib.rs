@@ -260,7 +260,7 @@ pub fn letter(r: &Report) -> String {
         if r.complete() {
             out.push_str("\nThe level is all there. Two things worth your eye:\n");
         } else {
-            out.push_str("\nYou have grown, and the page has not caught up. What the level still owes you:\n");
+            out.push_str("\nYou have grown, and the page has not caught up yet; that is the usual order of things. What the level still has for you:\n");
         }
         for f in &r.findings {
             if f.want == 1 && f.have == 0 && f.what.starts_with("level-4") {
@@ -268,15 +268,15 @@ pub fn letter(r: &Report) -> String {
             } else if f.what == "subclass" {
                 out.push_str("\n**Your path.** At third level you choose one, and the sheet has none. Choose.\n");
             } else {
-                out.push_str(&format!("\n**{}: {} of {}.** ", capitalise(&f.what), f.have, f.want));
                 let short = f.want - f.have;
-                out.push_str(&match short { 1 => "One more to pick.".to_string(), n => format!("{n} more to pick.") });
+                out.push_str(&format!("\n**{}.** ", capitalise(&f.what)));
+                out.push_str(&match short { 1 => format!("The sheet has room for one more; you may carry {} at this level.", f.want), n => format!("The sheet has room for {n} more; you may carry {} at this level.", f.want) });
                 if !f.options.is_empty() { out.push_str(&format!(" Where we would start: {}.", join_options(&f.options, 4))); }
                 out.push('\n');
             }
         }
         for n in &r.notes { out.push_str(&format!("\n{n}\n")); }
-        out.push_str("\nStrength means nothing without purpose. Fill the page, then come train.\n");
+        out.push_str("\nNone of this is a mark against you. Fill it in when you have a quiet minute; the fights go easier with it, and we are glad you are in them.\n");
     }
     out.push_str(&format!("\n{MOTTO}\n\u{2014} The Eaglesnout Academy"));
     out
@@ -332,7 +332,7 @@ mod tests {
         assert_eq!((r.findings[0].have, r.findings[0].want), (0, 4));
         assert!(r.findings[0].options[0].starts_with("Zephyr Strike"));
         let text = letter(&r);
-        assert!(text.contains("Prepared spells: 0 of 4"), "{text}");
+        assert!(text.contains("room for 4 more; you may carry 4"), "{text}");
         assert!(text.contains(MOTTO));
         assert!(!text.contains("Kei"), "the founder is not the speaker");
     }
