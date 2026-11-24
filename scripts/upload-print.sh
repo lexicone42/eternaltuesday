@@ -19,4 +19,10 @@ for b in $books; do
     echo "  session-$b/print/afterdark-$n-$2.pdf  $(du -h "$src" | cut -f1)"
   done
 done
+# The CDN caches these for a day; a wildcard is only honoured at the END of
+# an invalidation path, so each book's prefix is named.
+paths=""; for b in $books; do paths="$paths /comics/session-$b/print/*"; done
+inv=$(aws cloudfront create-invalidation --distribution-id EHGW822HKGCV9 --paths $paths --query Invalidation.Id --output text)
+echo "  invalidating $inv"
+aws cloudfront wait invalidation-completed --distribution-id EHGW822HKGCV9 --id "$inv"
 echo "done"
