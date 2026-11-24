@@ -282,3 +282,7 @@ He carries carpenter's tools, fifty-odd arrows, and a journal he writes in and s
 >
 > Grozz Ulmhauer
 > Blacksmith. Fighter. Your friend.
+
+## The table answered
+
+With a song. [Here's a Horn for Grozz (Remix)](/music) was written by Gloomy's player the week he left, and it sits in the chronicle's music as Episode IV's track: the one who walked, and the horn raised after him.
