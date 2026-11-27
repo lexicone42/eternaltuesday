@@ -222,6 +222,18 @@ impl Script {
         Ok((format!("{ground}Scene: an expression and action sheet for an animated series, on a plain flat light-grey background: {}. Top row: six head-and-shoulders studies with clearly different expressions, each a different angle: calm, furious, laughing, afraid, grieving, sly. Bottom row: five full-body action poses, each a different attitude and camera angle: sprinting, striking a blow, crouching low, reaching out, and thrown backward. Design: {}. Same character in every study, same costume and gear, nothing added. No text, labels, or lettering anywhere.\nStyle: {style}", m.name, m.look.trim_end_matches('.')), refs))
     }
 
+    /// The prompt for an outfit variant of the design sheet: the same person,
+    /// matched to the design reference, in different gear.
+    pub fn variant_prompt(&self, slug: &str, base: &Path, outfit: &str) -> Result<(String, Vec<RefSource>), String> {
+        let m = self.cast.get(slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
+        let style = self.style_text()?;
+        let refs = match m.grounding(slug, base) {
+            Grounding::Portrait(src) | Grounding::Sheet(src) => vec![src],
+            Grounding::LookOnly => vec![],
+        };
+        Ok((wardrobe_prompt(&m.name, &m.look, outfit, style, !refs.is_empty()), refs))
+    }
+
     /// Cast members with a design reference but no poses sheet, in script order.
     pub fn unposed(&self, base: &Path) -> Vec<String> {
         self.cast.iter()
@@ -642,6 +654,14 @@ impl Book {
 
 pub mod print;
 
+/// A model sheet of a known character in different gear: the face, hair,
+/// build and bearing are the reference's; only what they wear and carry
+/// changes to `outfit`. Shared by `comic wardrobe` and the bot's /wardrobe.
+pub fn wardrobe_prompt(name: &str, look: &str, outfit: &str, style: &str, has_ref: bool) -> String {
+    let ground = if has_ref { "Match the character in the reference image exactly: same face, hair, ears, skin, build, age and bearing. Change ONLY the clothing, armour and gear as described. " } else { "" };
+    format!("{ground}Scene: a character model sheet for an animated series, on a plain flat light-grey background: {name}. Full-body front view, three-quarter view and back view standing side by side in a neutral pose, plus two head close-ups with different expressions. The person: {}. Dressed and equipped for this sheet as: {}. Same character in every view, same new outfit in every view, same proportions. No text, labels, or lettering anywhere.\nStyle: {style}", look.trim_end_matches('.'), outfit.trim().trim_end_matches('.'))
+}
+
 pub fn page_file(index: usize) -> String { format!("page-{:02}.webp", index + 1) }
 
 /// Now, as an RFC 3339 UTC timestamp, without a date dependency.
@@ -787,6 +807,15 @@ if(e.key==='ArrowLeft'||e.key==='PageUp'){{var n=ps[Math.max(cur()-1,0)];if(n){{
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wardrobe_prompt_keeps_the_person_and_changes_the_gear() {
+        let p = wardrobe_prompt("Doom McGloomface", "drow paladin, long white hair.", "full plate with a wolf-head helm", "ink", true);
+        assert!(p.starts_with("Match the character in the reference image exactly"));
+        assert!(p.contains("Dressed and equipped for this sheet as: full plate with a wolf-head helm."), "{p}");
+        assert!(p.contains("The person: drow paladin, long white hair."));
+        assert!(!wardrobe_prompt("X", "y", "z", "s", false).contains("reference image"));
+    }
 
     fn script() -> Script {
         yaml_serde::from_str(r#"

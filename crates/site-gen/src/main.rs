@@ -262,6 +262,40 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("wrote {} character seeds -> {}", seed.len(), seed_path);
     }
 
+    // ---- Model sheets: the drawings every comic page is matched against ----
+    // content/comics/sheets/<key>.webp (design), <key>-poses.webp, and outfit
+    // variants <key>--<variant>[-poses].webp. Cast keys map to site slugs
+    // through the scripts' `character:` lines.
+    let mut cast_to_slug: HashMap<String, String> = HashMap::new();
+    if let Ok(rd) = fs::read_dir(Path::new(&content).join("comics")) {
+        for ent in rd.flatten() {
+            let path = ent.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("yaml") { continue; }
+            let Ok(raw) = fs::read_to_string(&path) else { continue };
+            let Ok(script) = yaml_serde::from_str::<ComicScript>(&raw) else { continue };
+            for key in script.cast.keys() { cast_to_slug.insert(key.clone(), script.character_slug(key).to_string()); }
+        }
+    }
+    let sheets_dir = Path::new(&content).join("comics").join("sheets");
+    let mut sheets_for: HashMap<String, Vec<models::ModelSheet>> = HashMap::new();
+    if let Ok(rd) = fs::read_dir(&sheets_dir) {
+        let mut files: Vec<String> = rd.flatten().filter_map(|e| e.file_name().to_str().map(String::from)).filter(|n| n.ends_with(".webp")).collect();
+        files.sort();
+        for name in files {
+            let stem = name.trim_end_matches(".webp");
+            let (stem, poses) = match stem.strip_suffix("-poses") { Some(st) => (st, true), None => (stem, false) };
+            let (key, variant) = match stem.split_once("--") { Some((k, v)) => (k, Some(v.replace('-', " "))), None => (stem, None) };
+            let slug = cast_to_slug.get(key).cloned().unwrap_or_else(|| key.to_string());
+            sheets_for.entry(slug).or_default().push(models::ModelSheet { file: format!("/img/sheets/{name}"), poses, variant });
+        }
+    }
+    // Design first, poses second, variants after, each with its poses.
+    for v in sheets_for.values_mut() {
+        v.sort_by_key(|m| (m.variant.clone().unwrap_or_default(), m.poses));
+    }
+    let design_url = |slug: &str| sheets_for.get(slug).and_then(|v| v.iter().find(|m| !m.poses && m.variant.is_none()))
+        .map(|m| format!("https://ondergang.eternaltuesday.com{}", m.file));
+
     // ---- Bot content pack (crates/flumph) ----
     // Player-safe by construction: spells + glossary + PUBLIC entities only.
     // Monsters and magic items are deliberately absent — the table doesn't
@@ -316,6 +350,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
                     "url": format!("https://ondergang.eternaltuesday.com/characters/{}", e.slug),
                     "portrait": e.meta.portrait.as_ref().map(|p| format!("https://ondergang.eternaltuesday.com{p}")),
+                    "sheet": design_url(&e.slug),
                     "ddb_id": e.meta.ddb_id,
                     "appearance": e.meta.appearance,
                 }))
@@ -413,7 +448,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     for e in &characters {
         let drawn = drawn_in.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
-        write_page(&out, &format!("characters/{}", e.slug), templates::character_page(e, &lookup, &spell_slugs, drawn))?;
+        let sheets = sheets_for.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
+        write_page(&out, &format!("characters/{}", e.slug), templates::character_page(e, &lookup, &spell_slugs, drawn, sheets))?;
         pages += 1;
     }
     for e in &locations {
@@ -426,7 +462,20 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     for e in &enemies {
         let drawn = drawn_in.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
-        write_page(&out, &format!("enemies/{}", e.slug), templates::enemy_page(e, &lookup, &session_lookup, drawn))?;
+        let sheets = sheets_for.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
+        write_page(&out, &format!("enemies/{}", e.slug), templates::enemy_page(e, &lookup, &session_lookup, drawn, sheets))?;
+        pages += 1;
+    }
+    // The gallery of every model sheet, by character, in roster order.
+    {
+        let mut gallery: Vec<(String, String, Vec<models::ModelSheet>)> = vec![];
+        for e in &characters {
+            if let Some(v) = sheets_for.get(&e.slug) { gallery.push((e.meta.name.clone(), format!("/characters/{}", e.slug), v.clone())); }
+        }
+        for e in &enemies {
+            if let Some(v) = sheets_for.get(&e.slug) { gallery.push((e.meta.name.clone(), format!("/enemies/{}", e.slug), v.clone())); }
+        }
+        write_page(&out, "sheets", templates::sheets_page(&gallery))?;
         pages += 1;
     }
     for e in &items {
@@ -505,7 +554,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(&css_dir)?;
     fs::write(css_dir.join("theme.css"), templates::THEME_CSS)?;
     fs::write(css_dir.join("site.css"), templates::SITE_CSS)?;
-    let assets = copy_tree(&public, &out)?;
+    let mut assets = copy_tree(&public, &out)?;
+    if sheets_dir.exists() { assets += copy_tree(&sheets_dir, &out.join("img").join("sheets"))?; }
 
     println!(
         "built {pages} pages + {assets} assets -> {} in {:.0?} ({} characters, {} locations, {} factions, {spell_count} spells, {glossary_count} glossary, {} monsters, {} magic items)",

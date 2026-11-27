@@ -4,6 +4,7 @@
 //!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]
 //!   comic reader <out DIR>
 //!   comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]
+//!   comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit "<gear>" [--dry-run]
 //!
 //! `draw` writes DIR/page-NN.webp, DIR/book.json and DIR/index.html. One
 //! page at a time, in order, because each page rides the previous one along
@@ -19,7 +20,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]\n  comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit \"<gear>\" [--dry-run]");
     std::process::exit(2)
 }
 
@@ -34,6 +35,7 @@ async fn main() {
         "stamp" => stamp(Path::new(target), &args),
         "reader" => reader(Path::new(target)),
         "print" => print(Path::new(target), &args),
+        "wardrobe" => wardrobe(Path::new(target), &args).await,
         _ => usage(),
     };
     std::process::exit(code);
@@ -242,6 +244,36 @@ fn print(out: &Path, args: &[String]) -> i32 {
             0
         }
         Err(e) => { eprintln!("{e}"); 1 }
+    }
+}
+
+/// An outfit variant of a cast member's design sheet:
+/// sheets/<slug>--<variant>.webp, drawn from the design reference.
+async fn wardrobe(path: &Path, args: &[String]) -> i32 {
+    let Some((script, base)) = load(path) else { return 1 };
+    let (Some(slug), Some(variant), Some(outfit)) = (arg(args, "--only"), arg(args, "--variant"), arg(args, "--outfit")) else {
+        eprintln!("--only <slug>, --variant <name> and --outfit \"<gear>\" are all required"); return 2
+    };
+    let variant = variant.trim().to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    if variant.is_empty() { eprintln!("--variant needs letters or digits"); return 2 }
+    let (prompt, sources) = match script.variant_prompt(&slug, &base, &outfit) { Ok(p) => p, Err(e) => { eprintln!("{e}"); return 1 } };
+    if args.iter().any(|a| a == "--dry-run") { println!("=== wardrobe {slug}--{variant} ({} refs)\n{prompt}", sources.len()); return 0 }
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
+    let mut refs = vec![];
+    for src in &sources {
+        match load_ref(&http, src).await { Ok(r) => refs.push(r), Err(e) => { eprintln!("wardrobe {slug}: reference {src:?}: {e}"); return 1 } }
+    }
+    let dir = base.join("sheets");
+    if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1 }
+    let t0 = Instant::now();
+    match draw(&http, &prompt, &refs, "1536x1024", "high", script.compression).await {
+        Ok((bytes, usage)) => {
+            let file = dir.join(format!("{slug}--{variant}.webp"));
+            if let Err(e) = std::fs::write(&file, &bytes) { eprintln!("{}: {e}", file.display()); return 1 }
+            println!("wardrobe {slug}--{variant} -> {} ({} KB, {}s, {} in / {} out tokens)", file.display(), bytes.len() / 1024, t0.elapsed().as_secs(), usage.input_tokens, usage.output_tokens);
+            0
+        }
+        Err(e) => { eprintln!("wardrobe {slug}: {e}"); 1 }
     }
 }
 

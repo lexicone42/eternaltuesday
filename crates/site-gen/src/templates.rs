@@ -30,6 +30,7 @@ const DREAMS_JS: &str = include_str!("../assets/dreams.js");
 const COMIC_JS: &str = include_str!("../assets/comic.js");
 const BOOK_JS: &str = include_str!("../assets/book.js");
 const PARTY_JS: &str = include_str!("../assets/party.js");
+const WARDROBE_JS: &str = include_str!("../assets/wardrobe.js");
 const LOGIN_JS: &str = include_str!("../assets/login.js");
 const PASSKEYS_JS: &str = include_str!("../assets/passkeys.js");
 
@@ -519,6 +520,60 @@ fn spell_list(names: &[String], spell_slugs: &HashMap<String, String>) -> Markup
 
 /// Every comic page an entity was drawn on, grouped by book; each
 /// thumbnail opens the reader at that page. Empty when drawn nowhere.
+/// The model sheets a character is drawn from, and a slot for the outfits
+/// the table asks the bot for, which arrive at runtime from the dream
+/// journal. Hidden entirely when there is nothing to show.
+fn sheets_strip(slug: &str, sheets: &[crate::models::ModelSheet]) -> Markup {
+    html! {
+        section class="sheets" aria-labelledby="sheets-title" hidden[sheets.is_empty()] {
+            h2 id="sheets-title" class="sheets__title" { "Model sheets" }
+            p class="sheets__lede" { "The drawings every comic page is matched against: the design, the poses, and any outfit the table has asked for. Want one in different gear? " code { "/wardrobe" } " in Discord draws it and it appears here." }
+            ul class="sheets__list" {
+                @for m in sheets {
+                    li {
+                        figure class="sheets__item" {
+                            a href=(m.file) { img src=(m.file) alt=(format!("{} model sheet, {}", slug, m.label())) loading="lazy" decoding="async" width="1536" height="1024"; }
+                            figcaption class="sheets__cap" { span class="sheets__label" { (m.label()) } }
+                        }
+                    }
+                }
+            }
+            ul class="sheets__list sheets__wardrobe" data-slug=(slug) {}
+        }
+        script { (PreEscaped(WARDROBE_JS)) }
+    }
+}
+
+/// `/sheets`: every model sheet on the site, by character.
+pub fn sheets_page(gallery: &[(String, String, Vec<crate::models::ModelSheet>)]) -> Markup {
+    let body = html! {
+        div class="page" {
+            (crumb(&[("The Afterdark", Some("/")), ("Reference", Some("/reference")), ("Model Sheets", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "Model Sheets" }
+                p class="psub" { "The drawings the comic pages are matched against, one set per face. A design turnaround, a poses sheet, and whatever outfits the table has asked for. " code { "/wardrobe" } " in Discord draws a new one." }
+            }
+            @for (name, href, sheets) in gallery {
+                section class="sheets sheets--gallery" {
+                    h2 class="sheets__title" { a href=(href) { (name) } }
+                    ul class="sheets__list" {
+                        @for m in sheets {
+                            li {
+                                figure class="sheets__item" {
+                                    a href=(m.file) { img src=(m.file) alt=(format!("{} model sheet, {}", name, m.label())) loading="lazy" decoding="async" width="1536" height="1024"; }
+                                    figcaption class="sheets__cap" { span class="sheets__label" { (m.label()) } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            footer class="pfoot" { a class="back" href="/reference" { "\u{2190} reference" } a class="back" href="/sessions" { "the comics \u{2192}" } }
+        }
+    };
+    base("Model Sheets \u{00b7} The Afterdark", "The character model sheets the Afterdark's comic pages are drawn from.", body)
+}
+
 fn drawn_strip(drawn: &[crate::models::ComicAppearance]) -> Markup {
     if drawn.is_empty() { return html! {}; }
     html! {
@@ -554,7 +609,7 @@ fn drawn_strip(drawn: &[crate::models::ComicAppearance]) -> Markup {
 
 /// A character page — port of characters/[slug].astro with the full typed
 /// sheet: abilities, vitals, saves, skills, spellcasting, features, equipment.
-pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &HashMap<String, String>, drawn: &[crate::models::ComicAppearance]) -> Markup {
+pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &HashMap<String, String>, drawn: &[crate::models::ComicAppearance], sheets: &[crate::models::ModelSheet]) -> Markup {
     let c = &entry.meta;
     let meta_bits: Vec<String> = [
         (c.subtype != CharacterSubtype::Pc).then(|| format!("{:?}", c.subtype).to_lowercase()),
@@ -603,6 +658,7 @@ pub fn character_page(entry: &Entry<Character>, lookup: &Lookup, spell_slugs: &H
 
             (rels_aside("Kin & Bonds", &c.relationships, lookup))
             (drawn_strip(drawn))
+            (sheets_strip(&entry.slug, sheets))
             footer class="efoot" { a class="back" href="/" { "\u{2190} back to the party" } }
         }
         @if let Some(egg) = &c.egg {
@@ -750,7 +806,7 @@ fn linked(lookup: &Lookup, slug: &str) -> Markup {
 }
 
 /// A foe's page — narrative, encounters, and how it ended (if it did).
-pub fn enemy_page(entry: &Entry<Enemy>, lookup: &Lookup, sessions: &Lookup, drawn: &[crate::models::ComicAppearance]) -> Markup {
+pub fn enemy_page(entry: &Entry<Enemy>, lookup: &Lookup, sessions: &Lookup, drawn: &[crate::models::ComicAppearance], sheets: &[crate::models::ModelSheet]) -> Markup {
     let e = &entry.meta;
     let body = html! {
         article class="entity" {
@@ -793,6 +849,7 @@ pub fn enemy_page(entry: &Entry<Enemy>, lookup: &Lookup, sessions: &Lookup, draw
             div class="prose" { (PreEscaped(&entry.body_html)) }
             (rels_aside("Ties", &e.relationships, lookup))
             (drawn_strip(drawn))
+            (sheets_strip(&entry.slug, sheets))
             footer class="efoot" { a class="back" href="/reference" { "\u{2190} back to reference" } }
         }
     };
@@ -2020,7 +2077,8 @@ pub fn table_page(indexed: usize) -> Markup {
                 ul class="plist" {
                     li { a class="plist__link" href="/sheet/" { span class="plist__name" { "Interactive Sheet" } span class="plist__meta" { "Radek, live" } } }
                     li { a class="plist__link" href="/darkness/" { span class="plist__name" { "The Darkness Clock" } span class="plist__meta" { "light is a resource" } } }
-                    li { a class="plist__link" href="/party" { span class="plist__name" { "Party Tactics" } span class="plist__meta" { "combos & coverage" } } }
+                    li { a class="plist__link" href="/party" { span class="plist__name" { "The Academy" } span class="plist__meta" { "training notes & a card each" } } }
+                    li { a class="plist__link" href="/sheets" { span class="plist__name" { "Model Sheets" } span class="plist__meta" { "the faces the comics are drawn from" } } }
                     li { a class="plist__link" href="/search" { span class="plist__name" { "Search" } span class="plist__meta" { (indexed) " pages" } } }
                     li { a class="plist__link" href="/sessions" { span class="plist__name" { "The Chronicle" } span class="plist__meta" { "the tale so far" } } }
                     li { a class="plist__link" href="/dm" { span class="plist__name" { "DM Board" } span class="plist__meta" { "live party status" } } }
@@ -2581,11 +2639,11 @@ mod tests {
             ComicAppearance { session_slug: "session-iv".into(), session_name: "Episode IV".into(), title: "The Afterdark".into(), issue: Some(4), page: 1, cover: true, file: "page-01.webp".into(), alt: "THE AFTERDARK".into() },
             ComicAppearance { session_slug: "session-iv".into(), session_name: "Episode IV".into(), title: "The Afterdark".into(), issue: Some(4), page: 11, cover: false, file: "page-11.webp".into(), alt: "hellfire".into() },
         ];
-        let page = character_page(&entry, &HashMap::new(), &HashMap::new(), &drawn).into_string();
+        let page = character_page(&entry, &HashMap::new(), &HashMap::new(), &drawn, &[]).into_string();
         assert!(page.contains(r#"href="/sessions/session-iv/comic#p11""#), "{page}");
         assert!(page.contains(r#"src="/comics/session-iv/page-01.webp""#));
         assert!(page.contains("The Afterdark No. 4"));
-        let bare = character_page(&entry, &HashMap::new(), &HashMap::new(), &[]).into_string();
+        let bare = character_page(&entry, &HashMap::new(), &HashMap::new(), &[], &[]).into_string();
         assert!(!bare.contains("class=\"drawn\""));
     }
 

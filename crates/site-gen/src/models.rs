@@ -744,6 +744,27 @@ impl ComicBook {
     pub fn complete(&self) -> bool { !self.pages.is_empty() && self.pages.iter().all(|p| p.drawn) }
 }
 
+/// A character model sheet from content/comics/sheets: the design
+/// turnaround, the poses sheet, or an outfit variant of either
+/// (`<key>--<variant>.webp`, `<key>--<variant>-poses.webp`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelSheet {
+    pub file: String,
+    pub poses: bool,
+    pub variant: Option<String>,
+}
+
+impl ModelSheet {
+    pub fn label(&self) -> String {
+        match (&self.variant, self.poses) {
+            (None, false) => "design".into(),
+            (None, true) => "poses".into(),
+            (Some(v), false) => v.clone(),
+            (Some(v), true) => format!("{v}, poses"),
+        }
+    }
+}
+
 /// The print files the comic page offers: the two the build writes from
 /// the site's pages, and the full-resolution pair uploaded by hand when
 /// `print.json` says so.
