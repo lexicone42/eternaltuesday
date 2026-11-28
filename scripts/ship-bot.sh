@@ -24,13 +24,18 @@ cargo lambda build --release --arm64 -p flumph
 echo "   $(du -h "$ZIP" | cut -f1) zip"
 
 echo "== shipping to $FN"
-aws sts get-caller-identity --query Account --output text >/dev/null 2>&1 || { echo "   not logged in: run 'aws login' first"; exit 1; }
-aws lambda update-function-code --function-name "$FN" --region "$REGION" --zip-file "fileb://$ZIP" --query LastModified --output text
-for _ in $(seq 1 20); do
-  s=$(aws lambda get-function-configuration --function-name "$FN" --region "$REGION" --query LastUpdateStatus --output text)
-  [ "$s" = "Successful" ] && { echo "   live"; break; }
-  sleep 3
-done
+if aws sts get-caller-identity --query Account --output text >/dev/null 2>&1; then
+  aws lambda update-function-code --function-name "$FN" --region "$REGION" --zip-file "fileb://$ZIP" --query LastModified --output text
+  for _ in $(seq 1 20); do
+    s=$(aws lambda get-function-configuration --function-name "$FN" --region "$REGION" --query LastUpdateStatus --output text)
+    [ "$s" = "Successful" ] && { echo "   live"; break; }
+    sleep 3
+  done
+else
+  # CI ships the bot's code on every push now; a local push is a shortcut,
+  # not a requirement. Registration is the step only a human can do.
+  echo "   not logged in; skipping the code push (CI ships it on push)"
+fi
 
 if [ "${1:-}" = "--register" ]; then
   echo "== registering slash commands"
