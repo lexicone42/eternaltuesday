@@ -62,6 +62,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                     forget_worker(job).await;
                 } else if path.ends_with("/internal/comic") {
                     comic_worker(job).await;
+                } else if path.ends_with("/internal/wardrobe") {
+                    wardrobe_worker(job).await;
                 } else {
                     conjure_worker(job).await;
                 }
@@ -105,8 +107,12 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "loot" => loot_reply(&interaction, rich).await,
                 "roll" => roll_reply(&interaction),
                 "darkness" => darkness_reply(rich).await,
-                "conjure" | "comic" => {
-                    let r = if name == "conjure" { conjure_dispatch(&interaction).await } else { comic_dispatch(&interaction).await };
+                "conjure" | "comic" | "wardrobe" => {
+                    let r = match name {
+                        "conjure" => conjure_dispatch(&interaction).await,
+                        "comic" => comic_dispatch(&interaction).await,
+                        _ => wardrobe_dispatch(&interaction).await,
+                    };
                     if r.get("__defer").is_some() {
                         // Type 5: "flumph is thinking…" — the worker PATCHes it.
                         return respond(200, json!({"type": 5}));
@@ -157,7 +163,7 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "lore" => content()["glossary"].as_array().unwrap().as_slice(),
                 "entity" => content()["entities"].as_array().unwrap().as_slice(),
                 "conjure" => content()["entities"].as_array().unwrap().as_slice(),
-                "char" | "inventory" | "academy" => {
+                "char" | "inventory" | "academy" | "wardrobe" => {
                     owned = content()["entities"].as_array().unwrap().iter()
                         .filter(|e| e["ddb_id"].is_u64()).cloned().collect();
                     owned.as_slice()
@@ -520,6 +526,15 @@ async fn register(args: &[String]) -> Result<(), Error> {
             ]
         },
         {
+            "name": "wardrobe", "description": "Draw a character in different gear: a new model sheet for the comics",
+            "integration_types": [0, 1], "contexts": [0, 1, 2],
+            "options": [
+                {"type": 3, "name": "name", "description": "Character", "required": true, "autocomplete": true},
+                {"type": 3, "name": "outfit", "description": "The clothing, armour and gear, in a sentence", "required": true},
+                {"type": 3, "name": "variant", "description": "A short name for this look (default: the first words of the outfit)", "required": false}
+            ]
+        },
+        {
             "name": "comic", "description": "The flumph draws an episode as a comic, panel by panel (DM only)",
             "integration_types": [0, 1], "contexts": [0, 1, 2],
             "options": [
@@ -693,7 +708,7 @@ mod tests {
             assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}");
             for k in e.as_object().unwrap().keys() {
                 assert!(
-                    matches!(k.as_str(), "appearance" | "ddb_id" | "kind" | "name" | "portrait" | "summary" | "url"),
+                    matches!(k.as_str(), "appearance" | "ddb_id" | "kind" | "name" | "portrait" | "sheet" | "summary" | "url"),
                     "entity field {k} is not allowlisted for the bot"
                 );
             }
@@ -1372,6 +1387,12 @@ fn worker_http() -> reqwest::Client {
 
 /// One dream: fetch the reference portraits, ask the model, decode the WebP.
 async fn dream(http: &reqwest::Client, prompt: &str, ref_urls: &[String]) -> std::result::Result<Vec<u8>, String> {
+    dream_sized(http, prompt, ref_urls, "1024x1024", "medium").await
+}
+
+/// The same call at a chosen size and quality (model sheets are wide and
+/// drawn at high).
+async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], size: &str, quality: &str) -> std::result::Result<Vec<u8>, String> {
     let key = std::env::var("OPENAI_API_KEY").map_err(|_| "no OPENAI_API_KEY on the Lambda".to_string())?;
 
     // Fetch reference images (site URLs from the pack).
@@ -1389,15 +1410,15 @@ async fn dream(http: &reqwest::Client, prompt: &str, ref_urls: &[String]) -> std
         if refs.is_empty() {
             http.post("https://api.openai.com/v1/images/generations")
                 .bearer_auth(&key)
-                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": "1024x1024", "quality": "medium", "output_format": "webp"}))
+                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": size, "quality": quality, "output_format": "webp"}))
                 .send().await.map_err(|e| e.to_string())?
                 .json::<Value>().await.map_err(|e| e.to_string())
         } else {
             let mut form = reqwest::multipart::Form::new()
                 .text("model", "gpt-image-2.6-sunburst")
                 .text("prompt", prompt.to_string())
-                .text("size", "1024x1024")
-                .text("quality", "medium")
+                .text("size", size.to_string())
+                .text("quality", quality.to_string())
                 .text("output_format", "webp");
             for (name, bytes) in &refs {
                 form = form.part("image[]", reqwest::multipart::Part::bytes(bytes.clone())
@@ -1498,6 +1519,72 @@ async fn post_text(http: &reqwest::Client, url: &str, patch: bool, text: String)
 }
 
 /// The /conjure worker invocation: dream, archive, PATCH the follow-up.
+/// /wardrobe: a party member asks for a character in different gear. Open
+/// to anyone in the party's own server (and the DM anywhere); the result
+/// is a model sheet that lands in the dream journal and on the character's
+/// page. Grounded on the design sheet when there is one, else the portrait.
+async fn wardrobe_dispatch(interaction: &Value) -> Value {
+    if !may_write_stash(interaction) && dm_gate(interaction).is_some() {
+        return json!({"content": "The wardrobe opens only in the party's own server.", "flags": 64});
+    }
+    let opts = interaction["data"]["options"].as_array().cloned().unwrap_or_default();
+    let get = |k: &str| opts.iter().find(|o| o["name"] == k).and_then(|o| o["value"].as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let (Some(who_q), Some(outfit)) = (get("name"), get("outfit")) else {
+        return json!({"content": "Name a character and describe the gear.", "flags": 64});
+    };
+    if outfit.chars().count() > 400 {
+        return json!({"content": "Describe the gear in fewer than four hundred characters.", "flags": 64});
+    }
+    let entities = content()["entities"].as_array().unwrap();
+    let (hit, alts) = find(entities, &who_q);
+    let Some(e) = hit else { return miss("one", 'e', &who_q, &alts) };
+    let name = e["name"].as_str().unwrap_or("?").to_string();
+    let slug = e["url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or("").to_string();
+    let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("").to_string();
+    let reference = e["sheet"].as_str().or(e["portrait"].as_str()).map(String::from);
+    let variant = get("variant").unwrap_or_else(|| outfit.split_whitespace().take(3).collect::<Vec<_>>().join(" "));
+    let variant: String = variant.chars().take(40).collect();
+    let prompt = comic::wardrobe_prompt(&name, &look, &outfit, style_text("eclipse"), reference.is_some());
+    let job = json!({
+        "token": interaction["token"],
+        "prompt": prompt,
+        "refs": reference.into_iter().collect::<Vec<_>>(),
+        "slug": slug, "name": name, "variant": variant, "outfit": outfit,
+        "who": invoker(interaction), "who_id": invoker_id(interaction),
+    });
+    match self_invoke("/internal/wardrobe", &job).await {
+        Ok(()) => json!({"__defer": true}),
+        Err(e) => json!({"content": format!("The wardrobe would not open: {e}"), "flags": 64}),
+    }
+}
+
+async fn wardrobe_worker(job: Value) {
+    let token = job["token"].as_str().unwrap_or_default();
+    let original = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
+    let http = worker_http();
+    let prompt = job["prompt"].as_str().unwrap_or_default();
+    let refs: Vec<String> = job["refs"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
+    let name = job["name"].as_str().unwrap_or("someone");
+    let image = match dream_sized(&http, prompt, &refs, "1536x1024", "high").await {
+        Ok(b) => b,
+        Err(e) => { post_text(&http, &original, true, format!("The wardrobe stuck: {e}")).await; return; }
+    };
+    let slug = job["slug"].as_str().unwrap_or("");
+    let variant = job["variant"].as_str().unwrap_or("a look");
+    let entry = json!({"style": "eclipse", "scene": format!("{name}, model sheet: {}", job["outfit"].as_str().unwrap_or("")),
+        "sheet": {"slug": slug, "variant": variant, "outfit": job["outfit"]}});
+    let (permanent, archived_key) = archive(&image, "wardrobe", entry).await;
+    let page = if slug.is_empty() { String::new() } else { format!("\n<https://ondergang.eternaltuesday.com/characters/{slug}#sheets-title>") };
+    let caption = format!("\u{1f9f5} {name}, {variant}: a new sheet, asked for by {}{permanent}{page}", job["who"].as_str().unwrap_or("someone"));
+    let alt: String = format!("Model sheet of {name} in {variant}").chars().take(1000).collect();
+    let payload = json!({
+        "content": caption,
+        "attachments": [{"id": 0, "filename": "wardrobe.webp", "description": alt}],
+        "components": conjure_buttons(job["who_id"].as_str().unwrap_or(""), &archived_key),
+    });
+    post_image(&http, &original, true, payload, image).await;
+}
+
 async fn conjure_worker(job: Value) {
     let token = job["token"].as_str().unwrap_or_default();
     let original = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");

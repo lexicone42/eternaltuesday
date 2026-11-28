@@ -13,6 +13,7 @@ aws-lc-rs = "1"
 hex = "0.4"
 sheet-model = { path = "../sheet-model" }
 academy = { path = "../academy" }
+comic = { path = "../comic", default-features = false }
 darkness-model = { path = "../darkness-model" }
 rand = "0.8"
 base64 = "0.22"

@@ -165,7 +165,10 @@ changes, which stay a Discord-side, bot-token step.
 darkness + treasury every 3s. Treasury is managed from Discord (/loot) or
 API; personal loot lives on D&D Beyond (/char, /inventory read it live —
 sheets must be PUBLIC on DDB). Command-shape changes always need
-`flumph register` re-run. (`/comic` arrived 2026-11-13: a register run is needed once before it appears in Discord.)
+`flumph register` re-run (`scripts/ship-bot.sh --register`). `/academy`
+(2026-11-23) audits a sheet; `/wardrobe` (2026-11-27) draws a character in
+different gear for anyone in the party's server (PARTY_GUILD), archives it
+to conjured/ with a `sheet` entry, and the character's page shows it. (`/comic` arrived 2026-11-13: a register run is needed once before it appears in Discord.)
 
 ## Comic books (2026-11-18)
 

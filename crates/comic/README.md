@@ -160,6 +160,22 @@ prompts and spends nothing.
 The script and the pages are ordinary files: commit them, and the book is
 part of the campaign's record.
 
+## Wardrobe
+
+A cast member in different gear, as a second model sheet:
+
+```
+comic wardrobe book.yaml --only doom --variant "full plate" \
+    --outfit "heavy full plate over the chainmail, a wolf-head great helm under one arm"
+```
+
+writes `sheets/doom--full-plate.webp`, drawn from the design reference so
+the face, hair and build hold and only the gear changes. Point a book's
+`sheet:` at it for an episode where they wear it. The Afterdark site shows
+every `<key>.webp`, `<key>-poses.webp` and `<key>--<variant>.webp` on the
+character's page and at `/sheets`; its Discord bot's `/wardrobe` draws the
+same thing on request.
+
 ## Printing
 
 `comic print <dir>` writes a PDF of the drawn book from `book.json`:
