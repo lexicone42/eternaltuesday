@@ -688,6 +688,13 @@ mod tests {
     /// purpose, with the player-safety question asked, before the bot will
     /// pass its tests with it baked in.
     #[test]
+    fn wardrobe_text_cannot_mention_link_or_format() {
+        assert_eq!(plain_text("  plate  armour, <@&123> @everyone [x](https://e.vil) `code` **bold** ", 400), "plate armour, &123 everyone x(https//e.vil) code bold");
+        assert_eq!(plain_text("a very long name indeed for a look", 10), "a very lon");
+        assert_eq!(plain_text("\n\n", 40), "");
+    }
+
+    #[test]
     fn content_pack_carries_only_the_allowlisted_shapes() {
         let c = content();
         let mut keys: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
@@ -1464,26 +1471,40 @@ async fn archive(image: &[u8], prefix: &str, mut entry: Value) -> (String, Strin
         eprintln!("conjure: archive put failed for {s3key}: {}", e);
         return (String::new(), String::new());
     }
-    // Append to the dream journal manifest (best-effort; dreams are DM-only
-    // and serial, so read-modify-write is race-safe enough).
-    let mkey = "conjured/manifest.json";
-    let mut entries: Vec<Value> = match s3.get_object().bucket(&bucket).key(mkey).send().await {
-        Ok(o) => o.body.collect().await.ok()
-            .and_then(|b| serde_json::from_slice(&b.into_bytes()).ok())
-            .unwrap_or_default(),
-        Err(_) => Vec::new(),
-    };
+    // Append to the dream journal manifest. /wardrobe is open to the whole
+    // party, so two drawings can land together: the put is conditional on
+    // the ETag that was read (or on the manifest not existing yet) and is
+    // retried on a precondition failure, so neither entry is lost.
     // NB: no `who` here — the manifest is world-readable, and Discord
     // display names are not ours to publish (the Discord caption keeps
     // the attribution where consent is obvious).
+    let mkey = "conjured/manifest.json";
     entry["key"] = json!(s3key);
     entry["at"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
-    entries.push(entry);
-    let _ = s3.put_object().bucket(&bucket).key(mkey)
-        .body(aws_sdk_s3::primitives::ByteStream::from(serde_json::to_vec(&entries).unwrap()))
-        .content_type("application/json")
-        .cache_control("no-cache")
-        .send().await;
+    for attempt in 0..5u32 {
+        let (mut entries, etag): (Vec<Value>, Option<String>) = match s3.get_object().bucket(&bucket).key(mkey).send().await {
+            Ok(o) => {
+                let etag = o.e_tag().map(String::from);
+                (o.body.collect().await.ok().and_then(|b| serde_json::from_slice(&b.into_bytes()).ok()).unwrap_or_default(), etag)
+            }
+            Err(_) => (Vec::new(), None),
+        };
+        entries.push(entry.clone());
+        let mut put = s3.put_object().bucket(&bucket).key(mkey)
+            .body(aws_sdk_s3::primitives::ByteStream::from(serde_json::to_vec(&entries).unwrap()))
+            .content_type("application/json")
+            .cache_control("no-cache");
+        put = match &etag { Some(t) => put.if_match(t), None => put.if_none_match("*") };
+        match put.send().await {
+            Ok(_) => break,
+            Err(e) => {
+                let precondition = e.raw_response().is_some_and(|r| r.status().as_u16() == 412)
+                    || e.to_string().contains("PreconditionFailed");
+                if !precondition || attempt == 4 { eprintln!("journal: manifest write failed ({attempt}): {e}"); break; }
+                tokio::time::sleep(std::time::Duration::from_millis(150 * (attempt as u64 + 1))).await;
+            }
+        }
+    }
     (format!("\n<https://ondergang.eternaltuesday.com/{s3key}>"), s3key)
 }
 
@@ -1542,8 +1563,12 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
     let slug = e["url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or("").to_string();
     let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("").to_string();
     let reference = e["sheet"].as_str().or(e["portrait"].as_str()).map(String::from);
-    let variant = get("variant").unwrap_or_else(|| outfit.split_whitespace().take(3).collect::<Vec<_>>().join(" "));
-    let variant: String = variant.chars().take(40).collect();
+    // Free text from the request reaches a channel message and the public
+    // journal: keep it to plain words, no mentions, links or markdown.
+    let outfit = plain_text(&outfit, 400);
+    let variant = get("variant").map(|v| plain_text(&v, 40))
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| outfit.split_whitespace().take(3).collect::<Vec<_>>().join(" "));
     let prompt = comic::wardrobe_prompt(&name, &look, &outfit, style_text("eclipse"), reference.is_some());
     let job = json!({
         "token": interaction["token"],
@@ -1556,6 +1581,16 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
         Ok(()) => json!({"__defer": true}),
         Err(e) => json!({"content": format!("The wardrobe would not open: {e}"), "flags": 64}),
     }
+}
+
+/// Letters, digits, spaces and light punctuation only: the characters
+/// Discord reads as mentions, links or markdown ('@', '<', '>', '[', ']',
+/// '`', '*', '_', '~', '|', ':', newlines) are dropped.
+fn plain_text(s: &str, cap: usize) -> String {
+    let kept: String = s.chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | ',' | '.' | '\'' | '-' | '(' | ')' | '&' | '/' | ';' | '!'))
+        .collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(cap).collect::<String>().trim().to_string()
 }
 
 async fn wardrobe_worker(job: Value) {
@@ -1579,6 +1614,7 @@ async fn wardrobe_worker(job: Value) {
     let alt: String = format!("Model sheet of {name} in {variant}").chars().take(1000).collect();
     let payload = json!({
         "content": caption,
+        "allowed_mentions": {"parse": []},
         "attachments": [{"id": 0, "filename": "wardrobe.webp", "description": alt}],
         "components": conjure_buttons(job["who_id"].as_str().unwrap_or(""), &archived_key),
     });
