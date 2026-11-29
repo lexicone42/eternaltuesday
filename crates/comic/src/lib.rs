@@ -24,6 +24,7 @@ const LETTERING_RULES: &str = "Lettering rules: every word of text must appear e
 /// The edits endpoint takes at most sixteen input images.
 const MAX_REFERENCE_IMAGES: usize = 16;
 const CONTINUITY: &str = "The LAST reference image is the previous page of this same comic: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
+const NO_LETTERING: &str = "No lettering: the image contains no words, letters, numbers, captions, caption boxes, speech bubbles, signs or logos anywhere. The text is added afterwards.";
 const TEMPLATE_NOTE: &str = "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.";
 const CONTINUITY2: &str = "The LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
 
@@ -147,6 +148,11 @@ pub struct Panel {
 pub struct Line {
     pub who: String,
     pub text: String,
+    /// Where the crate sets this bubble when it does the lettering: the
+    /// bubble's centre as fractions of the panel, `[0.5, 0.2]` for top
+    /// middle. Unset, bubbles alternate right and left down the panel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f32; 2]>,
 }
 
 /// Where a reference image comes from, in the order the prompt expects.
@@ -160,6 +166,15 @@ pub enum RefSource {
 pub struct Compiled {
     pub text: String,
     pub refs: Vec<RefSource>,
+}
+
+/// Who puts the words on the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lettering {
+    /// The painter draws captions and bubbles from the exact text.
+    Painted,
+    /// The painter leaves the art clean and the crate typesets the words.
+    Set,
 }
 
 /// How a cast member is grounded in a prompt.
@@ -322,6 +337,14 @@ impl Script {
     /// `templated` means a blank page grid rides along as the FIRST image
     /// (the caller generates it with `template_png`); never for a cover.
     pub fn compile(&self, index: usize, base: &Path, earlier: usize, templated: bool) -> Result<Compiled, String> {
+        self.compile_with(index, base, earlier, templated, Lettering::Painted)
+    }
+
+    /// `compile`, choosing who letters. With [`Lettering::Set`] the prompt
+    /// carries no words to draw: it asks for clean art with room left for
+    /// the boxes, and the crate typesets them afterwards.
+    pub fn compile_with(&self, index: usize, base: &Path, earlier: usize, templated: bool, lettering: Lettering) -> Result<Compiled, String> {
+        let set = lettering == Lettering::Set;
         let page = self.pages.get(index).ok_or_else(|| format!("no page {}", index + 1))?;
         let style = self.style_text()?;
         let earlier = if page.continuity.unwrap_or(true) && index > 0 { earlier.min(2) } else { 0 };
@@ -365,10 +388,14 @@ impl Script {
 
         if page.cover {
             text.push_str(&format!("Scene: the front cover of a comic book. {}", page.scene.as_deref().unwrap_or("").trim()));
-            text.push_str(&format!("  Across the top, large stylized title lettering that says exactly: \"{}\"", page.title.as_deref().unwrap_or("")));
-            if let Some(s) = &page.subtitle { text.push_str(&format!("  Beneath it, smaller lettering that says exactly: \"{s}\"")); }
-            if let Some(b) = &page.badge { text.push_str(&format!("  In the bottom-right corner, a small circular badge that says exactly: \"{b}\"")); }
-            text.push_str("  A cover carries no speech bubbles and no caption boxes: the title, subtitle and badge are the only text.");
+            if set {
+                text.push_str("  Keep the top third of the image as open sky or background with no faces in it: the title is added there afterwards.");
+            } else {
+                text.push_str(&format!("  Across the top, large stylized title lettering that says exactly: \"{}\"", page.title.as_deref().unwrap_or("")));
+                if let Some(s) = &page.subtitle { text.push_str(&format!("  Beneath it, smaller lettering that says exactly: \"{s}\"")); }
+                if let Some(b) = &page.badge { text.push_str(&format!("  In the bottom-right corner, a small circular badge that says exactly: \"{b}\"")); }
+                text.push_str("  A cover carries no speech bubbles and no caption boxes: the title, subtitle and badge are the only text.");
+            }
             text.push('\n');
         } else {
             let rows: Vec<usize> = if page.rows.is_empty() { default_rows(page.panels.len()) } else { page.rows.clone() };
@@ -387,10 +414,18 @@ impl Script {
                         let verb = if names.len() == 1 { "appears" } else { "appear" };
                         text.push_str(&format!("  Only {} {verb} in this panel; no other named character does.", names.join(", ")));
                     }
-                    if let Some(cap) = &panel.caption { text.push_str(&format!("  A yellow caption box says exactly: \"{}\"", cap.trim())); }
-                    for l in &panel.say {
-                        let who = self.cast.get(&l.who).map(|m| m.name.as_str()).unwrap_or(&l.who);
-                        text.push_str(&format!("  {who} has a speech bubble that says exactly: \"{}\"", l.text.trim()));
+                    if set {
+                        if panel.caption.is_some() { text.push_str("  Keep faces and hands out of the top-left of this panel."); }
+                        for l in &panel.say {
+                            let who = self.cast.get(&l.who).map(|m| m.name.as_str()).unwrap_or(&l.who);
+                            text.push_str(&format!("  {who} is speaking, mouth open; leave open space above their head."));
+                        }
+                    } else {
+                        if let Some(cap) = &panel.caption { text.push_str(&format!("  A yellow caption box says exactly: \"{}\"", cap.trim())); }
+                        for l in &panel.say {
+                            let who = self.cast.get(&l.who).map(|m| m.name.as_str()).unwrap_or(&l.who);
+                            text.push_str(&format!("  {who} has a speech bubble that says exactly: \"{}\"", l.text.trim()));
+                        }
                     }
                     text.push('\n');
                 }
@@ -398,7 +433,7 @@ impl Script {
         }
         text.push_str(ACTING_RULES);
         text.push('\n');
-        text.push_str(LETTERING_RULES);
+        text.push_str(if set { NO_LETTERING } else { LETTERING_RULES });
         text.push('\n');
         text.push_str("Style: ");
         text.push_str(style);
@@ -656,6 +691,8 @@ pub mod print;
 pub mod video;
 #[cfg(feature = "draw")]
 pub mod comfy;
+#[cfg(feature = "letter")]
+pub mod letter;
 
 /// A model sheet of a known character in different gear: the face, hair,
 /// build and bearing are the reference's; only what they wear and carry
@@ -899,6 +936,16 @@ pages:
         assert!(c.text.contains("A cover carries no speech bubbles"));
         assert!(c.text.contains("the front cover of a comic book. the party descends.  Across the top, large stylized title lettering that says exactly: \"THE AFTERDARK\"  Beneath it, smaller lettering that says exactly: \"Episode III: What the Dark Remembers\"  In the bottom-right corner, a small circular badge that says exactly: \"No. 3\""), "{}", c.text);
         assert_eq!(c.refs.len(), 2);
+    }
+
+    #[test]
+    fn set_lettering_asks_for_clean_art_and_never_quotes_the_words() {
+        let s = script();
+        for i in 0..s.pages.len() {
+            let c = s.compile_with(i, Path::new("."), 0, false, Lettering::Set).unwrap();
+            assert!(c.text.contains(NO_LETTERING) && !c.text.contains("says exactly"), "page {}: {}", i + 1, c.text);
+            assert_eq!(c.refs, s.compile(i, Path::new("."), 0, false).unwrap().refs);
+        }
     }
 
     #[test]

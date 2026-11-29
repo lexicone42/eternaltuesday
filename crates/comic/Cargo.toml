@@ -9,7 +9,9 @@ description = "Draw a campaign comic book from a script: a cast with looks and p
 default = ["draw"]
 # The image API client. Off, the crate is the script model, the prompt
 # compiler, the manifest, and the PDF printer: what a site build needs.
-draw = ["dep:reqwest", "dep:tokio", "dep:base64"]
+draw = ["dep:reqwest", "dep:tokio", "dep:base64", "letter"]
+# Typeset captions, bubbles and cover titles onto painted art.
+letter = ["dep:ab_glyph"]
 
 [[bin]]
 name = "comic"
@@ -22,4 +24,5 @@ yaml_serde = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "multipart"], optional = true }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"], optional = true }
 base64 = { version = "0.22", optional = true }
+ab_glyph = { version = "0.2", optional = true }
 image = { version = "0.25", default-features = false, features = ["webp", "jpeg", "png"] }

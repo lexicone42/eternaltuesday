@@ -184,6 +184,23 @@ The manifest records which model painted (`comfy:<model>`), and the log
 shows seconds instead of tokens. Expect open models to garble lettering
 more than the API does; a page is cheap to redraw with another `--seed`.
 
+## Lettering set by the crate
+
+Open models garble words, so with `--backend comfy` (or `--letter` on any
+backend; `--no-letter` turns it off) the painter is asked for clean art with
+no text, and the crate typesets every word itself: captions top-left in
+their panels, bubbles alternating right and left, the cover's title,
+subtitle and badge. The words are exactly the script's, every time. A
+bubble can be pinned with `at: [x, y]` on its line, the bubble's centre as
+fractions of the panel.
+
+    comic letter book.yaml --out out/book                      # re-set every page from out/book/art/
+    comic letter book.yaml --out out/book --page 3 --art any.png   # letter art from anywhere
+
+The clean art is kept in `out/book/art/`, so a caption edit costs a second,
+not a redraw. The bundled fonts are Comic Neue Bold Italic and Bangers,
+both under the SIL Open Font License (`fonts/OFL-*.txt`).
+
 ## Wardrobe
 
 A cast member in different gear, as a second model sheet:

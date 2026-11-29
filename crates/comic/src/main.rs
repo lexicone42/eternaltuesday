@@ -2,6 +2,7 @@
 //!
 //!   comic check  <script.yaml>
 //!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run] [backend]
+//!   comic letter <script.yaml> --out DIR [--page N] [--art FILE]
 //!   comic reader <out DIR>
 //!   comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]
 //!   comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit "<gear>" [--dry-run]
@@ -16,10 +17,14 @@
 //!   --backend openai (default; COMIC_BACKEND overrides) or
 //!   --backend comfy [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F]
 //!                   [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]
+//! --letter has the crate typeset the words onto text-free art (the default
+//! with comfy; --no-letter turns it off). The clean art is kept in
+//! DIR/art/, so `comic letter` can re-set a page after a caption edit
+//! without painting it again.
 //! COMFY_URL names the server (default http://127.0.0.1:8188, e.g. over an SSH tunnel).
 
 use comic::comfy::{Comfy, Latent};
-use comic::{Book, Script, Usage, load_ref, page_file, page_rows, page_xmp, reader_html, template_png, utc_now_rfc3339, with_xmp};
+use comic::{Book, Lettering, Script, Usage, load_ref, page_file, page_rows, page_xmp, reader_html, template_png, utc_now_rfc3339, with_xmp};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -28,7 +33,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run] [backend]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run] [backend]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]\n  comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit \"<gear>\" [--dry-run] [backend]\n  comic video <script.yaml> --out DIR --mp4 FILE [--music FILE] [--voice ash|--silent] [--size WxH]\n\nbackend: --backend openai | --backend comfy [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F] [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run] [backend]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run] [backend]\n  comic stamp  <script.yaml> --out DIR\n  comic letter <script.yaml> --out DIR [--page N] [--art FILE]\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]\n  comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit \"<gear>\" [--dry-run] [backend]\n  comic video <script.yaml> --out DIR --mp4 FILE [--music FILE] [--voice ash|--silent] [--size WxH]\n\nbackend: --backend openai | --backend comfy [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F] [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]");
     std::process::exit(2)
 }
 
@@ -89,6 +94,7 @@ async fn main() {
         "sheets" => sheets(Path::new(target), &args).await,
         "draw" => draw_book(Path::new(target), &args).await,
         "stamp" => stamp(Path::new(target), &args),
+        "letter" => letter(Path::new(target), &args),
         "reader" => reader(Path::new(target)),
         "print" => print(Path::new(target), &args),
         "wardrobe" => wardrobe(Path::new(target), &args).await,
@@ -145,6 +151,8 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
     if let Err(e) = std::fs::create_dir_all(&out) { eprintln!("{}: {e}", out.display()); return 1; }
     let mut book = Book::from_script(&script, read_book(&out).as_ref());
     if !dry { book.model = backend.model_name(); }
+    let set = !args.iter().any(|a| a == "--no-letter") && (args.iter().any(|a| a == "--letter") || matches!(backend, Backend::Comfy(_)));
+    let lettering = if set { Lettering::Set } else { Lettering::Painted };
     write_book(&out, &book);
 
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
@@ -162,7 +170,7 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
             if prev.exists() { earlier.push(prev); } else { earlier.clear(); }
         }
         let templated = script.template && !script.pages[i].cover;
-        let compiled = match script.compile(i, &base, earlier.len(), templated) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
+        let compiled = match script.compile_with(i, &base, earlier.len(), templated, lettering) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
         if dry {
             println!("=== page {} ({}{} refs + {} earlier pages)\n{}\n", i + 1, if templated { "template + " } else { "" }, compiled.refs.len(), earlier.len(), compiled.text);
             continue;
@@ -184,6 +192,11 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
         match backend.draw(&http, &compiled.text, &refs, &script.size, &script.quality, script.compression).await {
             Ok((bytes, usage)) => {
                 let file = page_file(i);
+                let bytes = if set {
+                    let art = out.join("art");
+                    if let Err(e) = std::fs::create_dir_all(&art).and_then(|_| std::fs::write(art.join(&file), &bytes)) { eprintln!("art/{file}: {e}"); }
+                    match comic::letter::letter(&bytes, &script.pages[i]) { Ok(b) => b, Err(e) => { eprintln!("page {}: lettering: {e}", i + 1); failed += 1; continue; } }
+                } else { bytes };
                 book.pages[i].drawn = true;
                 book.pages[i].drawn_at = Some(utc_now_rfc3339());
                 book.pages[i].references = refs.iter().map(|(n, _)| n.clone()).collect();
@@ -243,6 +256,39 @@ async fn sheets(path: &Path, args: &[String]) -> i32 {
             Err(e) => { eprintln!("sheet {slug}: {e}"); failed += 1; }
         }
     }
+    if failed > 0 { 1 } else { 0 }
+}
+
+/// Set the words again on pages whose clean art is in DIR/art/ (or on one
+/// page from any image with --art): after a caption edit, or to letter art
+/// that came from somewhere else.
+fn letter(path: &Path, args: &[String]) -> i32 {
+    let Some((script, _)) = load(path) else { return 1 };
+    let Some(out) = arg(args, "--out").map(PathBuf::from) else { eprintln!("--out DIR is required"); return 2 };
+    let only: Option<usize> = arg(args, "--page").map(|p| p.parse::<usize>().unwrap_or(0));
+    if only == Some(0) { eprintln!("--page is 1-based"); return 2; }
+    let from = arg(args, "--art").map(PathBuf::from);
+    if from.is_some() && only.is_none() { eprintln!("--art goes with --page"); return 2; }
+    if let Err(e) = std::fs::create_dir_all(&out) { eprintln!("{}: {e}", out.display()); return 1; }
+    let book = read_book(&out);
+    let range: Vec<usize> = match only { Some(n) => vec![n - 1], None => (0..script.pages.len()).collect() };
+    let (mut done, mut failed) = (0, 0);
+    for i in range {
+        let Some(page) = script.pages.get(i) else { eprintln!("no page {}", i + 1); failed += 1; continue };
+        let file = page_file(i);
+        let src = from.clone().unwrap_or_else(|| out.join("art").join(&file));
+        if !src.exists() { if only.is_some() { eprintln!("{}: no clean art for page {}", src.display(), i + 1); failed += 1; } continue; }
+        let lettered = match std::fs::read(&src).map_err(|e| e.to_string()).and_then(|b| comic::letter::letter(&b, page)) { Ok(b) => b, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue } };
+        // Keep the stamp when the book knows this page.
+        let stamped = match book.as_ref().and_then(|b| b.pages.get(i).map(|p| (b, p))) {
+            Some((b, p)) => with_xmp(&lettered, &page_xmp(b, p, i + 1, &cast_names(&script, &p.cast)), &script.size).unwrap_or(lettered),
+            None => lettered,
+        };
+        if let Err(e) = std::fs::write(out.join(&file), &stamped) { eprintln!("{file}: {e}"); failed += 1; continue; }
+        println!("page {} lettered -> {}", i + 1, out.join(&file).display());
+        done += 1;
+    }
+    if done == 0 && failed == 0 { println!("no clean art in {}", out.join("art").display()); }
     if failed > 0 { 1 } else { 0 }
 }
 
