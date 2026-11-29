@@ -160,6 +160,30 @@ prompts and spends nothing.
 The script and the pages are ordinary files: commit them, and the book is
 part of the campaign's record.
 
+## Painting with your own machine
+
+Who paints is a backend, the same for `draw`, `sheets` and `wardrobe`. The
+default is the image API. `--backend comfy` sends the same prompt and
+references to a [ComfyUI](https://github.com/comfyanonymous/ComfyUI) server
+running an open model, over its plain HTTP API: nothing to install on
+either side beyond ComfyUI itself.
+
+    comic draw book.yaml --out out/book --backend comfy --comfy-url http://192.168.2.177:8188
+    COMFY_URL=http://127.0.0.1:8188 comic draw book.yaml --out out/book --backend comfy   # e.g. over an SSH tunnel
+
+The built-in graph is Qwen-Image-Edit 2511 with the Lightning 4-step LoRA
+(`--comfy-model`, `--comfy-lora FILE|none`, `--steps`, `--cfg`, `--shift`,
+`--seed`, `--latent empty|first` tune it). Qwen looks at three images, so the
+page template and the previous page keep their slots and the rest of the
+references are tiled into one contact sheet, with a line added to the prompt
+saying so. Any graph you build in the ComfyUI browser page can take over:
+export it in API format, put `{{prompt}}`, `{{seed}}`, `{{width}}`,
+`{{height}}` and `{{image1}}`..`{{imageN}}` where they belong, and pass
+`--workflow api.json` (with `--max-refs N` for how many images it takes).
+The manifest records which model painted (`comfy:<model>`), and the log
+shows seconds instead of tokens. Expect open models to garble lettering
+more than the API does; a page is cheap to redraw with another `--seed`.
+
 ## Wardrobe
 
 A cast member in different gear, as a second model sheet:

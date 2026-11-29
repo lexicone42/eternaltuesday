@@ -1,7 +1,7 @@
 //! comic: draw a campaign comic book from a script.
 //!
 //!   comic check  <script.yaml>
-//!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]
+//!   comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run] [backend]
 //!   comic reader <out DIR>
 //!   comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]
 //!   comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit "<gear>" [--dry-run]
@@ -11,8 +11,15 @@
 //! page at a time, in order, because each page rides the previous one along
 //! as a reference. A page that fails is reported and the rest continue.
 //! OPENAI_API_KEY comes from the environment and is never printed.
+//!
+//! Who paints is a backend, the same for draw, sheets and wardrobe:
+//!   --backend openai (default; COMIC_BACKEND overrides) or
+//!   --backend comfy [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F]
+//!                   [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]
+//! COMFY_URL names the server (default http://127.0.0.1:8188, e.g. over an SSH tunnel).
 
-use comic::{Book, Script, draw, load_ref, page_file, page_rows, page_xmp, reader_html, template_png, utc_now_rfc3339, with_xmp};
+use comic::comfy::{Comfy, Latent};
+use comic::{Book, Script, Usage, load_ref, page_file, page_rows, page_xmp, reader_html, template_png, utc_now_rfc3339, with_xmp};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -21,8 +28,56 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]\n  comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit \"<gear>\" [--dry-run]");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run] [backend]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run] [backend]\n  comic stamp  <script.yaml> --out DIR\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]\n  comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit \"<gear>\" [--dry-run] [backend]\n  comic video <script.yaml> --out DIR --mp4 FILE [--music FILE] [--voice ash|--silent] [--size WxH]\n\nbackend: --backend openai | --backend comfy [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F] [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]");
     std::process::exit(2)
+}
+
+/// Who paints: the image API, or a ComfyUI server running an open model.
+enum Backend { OpenAi, Comfy(Comfy) }
+
+impl Backend {
+    fn from_args(args: &[String]) -> Result<Backend, String> {
+        let which = arg(args, "--backend").or_else(|| std::env::var("COMIC_BACKEND").ok()).unwrap_or_else(|| "openai".into());
+        match which.as_str() {
+            "openai" => Ok(Backend::OpenAi),
+            "comfy" => {
+                let mut c = Comfy::default();
+                if let Some(u) = arg(args, "--comfy-url").or_else(|| std::env::var("COMFY_URL").ok()) { c.url = u.trim_end_matches('/').to_string(); }
+                if let Some(m) = arg(args, "--comfy-model") { c.model = m; }
+                if let Some(l) = arg(args, "--comfy-lora") { c.lora = if l == "none" { None } else { Some(l) }; }
+                if let Some(n) = arg(args, "--steps") { c.steps = n.parse().map_err(|_| "--steps is a number")?; }
+                if let Some(f) = arg(args, "--cfg") { c.cfg = f.parse().map_err(|_| "--cfg is a number")?; }
+                if let Some(f) = arg(args, "--shift") { c.shift = f.parse().map_err(|_| "--shift is a number")?; }
+                if let Some(n) = arg(args, "--seed") { c.seed = n.parse().map_err(|_| "--seed is a number")?; }
+                if let Some(n) = arg(args, "--max-refs") { c.max_refs = n.parse().map_err(|_| "--max-refs is a number")?; }
+                if let Some(l) = arg(args, "--latent") {
+                    c.latent = match l.as_str() { "empty" => Latent::Empty, "first" => Latent::First, _ => return Err("--latent is empty or first".into()) };
+                }
+                if let Some(w) = arg(args, "--workflow") {
+                    let text = std::fs::read_to_string(&w).map_err(|e| format!("{w}: {e}"))?;
+                    c.workflow = Some(serde_json::from_str(&text).map_err(|e| format!("{w}: {e}"))?);
+                }
+                Ok(Backend::Comfy(c))
+            }
+            other => Err(format!("unknown backend '{other}' (openai or comfy)")),
+        }
+    }
+
+    fn model_name(&self) -> String {
+        match self { Backend::OpenAi => std::env::var("COMIC_MODEL").unwrap_or_else(|_| comic::DEFAULT_MODEL.into()), Backend::Comfy(c) => c.model_name() }
+    }
+
+    async fn draw(&self, http: &reqwest::Client, prompt: &str, refs: &[(String, Vec<u8>)], size: &str, quality: &str, compression: u8) -> Result<(Vec<u8>, Usage), String> {
+        match self {
+            Backend::OpenAi => comic::draw(http, prompt, refs, size, quality, compression).await,
+            Backend::Comfy(c) => comic::comfy::draw(http, c, prompt, refs, size).await,
+        }
+    }
+}
+
+/// A spent-or-elapsed line for the log: tokens from the API, seconds from a box of our own.
+fn cost(usage: &Usage, secs: u64) -> String {
+    if usage.input_tokens + usage.output_tokens > 0 { format!("{secs}s, {} in / {} out tokens", usage.input_tokens, usage.output_tokens) } else { format!("{secs}s") }
 }
 
 #[tokio::main]
@@ -86,8 +141,10 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
     let continuity = !args.iter().any(|a| a == "--no-continuity");
     if args.iter().any(|a| a == "--no-template") { script.template = false; }
     let dry = args.iter().any(|a| a == "--dry-run");
+    let backend = match Backend::from_args(args) { Ok(b) => b, Err(e) => { eprintln!("{e}"); return 2 } };
     if let Err(e) = std::fs::create_dir_all(&out) { eprintln!("{}: {e}", out.display()); return 1; }
     let mut book = Book::from_script(&script, read_book(&out).as_ref());
+    if !dry { book.model = backend.model_name(); }
     write_book(&out, &book);
 
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
@@ -124,7 +181,7 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
         if !ok { failed += 1; continue; }
         for (k, p) in earlier.iter().enumerate() { refs.push((format!("earlier-page-{k}.webp"), std::fs::read(p).unwrap_or_default())); }
         let t0 = Instant::now();
-        match draw(&http, &compiled.text, &refs, &script.size, &script.quality, script.compression).await {
+        match backend.draw(&http, &compiled.text, &refs, &script.size, &script.quality, script.compression).await {
             Ok((bytes, usage)) => {
                 let file = page_file(i);
                 book.pages[i].drawn = true;
@@ -135,7 +192,7 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
                 let names = cast_names(&script, &book.pages[i].cast);
                 let stamped = with_xmp(&bytes, &page_xmp(&book, &book.pages[i], i + 1, &names), &script.size).unwrap_or_else(|e| { eprintln!("{file}: not stamped: {e}"); bytes.clone() });
                 if let Err(e) = std::fs::write(out.join(&file), &stamped) { eprintln!("{file}: {e}"); failed += 1; continue; }
-                println!("page {}/{} -> {} ({} KB, {}s, {} in / {} out tokens)", i + 1, script.pages.len(), file, stamped.len() / 1024, t0.elapsed().as_secs(), book.pages[i].usage.input_tokens, book.pages[i].usage.output_tokens);
+                println!("page {}/{} -> {} ({} KB, {})", i + 1, script.pages.len(), file, stamped.len() / 1024, cost(&book.pages[i].usage, t0.elapsed().as_secs()));
                 write_book(&out, &book);
             }
             Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; }
@@ -163,6 +220,7 @@ async fn sheets(path: &Path, args: &[String]) -> i32 {
     }
     let dir = base.join("sheets");
     if !dry { if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1; } }
+    let backend = match Backend::from_args(args) { Ok(b) => b, Err(e) => { eprintln!("{e}"); return 2 } };
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
     let mut failed = 0;
     for slug in todo {
@@ -176,11 +234,11 @@ async fn sheets(path: &Path, args: &[String]) -> i32 {
         }
         if !ok { failed += 1; continue; }
         let t0 = Instant::now();
-        match draw(&http, &prompt, &refs, "1536x1024", "high", script.compression).await {
+        match backend.draw(&http, &prompt, &refs, "1536x1024", "high", script.compression).await {
             Ok((bytes, usage)) => {
                 let file = dir.join(if poses { format!("{slug}-poses.webp") } else { format!("{slug}.webp") });
                 if let Err(e) = std::fs::write(&file, &bytes) { eprintln!("{}: {e}", file.display()); failed += 1; continue; }
-                println!("sheet {slug} -> {} ({} KB, {}s, {} in / {} out tokens)", file.display(), bytes.len() / 1024, t0.elapsed().as_secs(), usage.input_tokens, usage.output_tokens);
+                println!("sheet {slug} -> {} ({} KB, {})", file.display(), bytes.len() / 1024, cost(&usage, t0.elapsed().as_secs()));
             }
             Err(e) => { eprintln!("sheet {slug}: {e}"); failed += 1; }
         }
@@ -260,6 +318,7 @@ async fn wardrobe(path: &Path, args: &[String]) -> i32 {
     if variant.is_empty() { eprintln!("--variant needs letters or digits"); return 2 }
     let (prompt, sources) = match script.variant_prompt(&slug, &base, &outfit) { Ok(p) => p, Err(e) => { eprintln!("{e}"); return 1 } };
     if args.iter().any(|a| a == "--dry-run") { println!("=== wardrobe {slug}--{variant} ({} refs)\n{prompt}", sources.len()); return 0 }
+    let backend = match Backend::from_args(args) { Ok(b) => b, Err(e) => { eprintln!("{e}"); return 2 } };
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
     let mut refs = vec![];
     for src in &sources {
@@ -268,11 +327,11 @@ async fn wardrobe(path: &Path, args: &[String]) -> i32 {
     let dir = base.join("sheets");
     if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1 }
     let t0 = Instant::now();
-    match draw(&http, &prompt, &refs, "1536x1024", "high", script.compression).await {
+    match backend.draw(&http, &prompt, &refs, "1536x1024", "high", script.compression).await {
         Ok((bytes, usage)) => {
             let file = dir.join(format!("{slug}--{variant}.webp"));
             if let Err(e) = std::fs::write(&file, &bytes) { eprintln!("{}: {e}", file.display()); return 1 }
-            println!("wardrobe {slug}--{variant} -> {} ({} KB, {}s, {} in / {} out tokens)", file.display(), bytes.len() / 1024, t0.elapsed().as_secs(), usage.input_tokens, usage.output_tokens);
+            println!("wardrobe {slug}--{variant} -> {} ({} KB, {})", file.display(), bytes.len() / 1024, cost(&usage, t0.elapsed().as_secs()));
             0
         }
         Err(e) => { eprintln!("wardrobe {slug}: {e}"); 1 }
