@@ -168,7 +168,7 @@ references to a [ComfyUI](https://github.com/comfyanonymous/ComfyUI) server
 running an open model, over its plain HTTP API: nothing to install on
 either side beyond ComfyUI itself.
 
-    comic draw book.yaml --out out/book --backend comfy --comfy-url http://192.168.2.177:8188
+    comic draw book.yaml --out out/book --backend comfy --comfy-url http://192.168.3.42:8188
     COMFY_URL=http://127.0.0.1:8188 comic draw book.yaml --out out/book --backend comfy   # e.g. over an SSH tunnel
 
 The built-in graph is Qwen-Image-Edit 2511 with the Lightning 4-step LoRA

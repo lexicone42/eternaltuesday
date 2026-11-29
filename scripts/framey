@@ -10,7 +10,7 @@
 #
 # FRAMEY=user@host overrides the default.
 set -euo pipefail
-HOST="${FRAMEY:-bryan@192.168.2.177}"
+HOST="${FRAMEY:-bryan@192.168.3.42}"
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=8 "$HOST")
 # The login shell there is fish; the script goes to bash over stdin, so no
 # quoting ever crosses the shell boundary.
