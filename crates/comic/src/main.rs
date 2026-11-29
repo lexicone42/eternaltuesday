@@ -17,6 +17,9 @@
 //!   --backend openai (default; COMIC_BACKEND overrides) or
 //!   --backend comfy [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F]
 //!                   [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]
+//! --panels draws each panel as its own picture (a short prompt, only that
+//! panel's cast) and lays them into the page grid; --style-ref FILE rides
+//! along as a sample of the book's art, --panel-pixels N sets the area.
 //! --letter has the crate typeset the words onto text-free art (the default
 //! with comfy; --no-letter turns it off). The clean art is kept in
 //! DIR/art/, so `comic letter` can re-set a page after a caption edit
@@ -152,7 +155,14 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
     let mut book = Book::from_script(&script, read_book(&out).as_ref());
     if !dry { book.model = backend.model_name(); }
     let set = !args.iter().any(|a| a == "--no-letter") && (args.iter().any(|a| a == "--letter") || matches!(backend, Backend::Comfy(_)));
+    let by_panel = args.iter().any(|a| a == "--panels");
+    let set = set || by_panel;
     let lettering = if set { Lettering::Set } else { Lettering::Painted };
+    let style_ref: Option<(String, Vec<u8>)> = match arg(args, "--style-ref") {
+        Some(f) => match std::fs::read(&f) { Ok(b) => Some(("style-reference".to_string() + Path::new(&f).extension().and_then(|e| e.to_str()).map(|e| format!(".{e}")).as_deref().unwrap_or(".png"), b)), Err(e) => { eprintln!("{f}: {e}"); return 1 } },
+        None => None,
+    };
+    let panel_pixels: u32 = match arg(args, "--panel-pixels").map(|p| p.parse()) { Some(Ok(n)) => n, Some(Err(_)) => { eprintln!("--panel-pixels is a number"); return 2 } None => 1_048_576 };
     write_book(&out, &book);
 
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
@@ -170,27 +180,38 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
             if prev.exists() { earlier.push(prev); } else { earlier.clear(); }
         }
         let templated = script.template && !script.pages[i].cover;
-        let compiled = match script.compile_with(i, &base, earlier.len(), templated, lettering) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
-        if dry {
-            println!("=== page {} ({}{} refs + {} earlier pages)\n{}\n", i + 1, if templated { "template + " } else { "" }, compiled.refs.len(), earlier.len(), compiled.text);
-            continue;
-        }
-        let mut refs = vec![];
-        let mut ok = true;
-        if templated {
-            match template_png(&script.size, &page_rows(&script.pages[i])) {
-                Ok(png) => refs.push(("template.png".to_string(), png)),
-                Err(e) => { eprintln!("page {}: template: {e}", i + 1); ok = false; }
-            }
-        }
-        for src in &compiled.refs {
-            match load_ref(&http, src).await { Ok(r) => refs.push(r), Err(e) => { eprintln!("page {}: reference {src:?}: {e}", i + 1); ok = false; } }
-        }
-        if !ok { failed += 1; continue; }
-        for (k, p) in earlier.iter().enumerate() { refs.push((format!("earlier-page-{k}.webp"), std::fs::read(p).unwrap_or_default())); }
         let t0 = Instant::now();
-        match backend.draw(&http, &compiled.text, &refs, &script.size, &script.quality, script.compression).await {
-            Ok((bytes, usage)) => {
+        // (art, usage, the references that rode along, the prompt on record)
+        let drawn: Result<(Vec<u8>, Usage, Vec<String>, String), String> = if by_panel && !script.pages[i].cover {
+            match draw_panels(&backend, &http, &script, i, &base, style_ref.as_ref(), panel_pixels, dry).await {
+                Ok(Some(d)) => Ok(d),
+                Ok(None) => continue,
+                Err(e) => Err(e),
+            }
+        } else {
+            let compiled = match script.compile_with(i, &base, earlier.len(), templated, lettering) { Ok(c) => c, Err(e) => { eprintln!("page {}: {e}", i + 1); failed += 1; continue; } };
+            if dry {
+                println!("=== page {} ({}{} refs + {} earlier pages)\n{}\n", i + 1, if templated { "template + " } else { "" }, compiled.refs.len(), earlier.len(), compiled.text);
+                continue;
+            }
+            let mut refs = vec![];
+            let mut ok = true;
+            if templated {
+                match template_png(&script.size, &page_rows(&script.pages[i])) {
+                    Ok(png) => refs.push(("template.png".to_string(), png)),
+                    Err(e) => { eprintln!("page {}: template: {e}", i + 1); ok = false; }
+                }
+            }
+            for src in &compiled.refs {
+                match load_ref(&http, src).await { Ok(r) => refs.push(r), Err(e) => { eprintln!("page {}: reference {src:?}: {e}", i + 1); ok = false; } }
+            }
+            if !ok { failed += 1; continue; }
+            for (k, p) in earlier.iter().enumerate() { refs.push((format!("earlier-page-{k}.webp"), std::fs::read(p).unwrap_or_default())); }
+            let names = refs.iter().map(|(n, _)| n.clone()).collect();
+            backend.draw(&http, &compiled.text, &refs, &script.size, &script.quality, script.compression).await.map(|(b, u)| (b, u, names, compiled.text.clone()))
+        };
+        match drawn {
+            Ok((bytes, usage, ref_names, prompt)) => {
                 let file = page_file(i);
                 let bytes = if set {
                     let art = out.join("art");
@@ -199,8 +220,8 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
                 } else { bytes };
                 book.pages[i].drawn = true;
                 book.pages[i].drawn_at = Some(utc_now_rfc3339());
-                book.pages[i].references = refs.iter().map(|(n, _)| n.clone()).collect();
-                book.pages[i].prompt = Some(compiled.text.clone());
+                book.pages[i].references = ref_names;
+                book.pages[i].prompt = Some(prompt);
                 book.pages[i].usage = usage;
                 let names = cast_names(&script, &book.pages[i].cast);
                 let stamped = with_xmp(&bytes, &page_xmp(&book, &book.pages[i], i + 1, &names), &script.size).unwrap_or_else(|e| { eprintln!("{file}: not stamped: {e}"); bytes.clone() });
@@ -212,6 +233,38 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
         }
     }
     if failed > 0 { eprintln!("{failed} page(s) failed"); 1 } else { 0 }
+}
+
+/// One page drawn panel by panel and laid into its grid. Ok(None) on a dry
+/// run. The page's art comes back unlettered.
+#[allow(clippy::too_many_arguments)]
+async fn draw_panels(backend: &Backend, http: &reqwest::Client, script: &Script, i: usize, base: &Path, style_ref: Option<&(String, Vec<u8>)>, pixels: u32, dry: bool) -> Result<Option<(Vec<u8>, Usage, Vec<String>, String)>, String> {
+    let page = &script.pages[i];
+    let (w, h) = script.size.split_once('x').and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?))).ok_or("bad size")?;
+    let rows = page_rows(page);
+    let rects = comic::video::panel_rects((w, h), &rows);
+    let free = matches!(backend, Backend::Comfy(_));
+    let (mut arts, mut total, mut names, mut prompts) = (vec![], Usage::default(), vec![], vec![]);
+    for k in 0..page.panels.len() {
+        let compiled = script.compile_panel(i, k, base, style_ref.is_some())?;
+        let rect = rects.get(k).ok_or("more panels than frames")?;
+        let (pw, ph) = comic::panels::panel_size((rect.2, rect.3), pixels, free);
+        if dry { println!("=== page {} panel {} ({pw}x{ph}, {} refs{})\n{}\n", i + 1, k + 1, compiled.refs.len(), if style_ref.is_some() { " + style" } else { "" }, compiled.text); continue; }
+        let mut refs = vec![];
+        for src in &compiled.refs { refs.push(load_ref(http, src).await.map_err(|e| format!("panel {}: reference {src:?}: {e}", k + 1))?); }
+        if let Some(s) = style_ref { refs.push(s.clone()); }
+        let t0 = Instant::now();
+        let (bytes, usage) = backend.draw(http, &compiled.text, &refs, &format!("{pw}x{ph}"), &script.quality, script.compression).await.map_err(|e| format!("panel {}: {e}", k + 1))?;
+        println!("  page {} panel {}/{} ({pw}x{ph}, {})", i + 1, k + 1, page.panels.len(), cost(&usage, t0.elapsed().as_secs()));
+        total.input_tokens += usage.input_tokens;
+        total.output_tokens += usage.output_tokens;
+        for (n, _) in &refs { if !names.contains(n) { names.push(n.clone()); } }
+        prompts.push(format!("[panel {}] {}", k + 1, compiled.text));
+        arts.push(Some(bytes));
+    }
+    if dry { return Ok(None); }
+    let art = comic::panels::to_webp(comic::panels::compose((w, h), &rows, &arts)?)?;
+    Ok(Some((art, total, names, prompts.join("\n\n"))))
 }
 
 /// Draw a model sheet for every cast member without a portrait or sheet,

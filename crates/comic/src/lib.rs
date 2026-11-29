@@ -340,6 +340,49 @@ impl Script {
         self.compile_with(index, base, earlier, templated, Lettering::Painted)
     }
 
+    /// One panel as its own picture: a short prompt with only that panel's
+    /// cast and scene, and no words to draw. The caller composes the panels
+    /// into the page (`panels::compose`) and letters it. With `style_ref`
+    /// the caller appends one more image, a sample of the book's art.
+    pub fn compile_panel(&self, index: usize, panel: usize, base: &Path, style_ref: bool) -> Result<Compiled, String> {
+        let page = self.pages.get(index).ok_or_else(|| format!("no page {}", index + 1))?;
+        let p = page.panels.get(panel).ok_or_else(|| format!("page {} has no panel {}", index + 1, panel + 1))?;
+        let style = self.style_text()?;
+        let rows = page_rows(page);
+        let (mut k, mut wide) = (0, false);
+        for &count in &rows { if panel < k + count { wide = count == 1; break; } k += count; }
+        let mut order: Vec<&str> = vec![];
+        for c in p.cast.iter().chain(p.say.iter().map(|l| &l.who)) { if !order.contains(&c.as_str()) { order.push(c); } }
+        let mut text = format!("One panel of a comic book: a single {} illustration that fills the whole image edge to edge. No panel borders, no frames, no page layout, one scene only.\n", if wide { "wide" } else { "tall" });
+        let mut refs = vec![];
+        for slug in &order {
+            let m = self.cast.get(*slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
+            match m.grounding(slug, base) {
+                Grounding::Portrait(src) | Grounding::Sheet(src) => {
+                    text.push_str(&format!("{} ({}): the same person as in their reference image, same face, hair, costume and gear, in a new pose.\n", m.name, m.look));
+                    refs.push(src);
+                }
+                Grounding::LookOnly => text.push_str(&format!("{}: {}.\n", m.name, m.look.trim_end_matches('.'))),
+            }
+        }
+        if style_ref { text.push_str("The LAST reference image is a panel from this same comic: match its rendering, line weight and palette, not its content.\n"); }
+        text.push_str(&format!("Scene: {}", p.scene.trim()));
+        if !order.is_empty() {
+            let names: Vec<&str> = order.iter().map(|c| self.cast.get(*c).map(|m| m.name.as_str()).unwrap_or(c)).collect();
+            text.push_str(&format!("  Only {} {} here; no other named character does.", names.join(", "), if names.len() == 1 { "appears" } else { "appear" }));
+        }
+        if p.caption.is_some() { text.push_str("  Keep faces and hands out of the top-left corner."); }
+        for l in &p.say {
+            let who = self.cast.get(&l.who).map(|m| m.name.as_str()).unwrap_or(&l.who);
+            text.push_str(&format!("  {who} is speaking, mouth open; leave open space above their head."));
+        }
+        text.push('\n');
+        text.push_str(NO_LETTERING);
+        text.push_str("\nStyle: ");
+        text.push_str(style);
+        Ok(Compiled { text, refs })
+    }
+
     /// `compile`, choosing who letters. With [`Lettering::Set`] the prompt
     /// carries no words to draw: it asks for clean art with room left for
     /// the boxes, and the crate typesets them afterwards.
@@ -689,6 +732,7 @@ impl Book {
 
 pub mod print;
 pub mod video;
+pub mod panels;
 #[cfg(feature = "draw")]
 pub mod comfy;
 #[cfg(feature = "letter")]
@@ -946,6 +990,20 @@ pages:
             assert!(c.text.contains(NO_LETTERING) && !c.text.contains("says exactly"), "page {}: {}", i + 1, c.text);
             assert_eq!(c.refs, s.compile(i, Path::new("."), 0, false).unwrap().refs);
         }
+    }
+
+    #[test]
+    fn a_panel_prompt_is_short_and_names_only_its_own_cast() {
+        let s = script();
+        let (i, page) = s.pages.iter().enumerate().find(|(_, p)| !p.cover && !p.panels.is_empty()).unwrap();
+        for k in 0..page.panels.len() {
+            let c = s.compile_panel(i, k, Path::new("."), true).unwrap();
+            let whole = s.compile(i, Path::new("."), 0, false).unwrap();
+            assert!(c.text.contains(page.panels[k].scene.trim()) && c.text.contains(NO_LETTERING) && c.text.contains("LAST reference image"));
+            assert!(!c.text.contains("says exactly") && c.refs.len() <= whole.refs.len());
+            for (j, other) in page.panels.iter().enumerate() { if j != k && other.scene != page.panels[k].scene { assert!(!c.text.contains(other.scene.trim())); } }
+        }
+        assert!(s.compile_panel(i, 99, Path::new("."), false).is_err());
     }
 
     #[test]

@@ -82,6 +82,7 @@ pub fn pack(refs: &[(String, Vec<u8>)], max: usize) -> Result<(Vec<(String, Vec<
     let describe = |n: &str| -> String {
         if n == "template.png" { "the blank page template".into() }
         else if n.starts_with("earlier-page-") { "an earlier page of this comic".into() }
+        else if n.starts_with("style-reference") { "the sample of this comic's art style".into() }
         else { format!("the reference '{}'", stem(n)) }
     };
     if refs.len() <= max.max(1) {
@@ -91,6 +92,7 @@ pub fn pack(refs: &[(String, Vec<u8>)], max: usize) -> Result<(Vec<(String, Vec<
     let mut fixed: Vec<usize> = vec![];
     if let Some(i) = refs.iter().position(|(n, _)| n == "template.png") { fixed.push(i); }
     if let Some(i) = refs.iter().rposition(|(n, _)| n.starts_with("earlier-page-")) { if !fixed.contains(&i) { fixed.push(i); } }
+    if let Some(i) = refs.iter().position(|(n, _)| n.starts_with("style-reference")) { fixed.push(i); }
     while fixed.len() + 1 > max.max(1) { fixed.pop(); }
     let rest: Vec<usize> = (0..refs.len()).filter(|i| !fixed.contains(i)).collect();
     let mut out: Vec<(String, Vec<u8>)> = fixed.iter().map(|&i| refs[i].clone()).collect();
@@ -264,6 +266,14 @@ mod tests {
         assert!(note.contains("image 3 is a contact sheet") && note.contains("grozz, radek, hiram-poses, an earlier page of this comic (the cover)"), "{note}");
         let sheet = image::load_from_memory(&out[2].1).unwrap();
         assert_eq!((sheet.width(), sheet.height()), (2 * 780 + 12, 2 * 780 + 12));
+    }
+
+    #[test]
+    fn a_style_sample_keeps_its_own_slot() {
+        let refs: Vec<(String, Vec<u8>)> = ["grozz.webp", "radek.webp", "hiram.jpeg", "style-reference.webp"].iter().map(|n| (n.to_string(), png(16, 16))).collect();
+        let (out, note) = pack(&refs, 3).unwrap();
+        assert_eq!(out.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["style-reference.webp", "contact-sheet.png"]);
+        assert!(note.contains("image 1 is the sample of this comic's art style") && note.contains("grozz, radek, hiram"), "{note}");
     }
 
     #[test]

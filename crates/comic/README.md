@@ -184,6 +184,20 @@ The manifest records which model painted (`comfy:<model>`), and the log
 shows seconds instead of tokens. Expect open models to garble lettering
 more than the API does; a page is cheap to redraw with another `--seed`.
 
+## One panel at a time
+
+A long page prompt overwhelms a small or distilled model: it copies its
+references and forgets the scenes. `--panels` draws each panel as its own
+picture, with a short prompt naming only that panel's cast and scene, at
+the panel's own shape; the crate lays them into the page grid, rules the
+borders and letters the page. Covers are still drawn whole.
+
+    comic draw book.yaml --out out/book --backend comfy --panels --style-ref a-good-panel.png
+
+`--style-ref` rides along with every panel as a sample of the book's art,
+and `--panel-pixels N` sets how big each panel is painted (about one
+megapixel by default). It works with the image API too, at its fixed sizes.
+
 ## Lettering set by the crate
 
 Open models garble words, so with `--backend comfy` (or `--letter` on any
