@@ -86,7 +86,7 @@ pub fn pack(refs: &[(String, Vec<u8>)], max: usize) -> Result<(Vec<(String, Vec<
         else { format!("the reference '{}'", stem(n)) }
     };
     if refs.len() <= max.max(1) {
-        let note = refs.iter().enumerate().map(|(i, (n, _))| format!("image {} is {}", i + 1, describe(n))).collect::<Vec<_>>().join("; ");
+        let note = refs.iter().enumerate().map(|(i, (n, _))| format!("Picture {} is {}", i + 1, describe(n))).collect::<Vec<_>>().join("; ");
         return Ok((refs.to_vec(), if refs.is_empty() { String::new() } else { format!("\nReference images for this render: {note}.") }));
     }
     let mut fixed: Vec<usize> = vec![];
@@ -96,14 +96,14 @@ pub fn pack(refs: &[(String, Vec<u8>)], max: usize) -> Result<(Vec<(String, Vec<
     while fixed.len() + 1 > max.max(1) { fixed.pop(); }
     let rest: Vec<usize> = (0..refs.len()).filter(|i| !fixed.contains(i)).collect();
     let mut out: Vec<(String, Vec<u8>)> = fixed.iter().map(|&i| refs[i].clone()).collect();
-    let mut notes: Vec<String> = out.iter().enumerate().map(|(k, (n, _))| format!("image {} is {}", k + 1, describe(n))).collect();
+    let mut notes: Vec<String> = out.iter().enumerate().map(|(k, (n, _))| format!("Picture {} is {}", k + 1, describe(n))).collect();
     let tiles: Vec<&(String, Vec<u8>)> = rest.iter().map(|&i| &refs[i]).collect();
     let sheet = contact_sheet(&tiles)?;
     let order = rest.iter().map(|&i| {
         let n = &refs[i].0;
         if n.starts_with("earlier-page-") { "an earlier page of this comic (the cover)".to_string() } else { stem(n).to_string() }
     }).collect::<Vec<_>>().join(", ");
-    notes.push(format!("image {} is a contact sheet tiling the remaining references left to right, then top to bottom: {order}", out.len() + 1));
+    notes.push(format!("Picture {} is a contact sheet tiling the remaining references left to right, then top to bottom: {order}", out.len() + 1));
     out.push(("contact-sheet.png".into(), sheet));
     let note = format!("\nReference images for this render, {} in all: {}. Where the text above says FIRST, LAST or counts the references, it means this arrangement.", out.len(), notes.join("; "));
     Ok((out, note))
@@ -253,7 +253,7 @@ mod tests {
         let refs = vec![("template.png".to_string(), png(8, 8)), ("radek.webp".to_string(), png(8, 8))];
         let (out, note) = pack(&refs, 3).unwrap();
         assert_eq!(out.len(), 2);
-        assert!(note.contains("image 1 is the blank page template") && note.contains("image 2 is the reference 'radek'"));
+        assert!(note.contains("Picture 1 is the blank page template") && note.contains("Picture 2 is the reference 'radek'"));
     }
 
     #[test]
@@ -263,7 +263,7 @@ mod tests {
         let (out, note) = pack(&refs, 3).unwrap();
         let names: Vec<&str> = out.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["template.png", "earlier-page-1.webp", "contact-sheet.png"]);
-        assert!(note.contains("image 3 is a contact sheet") && note.contains("grozz, radek, hiram-poses, an earlier page of this comic (the cover)"), "{note}");
+        assert!(note.contains("Picture 3 is a contact sheet") && note.contains("grozz, radek, hiram-poses, an earlier page of this comic (the cover)"), "{note}");
         let sheet = image::load_from_memory(&out[2].1).unwrap();
         assert_eq!((sheet.width(), sheet.height()), (2 * 780 + 12, 2 * 780 + 12));
     }
@@ -273,7 +273,7 @@ mod tests {
         let refs: Vec<(String, Vec<u8>)> = ["grozz.webp", "radek.webp", "hiram.jpeg", "style-reference.webp"].iter().map(|n| (n.to_string(), png(16, 16))).collect();
         let (out, note) = pack(&refs, 3).unwrap();
         assert_eq!(out.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["style-reference.webp", "contact-sheet.png"]);
-        assert!(note.contains("image 1 is the sample of this comic's art style") && note.contains("grozz, radek, hiram"), "{note}");
+        assert!(note.contains("Picture 1 is the sample of this comic's art style") && note.contains("grozz, radek, hiram"), "{note}");
     }
 
     #[test]
