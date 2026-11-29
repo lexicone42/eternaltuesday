@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# The Framework box, over plain SSH. Nothing to install on either side.
+#
+#   scripts/framey run '<command>'     run a command there (bash, not fish)
+#   scripts/framey status              GPU, memory, ComfyUI, downloads
+#   scripts/framey comfy start|stop|log   the ComfyUI server (detached)
+#   scripts/framey tunnel [port]       forward ComfyUI to localhost:8188 here
+#   scripts/framey put <local> <remote>  / get <remote> <local>   copy files
+#   scripts/framey sh                  an interactive shell
+#
+# FRAMEY=user@host overrides the default.
+set -euo pipefail
+HOST="${FRAMEY:-bryan@192.168.2.177}"
+SSH=(ssh -o BatchMode=yes -o ConnectTimeout=8 "$HOST")
+# The login shell there is fish; the script goes to bash over stdin, so no
+# quoting ever crosses the shell boundary.
+remote() { "${SSH[@]}" 'bash -ls' <<<"$1"; }
+case "${1:-}" in
+  run)   shift; remote "$*" ;;
+  sh)    ssh -t "$HOST" ;;
+  put)   scp -q "$2" "$HOST:$3" && echo "put $2 -> $3" ;;
+  get)   scp -q "$HOST:$2" "$3" && echo "got $2 -> $3" ;;
+  tunnel)
+    port="${2:-8188}"
+    echo "ComfyUI at http://127.0.0.1:$port (ctrl-c to close)"
+    ssh -N -L "$port:127.0.0.1:8188" "$HOST" ;;
+  status)
+    remote '
+      echo "== $(hostname): load $(cut -d" " -f1-3 /proc/loadavg)"
+      free -g | awk "/Mem:/{printf \"   ram %d GB used of %d\n\", \$3, \$2}"
+      rocm-smi --showuse --showmeminfo vram gtt 2>/dev/null | grep -E "GPU use|Used Memory" | sed "s/^/   /" | head -3
+      if curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8188/system_stats | grep -q 200; then
+        echo "   comfy: up ($(curl -s http://127.0.0.1:8188/queue | python3 -c "import json,sys; q=json.load(sys.stdin); print(len(q[\"queue_running\"]), \"running,\", len(q[\"queue_pending\"]), \"queued\")"))"
+      else echo "   comfy: down"; fi
+      echo "== models"; du -sh ~/ComfyUI/models/{diffusion_models,text_encoders,vae,loras} 2>/dev/null | sed "s/^/   /"
+      pgrep -f models-dl >/dev/null && echo "   downloading: $(grep "^==" ~/models-dl.log | tail -1 | cut -c4-)" || true
+    ' ;;
+  comfy)
+    case "${2:-}" in
+      start) remote 'cd ~/ComfyUI && (setsid nohup ~/comfy-venv/bin/python main.py --listen 0.0.0.0 --port 8188 --preview-method none > ~/comfy.log 2>&1 < /dev/null &) ; for i in $(seq 1 60); do curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8188/system_stats | grep -q 200 && echo "comfy: up" && exit 0; sleep 2; done; echo "comfy: did not come up; see ~/comfy.log"; exit 1' ;;
+      stop)  remote 'pkill -f "main.py --listen" && echo "comfy: stopped" || echo "comfy: was not running"' ;;
+      log)   remote 'tail -n ${3:-40} ~/comfy.log' ;;
+      *) echo "comfy start|stop|log"; exit 2 ;;
+    esac ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
+esac
