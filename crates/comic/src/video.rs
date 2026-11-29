@@ -99,8 +99,14 @@ pub fn shots(script: &Script, book: &Book, page_size: (u32, u32), aspect: f64) -
     let mut out = vec![];
     for (i, (page, drawn)) in script.pages.iter().zip(book.pages.iter()).enumerate() {
         if !drawn.drawn { continue; }
-        if page.cover || page.panels.is_empty() {
-            let words = clean(&[page.title.clone(), page.subtitle.clone()].into_iter().flatten().collect::<Vec<_>>().join(". "));
+        // Covers, and crowded pages like a cast grid, are one shot of the
+        // whole page: a slow push down it, every caption read in turn.
+        if page.cover || page.panels.is_empty() || page.panels.len() > 6 {
+            let words = if page.cover {
+                clean(&[page.title.clone(), page.subtitle.clone()].into_iter().flatten().collect::<Vec<_>>().join(". "))
+            } else {
+                clean(&page.panels.iter().filter_map(|p| p.caption.clone()).collect::<Vec<_>>().join(" "))
+            };
             let ww = ph * aspect;
             let (ww, wh) = if ww <= pw { (ww, ph) } else { (pw, pw / aspect) };
             let x0 = (pw - ww) / 2.0;
