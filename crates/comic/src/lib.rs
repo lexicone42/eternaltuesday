@@ -653,6 +653,7 @@ impl Book {
 }
 
 pub mod print;
+pub mod video;
 
 /// A model sheet of a known character in different gear: the face, hair,
 /// build and bearing are the reference's; only what they wear and carry

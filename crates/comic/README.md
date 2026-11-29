@@ -176,6 +176,21 @@ every `<key>.webp`, `<key>-poses.webp` and `<key>--<variant>.webp` on the
 character's page and at `/sheets`; its Discord bot's `/wardrobe` draws the
 same thing on request.
 
+## Film
+
+A motion comic of a drawn book, no video model involved:
+
+```
+comic video book.yaml --out out/book --mp4 book.mp4 --music track.mp3 [--voice ash] [--silent]
+```
+
+Every panel is panned in reading order (down a tall one, across a wide
+one, from the template grid the pages were drawn over), narrated from its
+own captions and speech by the speech API (cached under `out/book/
+narration/`, about a cent and a half a minute), with the track underneath
+and faded out at the end. ffmpeg does the cutting; 1080p by default.
+Episode II is six pages, twenty-eight shots, four minutes, rendered in two.
+
 ## Printing
 
 `comic print <dir>` writes a PDF of the drawn book from `book.json`:

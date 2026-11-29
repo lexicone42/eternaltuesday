@@ -41,3 +41,5 @@ private/
 public/comics/*/index.html
 public/comics/*/book.pdf
 public/comics/*/book-reading.pdf
+public/comics/*/narration/
+public/comics/*/video-work/

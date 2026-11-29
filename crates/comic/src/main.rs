@@ -5,6 +5,7 @@
 //!   comic reader <out DIR>
 //!   comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]
 //!   comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit "<gear>" [--dry-run]
+//!   comic video <script.yaml> --out DIR --mp4 FILE [--music FILE] [--voice ash|--silent] [--size 1920x1080]
 //!
 //! `draw` writes DIR/page-NN.webp, DIR/book.json and DIR/index.html. One
 //! page at a time, in order, because each page rides the previous one along
@@ -36,6 +37,7 @@ async fn main() {
         "reader" => reader(Path::new(target)),
         "print" => print(Path::new(target), &args),
         "wardrobe" => wardrobe(Path::new(target), &args).await,
+        "video" => video(Path::new(target), &args).await,
         _ => usage(),
     };
     std::process::exit(code);
@@ -274,6 +276,48 @@ async fn wardrobe(path: &Path, args: &[String]) -> i32 {
             0
         }
         Err(e) => { eprintln!("wardrobe {slug}: {e}"); 1 }
+    }
+}
+
+/// A motion comic of the drawn book: panels panned in reading order,
+/// narrated from their captions, the track underneath.
+async fn video(path: &Path, args: &[String]) -> i32 {
+    use comic::video::{VideoOptions, narrate, render, shots};
+    let Some((script, _base)) = load(path) else { return 1 };
+    let Some(out) = arg(args, "--out").map(PathBuf::from) else { eprintln!("--out DIR is required"); return 2 };
+    let Some(mp4) = arg(args, "--mp4").map(PathBuf::from) else { eprintln!("--mp4 FILE is required"); return 2 };
+    let Some(book) = read_book(&out) else { eprintln!("no book.json in {}", out.display()); return 1 };
+    let mut opts = VideoOptions::default();
+    if let Some(m) = arg(args, "--music") { opts.music = Some(PathBuf::from(m)); }
+    if let Some(v) = arg(args, "--voice") { opts.voice = Some(v); }
+    if args.iter().any(|a| a == "--silent") { opts.voice = None; }
+    if let Some(s) = arg(args, "--size") {
+        match s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) { Some((w, h)) => { opts.width = w; opts.height = h; } None => { eprintln!("--size is WxH"); return 2 } }
+    }
+    let page_size = book.size.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).unwrap_or((1024, 1536));
+    let list = shots(&script, &book, page_size, opts.width as f64 / opts.height as f64);
+    if list.is_empty() { eprintln!("nothing drawn to film"); return 1 }
+    let mut narration: Vec<Option<PathBuf>> = vec![None; list.len()];
+    if let Some(voice) = &opts.voice {
+        let dir = out.join("narration");
+        if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1 }
+        let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(120)).build().unwrap();
+        let mut made = 0;
+        for (i, shot) in list.iter().enumerate() {
+            if shot.words.is_empty() { continue; }
+            let cache = dir.join(format!("p{:02}-{}-{voice}.mp3", shot.page, shot.panel.unwrap_or(0)));
+            let fresh = !cache.exists();
+            match narrate(&http, &shot.words, voice, &cache).await {
+                Ok(p) => { narration[i] = Some(p); if fresh { made += 1; } }
+                Err(e) => { eprintln!("shot {i}: {e}"); return 1 }
+            }
+        }
+        eprintln!("narration: {} shots spoken, {made} newly recorded", narration.iter().flatten().count());
+    }
+    let t0 = Instant::now();
+    match render(&out, &list, &narration, &opts, &mp4) {
+        Ok(total) => { println!("{} ({} shots, {:.0}s of film, rendered in {}s)", mp4.display(), list.len(), total, t0.elapsed().as_secs()); 0 }
+        Err(e) => { eprintln!("{e}"); 1 }
     }
 }
 
