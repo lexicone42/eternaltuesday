@@ -20,6 +20,8 @@
 //! --panels draws each panel as its own picture (a short prompt, only that
 //! panel's cast) and lays them into the page grid; --style-ref FILE rides
 //! along as a sample of the book's art, --panel-pixels N sets the area.
+//! Each panel's art is kept in DIR/art/panels/, so --page N --panel K
+//! redraws one panel and puts the page back together from the rest.
 //! --letter has the crate typeset the words onto text-free art (the default
 //! with comfy; --no-letter turns it off). The clean art is kept in
 //! DIR/art/, so `comic letter` can re-set a page after a caption edit
@@ -162,6 +164,8 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
         Some(f) => match std::fs::read(&f) { Ok(b) => Some(("style-reference".to_string() + Path::new(&f).extension().and_then(|e| e.to_str()).map(|e| format!(".{e}")).as_deref().unwrap_or(".png"), b)), Err(e) => { eprintln!("{f}: {e}"); return 1 } },
         None => None,
     };
+    let one_panel: Option<usize> = match arg(args, "--panel").map(|p| p.parse::<usize>()) { Some(Ok(n)) if n >= 1 => Some(n - 1), Some(_) => { eprintln!("--panel is 1-based"); return 2 } None => None };
+    if one_panel.is_some() && (only.is_none() || !by_panel) { eprintln!("--panel goes with --panels and --page"); return 2 }
     let panel_pixels: u32 = match arg(args, "--panel-pixels").map(|p| p.parse()) { Some(Ok(n)) => n, Some(Err(_)) => { eprintln!("--panel-pixels is a number"); return 2 } None => 1_048_576 };
     write_book(&out, &book);
 
@@ -183,7 +187,7 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
         let t0 = Instant::now();
         // (art, usage, the references that rode along, the prompt on record)
         let drawn: Result<(Vec<u8>, Usage, Vec<String>, String), String> = if by_panel && !script.pages[i].cover {
-            match draw_panels(&backend, &http, &script, i, &base, style_ref.as_ref(), panel_pixels, dry).await {
+            match draw_panels(&backend, &http, &script, i, &base, style_ref.as_ref(), panel_pixels, dry, &out, one_panel).await {
                 Ok(Some(d)) => Ok(d),
                 Ok(None) => continue,
                 Err(e) => Err(e),
@@ -238,7 +242,11 @@ async fn draw_book(path: &Path, args: &[String]) -> i32 {
 /// One page drawn panel by panel and laid into its grid. Ok(None) on a dry
 /// run. The page's art comes back unlettered.
 #[allow(clippy::too_many_arguments)]
-async fn draw_panels(backend: &Backend, http: &reqwest::Client, script: &Script, i: usize, base: &Path, style_ref: Option<&(String, Vec<u8>)>, pixels: u32, dry: bool) -> Result<Option<(Vec<u8>, Usage, Vec<String>, String)>, String> {
+async fn draw_panels(backend: &Backend, http: &reqwest::Client, script: &Script, i: usize, base: &Path, style_ref: Option<&(String, Vec<u8>)>, pixels: u32, dry: bool, out: &Path, one: Option<usize>) -> Result<Option<(Vec<u8>, Usage, Vec<String>, String)>, String> {
+    // Each panel's art is kept, so one panel can be redrawn (--panel K) and
+    // the page put back together from the rest.
+    let kept = out.join("art").join("panels");
+    let kept_file = |k: usize| kept.join(format!("page-{:02}-{}.webp", i + 1, k + 1));
     let page = &script.pages[i];
     let (w, h) = script.size.split_once('x').and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?))).ok_or("bad size")?;
     let rows = page_rows(page);
@@ -249,6 +257,10 @@ async fn draw_panels(backend: &Backend, http: &reqwest::Client, script: &Script,
         let compiled = script.compile_panel(i, k, base, style_ref.is_some())?;
         let rect = rects.get(k).ok_or("more panels than frames")?;
         let (pw, ph) = comic::panels::panel_size((rect.2, rect.3), pixels, free);
+        if one.is_some_and(|o| o != k) {
+            if !dry { arts.push(std::fs::read(kept_file(k)).ok()); prompts.push(format!("[panel {}] (kept)", k + 1)); }
+            continue;
+        }
         if dry { println!("=== page {} panel {} ({pw}x{ph}, {} refs{})\n{}\n", i + 1, k + 1, compiled.refs.len(), if style_ref.is_some() { " + style" } else { "" }, compiled.text); continue; }
         let mut refs = vec![];
         for src in &compiled.refs { refs.push(load_ref(http, src).await.map_err(|e| format!("panel {}: reference {src:?}: {e}", k + 1))?); }
@@ -260,6 +272,7 @@ async fn draw_panels(backend: &Backend, http: &reqwest::Client, script: &Script,
         total.output_tokens += usage.output_tokens;
         for (n, _) in &refs { if !names.contains(n) { names.push(n.clone()); } }
         prompts.push(format!("[panel {}] {}", k + 1, compiled.text));
+        if let Err(e) = std::fs::create_dir_all(&kept).and_then(|_| std::fs::write(kept_file(k), &bytes)) { eprintln!("  {}: {e}", kept_file(k).display()); }
         arts.push(Some(bytes));
     }
     if dry { return Ok(None); }

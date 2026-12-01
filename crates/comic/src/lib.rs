@@ -24,6 +24,7 @@ const LETTERING_RULES: &str = "Lettering rules: every word of text must appear e
 /// The edits endpoint takes at most sixteen input images.
 const MAX_REFERENCE_IMAGES: usize = 16;
 const CONTINUITY: &str = "The LAST reference image is the previous page of this same comic: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
+const PANEL_DIRECTION: &str = "Direction: stage this like a film still caught mid-action, never a line-up of people standing and facing the viewer. Pick a dramatic camera for the moment (low angle, over the shoulder, wide establishing shot or tight close-up), with clear foreground, middle ground and background. Every character is doing something: moving, gesturing, reacting, looking at each other or at what matters, with a strong expression. Fill the setting with the specific things the scene names, lit with strong directional light and deep shadow.";
 const NO_LETTERING: &str = "No lettering: the image contains no words, letters, numbers, captions, caption boxes, speech bubbles, signs or logos anywhere. The text is added afterwards.";
 const TEMPLATE_NOTE: &str = "The FIRST image is a blank comic page template: empty panels with black borders on a white page. Paint the panels exactly where they are, keeping every border, gutter and panel size unchanged; the artwork must stay inside the frames.";
 const CONTINUITY2: &str = "The LAST TWO reference images are earlier pages of this same comic, the cover and then the previous page: keep the same character designs, costumes, colour palette, panel-border style, caption-box style and lettering style, so the pages read as one book.";
@@ -371,11 +372,13 @@ impl Script {
             let names: Vec<&str> = order.iter().map(|c| self.cast.get(*c).map(|m| m.name.as_str()).unwrap_or(c)).collect();
             text.push_str(&format!("  Only {} {} here; no other named character does.", names.join(", "), if names.len() == 1 { "appears" } else { "appear" }));
         }
-        if p.caption.is_some() { text.push_str("  Keep faces and hands out of the top-left corner."); }
+        if p.caption.is_some() { text.push_str("  Compose with headroom: the top fifth of the frame is only sky, ceiling or background, with every head and face below it."); }
         for l in &p.say {
             let who = self.cast.get(&l.who).map(|m| m.name.as_str()).unwrap_or(&l.who);
             text.push_str(&format!("  {who} is speaking, mouth open; leave open space above their head."));
         }
+        text.push('\n');
+        text.push_str(PANEL_DIRECTION);
         text.push('\n');
         text.push_str(NO_LETTERING);
         text.push_str("\nStyle: ");

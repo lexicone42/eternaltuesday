@@ -198,6 +198,11 @@ borders and letters the page. Covers are still drawn whole.
 and `--panel-pixels N` sets how big each panel is painted (about one
 megapixel by default). It works with the image API too, at its fixed sizes.
 
+Each panel's art is kept in `out/book/art/panels/`. To redo one panel and
+put the page back together from the others:
+
+    comic draw book.yaml --out out/book --backend comfy --panels --page 3 --panel 2 --seed 11
+
 ## Lettering set by the crate
 
 Open models garble words, so with `--backend comfy` (or `--letter` on any

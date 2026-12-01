@@ -68,6 +68,26 @@ fn sd_triangle(px: f32, py: f32, t: [(f32, f32); 3]) -> f32 {
     -d2.sqrt() * side.signum()
 }
 
+/// How busy the art is under a rectangle: mean luminance gradient. Faces,
+/// hands and props are busy; sky, wall and shadow are quiet.
+fn busyness(img: &RgbaImage, r: (f32, f32, f32, f32)) -> f32 {
+    let luma = |x: u32, y: u32| { let p = img.get_pixel(x.min(img.width() - 1), y.min(img.height() - 1)).0; 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32 };
+    let (x0, y0, x1, y1) = (r.0.max(0.0) as u32, r.1.max(0.0) as u32, (r.0 + r.2) as u32, (r.1 + r.3) as u32);
+    let (mut sum, mut n) = (0.0, 0u32);
+    let mut y = y0;
+    while y < y1 {
+        let mut x = x0;
+        while x < x1 {
+            let c = luma(x, y);
+            sum += (luma(x + 2, y) - c).abs() + (luma(x, y + 2) - c).abs();
+            n += 1;
+            x += 2;
+        }
+        y += 2;
+    }
+    if n == 0 { 0.0 } else { sum / n as f32 }
+}
+
 struct Type<'a> { font: FontRef<'a>, px: f32 }
 
 impl Type<'_> {
@@ -198,7 +218,11 @@ pub fn letter_image(img: &mut RgbaImage, page: &Page) -> Result<Vec<Placed>, Str
             let max_w = (if w > pw * 0.6 { w * 0.64 } else { w * 0.9 }) - 2.0 * pad;
             let (t, lines) = fit(&words, &cap.to_uppercase(), 24.0 * u, 13.0 * u, max_w, h * 0.36 - 2.0 * pad);
             let (tw, th) = t.block(&lines);
-            let r = (x + margin, y + margin, tw + 2.0 * pad, th + 2.0 * pad);
+            // The quietest corner wins; top-left is home, so it wins ties and near-ties.
+            let (bw, bh) = (tw + 2.0 * pad, th + 2.0 * pad);
+            let corners = [(x + margin, y + margin, 1.0), (x + w - margin - bw, y + margin, 1.15), (x + margin, y + h - margin - bh, 1.25), (x + w - margin - bw, y + h - margin - bh, 1.3)];
+            let (cx, cy, _) = corners.iter().map(|&(cx, cy, bias)| (cx, cy, (busyness(img, (cx, cy, bw, bh)) + 1.0) * bias)).min_by(|a, b| a.2.partial_cmp(&b.2).unwrap()).unwrap();
+            let r = (cx, cy, bw, bh);
             shape(img, (r.0, r.1, r.0 + r.2, r.1 + r.3), &|px, py| sd_round_rect(px, py, r, 1.5 * u), rule, CAPTION, BLACK);
             let mut ty = r.1 + pad;
             for l in &lines { t.draw(img, l, r.0 + pad, ty, BLACK); ty += t.line_height(); }
@@ -206,8 +230,12 @@ pub fn letter_image(img: &mut RgbaImage, page: &Page) -> Result<Vec<Placed>, Str
             caption_box = Some(r);
         }
         let start = y + margin;
-        let below_caption = caption_box.map(|c| c.1 + c.3 + gap).unwrap_or(start);
-        let (mut left_y, mut right_y) = (below_caption, start);
+        let (mut left_y, mut right_y) = (start, start);
+        // A bubble that would land on the caption drops below it.
+        let clear = |bx: f32, by: f32, bw: f32, bh: f32| match caption_box {
+            Some(c) if bx < c.0 + c.2 + gap && c.0 < bx + bw + gap && by < c.1 + c.3 + gap && c.1 < by + bh + gap && c.1 + c.3 + gap + bh < y + h - margin => c.1 + c.3 + gap,
+            _ => by,
+        };
         for (i, line) in panel.say.iter().enumerate() {
             if line.text.trim().is_empty() { continue; }
             let max_w = (w * 0.5).min(340.0 * u).max(150.0 * u).min(w - 2.0 * margin) - 2.0 * pad * 1.6;
@@ -220,12 +248,11 @@ pub fn letter_image(img: &mut RgbaImage, page: &Page) -> Result<Vec<Placed>, Str
                 Some([fx, fy]) => ((x + fx.clamp(0.0, 1.0) * w - bw / 2.0).clamp(x + margin, x + w - margin - bw), (y + fy.clamp(0.0, 1.0) * h - bh / 2.0).clamp(y + margin, y + h - margin - bh - tail)),
                 None if on_right => {
                     let bx = x + w - margin - bw;
-                    if let Some(c) = caption_box { if c.0 + c.2 + gap > bx { right_y = right_y.max(below_caption); } }
-                    let by = right_y;
-                    right_y += bh + tail + gap;
+                    let by = clear(bx, right_y, bw, bh + tail);
+                    right_y = by + bh + tail + gap;
                     (bx, by)
                 }
-                None => { let by = left_y; left_y += bh + tail + gap; (x + margin, by) }
+                None => { let by = clear(x + margin, left_y, bw, bh + tail); left_y = by + bh + tail + gap; (x + margin, by) }
             };
             let by = by.min(y + h - margin - bh - tail).max(y + margin);
             let r = (bx, by, bw, bh);
@@ -288,6 +315,16 @@ mod tests {
         let c = placed[0].rect;
         let px = img.get_pixel((c.0 + 5.0) as u32, (c.1 + 5.0) as u32).0;
         assert_eq!([px[0], px[1], px[2]], CAPTION);
+    }
+
+    #[test]
+    fn a_caption_moves_off_a_busy_corner_to_a_quiet_one() {
+        let p = page(vec![panel(Some("At a shrine you met Sparkly."), &[])]);
+        let mut img = RgbaImage::from_pixel(1024, 1536, image::Rgba([40, 40, 80, 255]));
+        // A "face" of hard detail in the top-left; the rest is flat.
+        for y in 0..400 { for x in 0..600 { if (x / 3 + y / 3) % 2 == 0 { img.put_pixel(x, y, image::Rgba([230, 200, 180, 255])); } } }
+        let placed = letter_image(&mut img, &p).unwrap();
+        assert!(placed[0].rect.0 > 512.0 && placed[0].rect.1 < 100.0, "expected top-right, got {:?}", placed[0].rect);
     }
 
     #[test]
