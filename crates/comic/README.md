@@ -176,7 +176,9 @@ The built-in graph is Qwen-Image-Edit 2511 with the Lightning 4-step LoRA
 `--seed`, `--latent empty|first` tune it). Qwen looks at three images, so the
 page template and the previous page keep their slots and the rest of the
 references are tiled into one contact sheet, with a line added to the prompt
-saying so. Any graph you build in the ComfyUI browser page can take over:
+saying so. `--comfy-engine flux2` paints with FLUX.2 dev instead: twenty
+steps, guidance 4 (set with `--cfg`), and up to eight references sent one
+by one with no contact sheet. Any graph you build in the ComfyUI browser page can take over:
 export it in API format, put `{{prompt}}`, `{{seed}}`, `{{width}}`,
 `{{height}}` and `{{image1}}`..`{{imageN}}` where they belong, and pass
 `--workflow api.json` (with `--max-refs N` for how many images it takes).

@@ -24,8 +24,18 @@ pub enum Latent {
     First,
 }
 
+/// Which built-in graph paints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Engine {
+    /// Qwen-Image-Edit: three reference images, quick with the Lightning LoRA.
+    Qwen,
+    /// FLUX.2 dev: a chain of reference latents, up to about eight images.
+    Flux2,
+}
+
 #[derive(Debug, Clone)]
 pub struct Comfy {
+    pub engine: Engine,
     pub url: String,
     pub model: String,
     pub lora: Option<String>,
@@ -48,6 +58,7 @@ pub struct Comfy {
 impl Default for Comfy {
     fn default() -> Self {
         Comfy {
+            engine: Engine::Qwen,
             url: "http://127.0.0.1:8188".into(),
             model: "qwen_image_edit_2511_bf16.safetensors".into(),
             lora: Some("Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors".into()),
@@ -67,6 +78,22 @@ impl Default for Comfy {
 
 /// A name for the manifest: which model painted the book.
 impl Comfy {
+    /// FLUX.2 dev's defaults: twenty steps, guidance 4 (carried in `cfg`),
+    /// no LoRA, eight references.
+    pub fn flux2() -> Comfy {
+        Comfy {
+            engine: Engine::Flux2,
+            model: "flux2_dev_fp8mixed.safetensors".into(),
+            lora: None,
+            text_encoder: "mistral_3_small_flux2_bf16.safetensors".into(),
+            vae: "flux2-vae.safetensors".into(),
+            steps: 20,
+            cfg: 4.0,
+            max_refs: 8,
+            ..Comfy::default()
+        }
+    }
+
     pub fn model_name(&self) -> String {
         match &self.workflow { Some(_) => "comfy:workflow".into(), None => format!("comfy:{}", self.model.trim_end_matches(".safetensors")) }
     }
@@ -163,6 +190,41 @@ pub fn qwen_graph(c: &Comfy, prompt: &str, images: &[String], width: u32, height
     g
 }
 
+/// The built-in FLUX.2 dev graph: the prompt, then one reference latent per
+/// image chained onto the conditioning, each image scaled to a megapixel.
+pub fn flux2_graph(c: &Comfy, prompt: &str, images: &[String], width: u32, height: u32) -> Value {
+    let mut g = json!({
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": c.model, "weight_dtype": "default"}},
+        "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": c.text_encoder, "type": "flux2", "device": "default"}},
+        "3": {"class_type": "VAELoader", "inputs": {"vae_name": c.vae}},
+        "20": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": prompt}},
+        "21": {"class_type": "FluxGuidance", "inputs": {"conditioning": ["20", 0], "guidance": c.cfg}},
+        "30": {"class_type": "EmptyFlux2LatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}},
+        "40": {"class_type": "RandomNoise", "inputs": {"noise_seed": c.seed}},
+        "41": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}},
+        "42": {"class_type": "Flux2Scheduler", "inputs": {"steps": c.steps, "width": width, "height": height}},
+        "50": {"class_type": "SamplerCustomAdvanced", "inputs": {"noise": ["40", 0], "guider": ["43", 0], "sampler": ["41", 0], "sigmas": ["42", 0], "latent_image": ["30", 0]}},
+        "60": {"class_type": "VAEDecode", "inputs": {"samples": ["50", 0], "vae": ["3", 0]}},
+        "70": {"class_type": "SaveImage", "inputs": {"images": ["60", 0], "filename_prefix": "comic/page"}}
+    });
+    let mut model = json!(["1", 0]);
+    if let Some(lora) = &c.lora {
+        g["5"] = json!({"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": lora, "strength_model": 1.0}});
+        model = json!(["5", 0]);
+    }
+    let mut cond = json!(["21", 0]);
+    for (k, name) in images.iter().enumerate() {
+        let (load, scale, enc, refl) = (format!("1{k:02}"), format!("2{k:02}"), format!("3{k:02}"), format!("4{k:02}"));
+        g[&load] = json!({"class_type": "LoadImage", "inputs": {"image": name}});
+        g[&scale] = json!({"class_type": "ImageScaleToTotalPixels", "inputs": {"image": [load, 0], "upscale_method": "lanczos", "megapixels": 1.0, "resolution_steps": 1}});
+        g[&enc] = json!({"class_type": "VAEEncode", "inputs": {"pixels": [scale, 0], "vae": ["3", 0]}});
+        g[&refl] = json!({"class_type": "ReferenceLatent", "inputs": {"conditioning": cond, "latent": [enc, 0]}});
+        cond = json!([refl, 0]);
+    }
+    g["43"] = json!({"class_type": "BasicGuider", "inputs": {"model": model, "conditioning": cond}});
+    g
+}
+
 /// Fill an exported graph's placeholders. A string that is exactly a numeric
 /// placeholder becomes a number, so INT and FLOAT inputs stay typed.
 pub fn fill_workflow(workflow: &Value, prompt: &str, images: &[String], seed: u64, width: u32, height: u32) -> Value {
@@ -195,8 +257,10 @@ pub fn fill_workflow(workflow: &Value, prompt: &str, images: &[String], seed: u6
 /// served like any other.
 pub async fn draw(http: &reqwest::Client, c: &Comfy, prompt: &str, refs: &[(String, Vec<u8>)], size: &str) -> Result<(Vec<u8>, Usage), String> {
     let (w, h) = size.split_once('x').and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?))).ok_or("bad size")?;
-    let limit = if c.workflow.is_some() { c.max_refs } else { c.max_refs.min(3) };
+    let limit = if c.workflow.is_some() || c.engine == Engine::Flux2 { c.max_refs } else { c.max_refs.min(3) };
     let (images, note) = pack(refs, limit)?;
+    // Qwen's encoder calls its inputs "Picture N"; FLUX.2 prompts say "image N".
+    let note = if c.engine == Engine::Flux2 { note.replace("Picture ", "image ") } else { note };
     let prompt = format!("{prompt}{note}");
     let mut names = vec![];
     for (name, bytes) in &images {
@@ -208,7 +272,7 @@ pub async fn draw(http: &reqwest::Client, c: &Comfy, prompt: &str, refs: &[(Stri
         let sub = r["subfolder"].as_str().unwrap_or("");
         names.push(if sub.is_empty() { uploaded.to_string() } else { format!("{sub}/{uploaded}") });
     }
-    let graph = match &c.workflow { Some(wf) => fill_workflow(wf, &prompt, &names, c.seed, w, h), None => qwen_graph(c, &prompt, &names, w, h) };
+    let graph = match &c.workflow { Some(wf) => fill_workflow(wf, &prompt, &names, c.seed, w, h), None if c.engine == Engine::Flux2 => flux2_graph(c, &prompt, &names, w, h), None => qwen_graph(c, &prompt, &names, w, h) };
     let queued: Value = http.post(format!("{}/prompt", c.url)).json(&json!({"prompt": graph, "client_id": "comic"})).send().await.map_err(|e| e.without_url().to_string())?
         .json().await.map_err(|e| e.without_url().to_string())?;
     if let Some(err) = queued.get("error") {
@@ -292,6 +356,23 @@ mod tests {
         let g = qwen_graph(&plain, "p", &["x.png".into()], 1024, 1024);
         assert_eq!(g["41"]["inputs"]["model"], json!(["1", 0]));
         assert_eq!(g["30"]["class_type"], "VAEEncode");
+    }
+
+    #[test]
+    fn the_flux2_graph_chains_a_reference_latent_per_image() {
+        let c = Comfy::flux2();
+        let g = flux2_graph(&c, "a panel", &["a.png".into(), "b.png".into(), "c.png".into()], 1184, 880);
+        assert_eq!(g["2"]["inputs"]["type"], "flux2");
+        assert_eq!(g["20"]["inputs"]["text"], "a panel");
+        assert_eq!(g["400"]["inputs"]["conditioning"], json!(["21", 0]));
+        assert_eq!(g["401"]["inputs"]["conditioning"], json!(["400", 0]));
+        assert_eq!(g["402"]["inputs"]["latent"], json!(["302", 0]));
+        assert_eq!(g["43"]["inputs"]["conditioning"], json!(["402", 0]));
+        assert_eq!(g["43"]["inputs"]["model"], json!(["1", 0]));
+        assert_eq!(g["42"]["inputs"]["width"], 1184);
+        let none = flux2_graph(&c, "p", &[], 1024, 1024);
+        assert_eq!(none["43"]["inputs"]["conditioning"], json!(["21", 0]));
+        assert_eq!(c.model_name(), "comfy:flux2_dev_fp8mixed");
     }
 
     #[test]
