@@ -31,6 +31,9 @@ pub enum Engine {
     Qwen,
     /// FLUX.2 dev: a chain of reference latents, up to about eight images.
     Flux2,
+    /// HunyuanImage 3.0 Instruct (community nodes, ComfyUI-HunyuanImage3):
+    /// an 80B model that reads up to three reference images itself.
+    Hunyuan,
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +81,24 @@ impl Default for Comfy {
 
 /// A name for the manifest: which model painted the book.
 impl Comfy {
+    /// HunyuanImage 3.0 Instruct-Distil, unquantized: eight steps, cfg 1,
+    /// guidance 2.5 (carried in `shift`). `text_encoder` names its vision
+    /// encoder file.
+    pub fn hunyuan() -> Comfy {
+        Comfy {
+            engine: Engine::Hunyuan,
+            model: "hunyuan_image_3_instruct_distil_bf16.safetensors".into(),
+            lora: None,
+            text_encoder: "hunyuan_image_3_instruct_distil_siglip2_so400m_naflex.safetensors".into(),
+            vae: "hunyuan_image_3_vae_fp16.safetensors".into(),
+            steps: 8,
+            cfg: 1.0,
+            shift: 2.5,
+            max_refs: 3,
+            ..Comfy::default()
+        }
+    }
+
     /// FLUX.2 dev's defaults: twenty steps, guidance 4 (carried in `cfg`),
     /// no LoRA, eight references.
     pub fn flux2() -> Comfy {
@@ -225,6 +246,32 @@ pub fn flux2_graph(c: &Comfy, prompt: &str, images: &[String], width: u32, heigh
     g
 }
 
+/// The HunyuanImage 3.0 Instruct graph, after the node pack's own
+/// image-editing workflow: one encode node takes the prompt and the images.
+pub fn hunyuan_graph(c: &Comfy, prompt: &str, images: &[String], width: u32, height: u32) -> Value {
+    let mut g = json!({
+        "1": {"class_type": "HunyuanImage3ModelLoader", "inputs": {"model": c.model}},
+        "3": {"class_type": "HunyuanImage3VAELoader", "inputs": {"vae_name": c.vae}},
+        "30": {"class_type": "HunyuanImage3EmptyLatent", "inputs": {"width": width, "height": height, "batch_size": 1}},
+        "50": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "seed": c.seed, "steps": c.steps, "cfg": c.cfg, "sampler_name": "euler", "scheduler": "simple", "positive": ["21", 0], "negative": ["20", 1], "latent_image": ["30", 0], "denoise": 1.0}},
+        "21": {"class_type": "HunyuanImage3Guidance", "inputs": {"conditioning": ["20", 0], "guidance_scale": c.shift}},
+        "60": {"class_type": "VAEDecode", "inputs": {"samples": ["50", 0], "vae": ["3", 0]}},
+        "70": {"class_type": "SaveImage", "inputs": {"images": ["60", 0], "filename_prefix": "comic/page"}}
+    });
+    if images.is_empty() {
+        g["20"] = json!({"class_type": "HunyuanImage3TextEncode", "inputs": {"model": ["1", 0], "prompt": prompt, "width": width, "height": height}});
+    } else {
+        g["2"] = json!({"class_type": "CLIPVisionLoader", "inputs": {"clip_name": c.text_encoder}});
+        g["20"] = json!({"class_type": "HunyuanImage3ImageEncode", "inputs": {"model": ["1", 0], "vae": ["3", 0], "clip_vision": ["2", 0], "prompt": prompt, "width": width, "height": height, "vit_strength": 1.0, "latent_strength": 1.0, "reference_vit_padding": true}});
+        for (k, name) in images.iter().enumerate().take(3) {
+            let id = format!("1{k}");
+            g[&id] = json!({"class_type": "LoadImage", "inputs": {"image": name}});
+            g["20"]["inputs"][format!("images.image_{}", k + 1)] = json!([id, 0]);
+        }
+    }
+    g
+}
+
 /// Fill an exported graph's placeholders. A string that is exactly a numeric
 /// placeholder becomes a number, so INT and FLOAT inputs stay typed.
 pub fn fill_workflow(workflow: &Value, prompt: &str, images: &[String], seed: u64, width: u32, height: u32) -> Value {
@@ -260,7 +307,11 @@ pub async fn draw(http: &reqwest::Client, c: &Comfy, prompt: &str, refs: &[(Stri
     let limit = if c.workflow.is_some() || c.engine == Engine::Flux2 { c.max_refs } else { c.max_refs.min(3) };
     let (images, note) = pack(refs, limit)?;
     // Qwen's encoder calls its inputs "Picture N"; FLUX.2 prompts say "image N".
-    let note = if c.engine == Engine::Flux2 { note.replace("Picture ", "image ") } else { note };
+    let note = match c.engine {
+        Engine::Flux2 => note.replace("Picture ", "image "),
+        Engine::Hunyuan => (1..=3).fold(note, |n, k| n.replace(&format!("Picture {k} is"), &format!("the {} image is", ["first", "second", "third"][k - 1]))),
+        Engine::Qwen => note,
+    };
     let prompt = format!("{prompt}{note}");
     let mut names = vec![];
     for (name, bytes) in &images {
@@ -272,7 +323,14 @@ pub async fn draw(http: &reqwest::Client, c: &Comfy, prompt: &str, refs: &[(Stri
         let sub = r["subfolder"].as_str().unwrap_or("");
         names.push(if sub.is_empty() { uploaded.to_string() } else { format!("{sub}/{uploaded}") });
     }
-    let graph = match &c.workflow { Some(wf) => fill_workflow(wf, &prompt, &names, c.seed, w, h), None if c.engine == Engine::Flux2 => flux2_graph(c, &prompt, &names, w, h), None => qwen_graph(c, &prompt, &names, w, h) };
+    let graph = match &c.workflow { Some(wf) => fill_workflow(wf, &prompt, &names, c.seed, w, h), None => match c.engine { Engine::Flux2 => flux2_graph(c, &prompt, &names, w, h), Engine::Hunyuan => hunyuan_graph(c, &prompt, &names, w, h), Engine::Qwen => qwen_graph(c, &prompt, &names, w, h) } };
+    // Queue and walk away: the server paints unattended and keeps the image
+    // under output/<label>; nothing comes back to this process.
+    let detach = std::env::var("COMFY_QUEUE_ONLY").ok().filter(|l| !l.is_empty());
+    let mut graph = graph;
+    if let (Some(label), Some(nodes)) = (&detach, graph.as_object_mut()) {
+        for n in nodes.values_mut() { if n["class_type"] == "SaveImage" { n["inputs"]["filename_prefix"] = json!(label); } }
+    }
     let queued: Value = http.post(format!("{}/prompt", c.url)).json(&json!({"prompt": graph, "client_id": "comic"})).send().await.map_err(|e| e.without_url().to_string())?
         .json().await.map_err(|e| e.without_url().to_string())?;
     if let Some(err) = queued.get("error") {
@@ -280,6 +338,7 @@ pub async fn draw(http: &reqwest::Client, c: &Comfy, prompt: &str, refs: &[(Stri
         return Err(format!("ComfyUI refused the graph: {} {}", err["message"].as_str().unwrap_or(""), nodes.chars().take(600).collect::<String>()));
     }
     let id = queued["prompt_id"].as_str().ok_or_else(|| format!("no prompt id: {queued}"))?.to_string();
+    if let Some(label) = detach { return Err(format!("queued as {label} ({id}); not waiting")); }
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(c.timeout_secs);
     let outputs = loop {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;

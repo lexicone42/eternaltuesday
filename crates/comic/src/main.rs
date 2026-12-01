@@ -15,7 +15,7 @@
 //!
 //! Who paints is a backend, the same for draw, sheets and wardrobe:
 //!   --backend openai (default; COMIC_BACKEND overrides) or
-//!   --backend comfy [--comfy-engine qwen|flux2] [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F]
+//!   --backend comfy [--comfy-engine qwen|flux2|hunyuan] [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F]
 //!                   [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]
 //! --panels draws each panel as its own picture (a short prompt, only that
 //! panel's cast) and lays them into the page grid; --style-ref FILE rides
@@ -38,7 +38,7 @@ fn arg(args: &[String], name: &str) -> Option<String> {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run] [backend]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run] [backend]\n  comic stamp  <script.yaml> --out DIR\n  comic letter <script.yaml> --out DIR [--page N] [--art FILE]\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]\n  comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit \"<gear>\" [--dry-run] [backend]\n  comic video <script.yaml> --out DIR --mp4 FILE [--music FILE] [--voice ash|--silent] [--size WxH]\n\nbackend: --backend openai | --backend comfy [--comfy-engine qwen|flux2] [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F] [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]");
+    eprintln!("usage:\n  comic check  <script.yaml>\n  comic sheets <script.yaml> [--poses] [--only slug] [--dry-run] [backend]\n  comic draw   <script.yaml> --out DIR [--page N] [--quality Q] [--size WxH] [--compression 0-100] [--no-continuity] [--no-template] [--dry-run] [backend]\n  comic stamp  <script.yaml> --out DIR\n  comic letter <script.yaml> --out DIR [--page N] [--art FILE]\n  comic reader <out DIR>\n  comic print  <out DIR> [--pdf FILE] [--sheet tabloid|letter] [--reading [--bleed]] [--fill] [--quality 1-100]\n  comic wardrobe <script.yaml> --only <slug> --variant <name> --outfit \"<gear>\" [--dry-run] [backend]\n  comic video <script.yaml> --out DIR --mp4 FILE [--music FILE] [--voice ash|--silent] [--size WxH]\n\nbackend: --backend openai | --backend comfy [--comfy-engine qwen|flux2|hunyuan] [--comfy-url URL] [--comfy-model FILE] [--comfy-lora FILE|none] [--steps N] [--cfg F] [--shift F] [--seed N] [--latent empty|first] [--max-refs N] [--workflow api.json]");
     std::process::exit(2)
 }
 
@@ -54,7 +54,8 @@ impl Backend {
                 let mut c = match arg(args, "--comfy-engine").as_deref() {
                     None | Some("qwen") => Comfy::default(),
                     Some("flux2") => Comfy::flux2(),
-                    Some(o) => return Err(format!("unknown engine '{o}' (qwen or flux2)")),
+                    Some("hunyuan") => Comfy::hunyuan(),
+                    Some(o) => return Err(format!("unknown engine '{o}' (qwen, flux2 or hunyuan)")),
                 };
                 if let Some(u) = arg(args, "--comfy-url").or_else(|| std::env::var("COMFY_URL").ok()) { c.url = u.trim_end_matches('/').to_string(); }
                 if let Some(m) = arg(args, "--comfy-model") { c.model = m; }
