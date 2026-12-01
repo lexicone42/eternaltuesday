@@ -358,6 +358,14 @@ impl Script {
         let mut refs = vec![];
         for slug in &order {
             let m = self.cast.get(*slug).ok_or_else(|| format!("cast '{slug}' is not in the cast list"))?;
+            // A poses sheet is the best reference a painter that copies its
+            // inputs can have: the character already in the book's style,
+            // acting. A portrait may be another artist's picture entirely.
+            if let Some(src) = m.poses_sheet(slug, base) {
+                text.push_str(&format!("{} ({}): their reference image is a model sheet showing them in several poses and expressions. Draw this same person once, same face, hair, costume and drawing style, in a new pose that suits the scene; never copy the sheet's layout or its grey background.\n", m.name, m.look));
+                refs.push(src);
+                continue;
+            }
             match m.grounding(slug, base) {
                 Grounding::Portrait(src) | Grounding::Sheet(src) => {
                     text.push_str(&format!("{} ({}): the same person as in their reference image, same face, hair, costume and gear, in a new pose.\n", m.name, m.look));
