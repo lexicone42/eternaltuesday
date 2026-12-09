@@ -12,7 +12,7 @@ egg: /audio/mighty-grozz.mp3
 
 race: "Human"
 class: "Fighter"
-level: 2
+level: 3
 background: "Farmer"
 alignment: "Lawful Neutral"
 
@@ -26,8 +26,8 @@ abilityScores:
 
 combat:
   ac: 14
-  hp: 22
-  maxHp: 22
+  hp: 31
+  maxHp: 31
   speed: 30
   initiative: 2
   proficiencyBonus: 2
@@ -52,9 +52,12 @@ skills:
   - name: "Nature"
     proficient: true
     bonus: 4
+  - name: "Perception"
+    proficient: true
+    bonus: 3
 
 senses:
-  passivePerception: 11
+  passivePerception: 13
 
 equipment:
   currency:
@@ -165,6 +168,7 @@ weaponProficiencies:
 
 toolProficiencies:
   - "Carpenter's Tools"
+  - "Smith's Tools"
 
 counters:
   - name: Second Wind
@@ -211,6 +215,14 @@ features:
     source: "Feat"
   - name: "Dark Bargain"
     source: "Feat"
+  - name: "Combat Superiority"
+    source: "Fighter"
+  - name: "Student of War"
+    source: "Fighter"
+  - name: "Maneuver Options"
+    source: "Fighter"
+  - name: "Fighter Subclass"
+    source: "Fighter"
 
 relationships:
   - entity: lorgen
@@ -219,6 +231,8 @@ relationships:
   - entity: cairm
     type: gone to defend
     note: his sister lives there
+
+subclass: "Battle Master"
 tags:
   - party
   - the-afterdark

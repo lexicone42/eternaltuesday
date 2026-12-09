@@ -257,8 +257,23 @@ fn may_write_stash(interaction: &Value) -> bool {
     !guild.is_empty() && interaction["guild_id"].as_str() == Some(guild)
 }
 
+/// What a reply looked like, without what it said: interaction response
+/// type, whether it was private, how many embeds and components, and its size.
+fn reply_shape(body: &Value) -> String {
+    let data = body.get("data").unwrap_or(body);
+    format!("type={} private={} embeds={} components={} choices={} bytes={}",
+        body["type"].as_u64().map(|t| t.to_string()).unwrap_or_else(|| "-".into()),
+        data["flags"].as_u64().unwrap_or(0) & 64 != 0,
+        data["embeds"].as_array().map_or(0, Vec::len),
+        data["components"].as_array().map_or(0, Vec::len),
+        data["choices"].as_array().map_or(0, Vec::len),
+        body.to_string().len())
+}
+
 fn respond(status: u16, body: Value) -> Result<Response<Body>, Error> {
-    eprintln!("response out ({status}): {body}");
+    // Never the text: a reply may be a private letter. Its shape is enough
+    // to diagnose with.
+    eprintln!("response out ({status}): {}", reply_shape(&body));
     Ok(Response::builder()
         .status(status)
         .header("Content-Type", "application/json")
@@ -788,6 +803,15 @@ mod tests {
         assert!(!internal_token_ok(None, Some("s3cret")));
         assert!(!internal_token_ok(Some(""), Some("")), "empty token must not match empty header");
         assert!(!internal_token_ok(Some("x"), None));
+    }
+
+    #[test]
+    fn the_log_gets_the_shape_of_a_reply_and_never_its_words() {
+        let letter = json!({"type": 4, "data": {"flags": 64, "content": "Radek. Two spells are unprepared.", "embeds": [{"description": "a private letter"}]}});
+        let shape = reply_shape(&letter);
+        assert!(shape.starts_with("type=4 private=true embeds=1 components=0 choices=0 bytes="), "{shape}");
+        assert!(!shape.contains("Radek") && !shape.contains("letter") && !shape.contains("unprepared"));
+        assert!(reply_shape(&json!({"type": 8, "data": {"choices": [{"name": "a"}, {"name": "b"}]}})).contains("private=false embeds=0 components=0 choices=2"));
     }
 
     #[test]
