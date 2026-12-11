@@ -58,14 +58,13 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         }
         match serde_json::from_slice::<Value>(&body) {
             Ok(job) => {
-                if path.ends_with("/internal/forget") {
-                    forget_worker(job).await;
-                } else if path.ends_with("/internal/comic") {
-                    comic_worker(job).await;
-                } else if path.ends_with("/internal/wardrobe") {
-                    wardrobe_worker(job).await;
-                } else {
-                    conjure_worker(job).await;
+                match path.rsplit_once("/internal/").map(|(_, route)| route) {
+                    Some("forget") => forget_worker(job).await,
+                    Some("comic") => comic_worker(job).await,
+                    Some("wardrobe") => wardrobe_worker(job).await,
+                    Some("conjure") => conjure_worker(job).await,
+                    // A mistyped route is an error, never a default worker.
+                    _ => return respond(404, json!({"error": "no such worker"})),
                 }
                 return respond(200, json!({"ok": true}));
             }
@@ -91,8 +90,8 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
         (true, true) => "server+personal", (true, false) => "server", (false, true) => "personal", (false, false) => "none",
     };
     eprintln!(
-        "interaction in: type={} cmd={} options={} install={install} in_party_server={}",
-        interaction["type"], interaction["data"]["name"], interaction["data"]["options"], may_write_stash(&interaction)
+        "interaction in: type={} cmd={} options=[{}] install={install} in_party_server={}",
+        interaction["type"], interaction["data"]["name"], option_names(&interaction["data"]["options"]), may_write_stash(&interaction)
     );
 
     match interaction["type"].as_u64() {
@@ -258,9 +257,24 @@ fn internal_token_ok(presented: Option<&str>, expected: Option<&str>) -> bool {
 /// and so runs anywhere its users do, which is why the check is explicit.
 /// PARTY_GUILD unset fails closed.
 fn may_write_stash(interaction: &Value) -> bool {
-    let Ok(guild) = std::env::var("PARTY_GUILD") else { return false };
-    let guild = guild.trim();
-    !guild.is_empty() && interaction["guild_id"].as_str() == Some(guild)
+    in_party_guild(interaction, std::env::var("PARTY_GUILD").ok().as_deref())
+}
+
+/// The rule itself, apart from where the party's server id comes from:
+/// unset or blank fails closed.
+fn in_party_guild(interaction: &Value, party_guild: Option<&str>) -> bool {
+    let Some(guild) = party_guild.map(str::trim).filter(|g| !g.is_empty()) else { return false };
+    interaction["guild_id"].as_str() == Some(guild)
+}
+
+/// Which options a command was given, without what was typed into them: a
+/// prompt, an outfit or an item name is the asker's business. Subcommands
+/// show their own options in brackets.
+fn option_names(options: &Value) -> String {
+    options.as_array().map(|os| os.iter().map(|o| {
+        let name = o["name"].as_str().unwrap_or("?");
+        if o["options"].is_array() { format!("{name}[{}]", option_names(&o["options"])) } else { name.to_string() }
+    }).collect::<Vec<_>>().join(",")).unwrap_or_default()
 }
 
 /// What a reply looked like, without what it said: interaction response
@@ -409,11 +423,12 @@ fn render_card(rich: bool, emoji: &str, title: &str, subtitle: String, body: &st
             "content": format!("-# [The Afterdark \u{2197}](<{url}>) \u{00b7} the ugly thing may save you")}));
         json!({
             "flags": V2,
+            "allowed_mentions": {"parse": []},
             "components": [{"type": 17, "accent_color": 0x77dd77, "components": inner}]
         })
     } else {
         // Markdown card: ### header + -# subtext render in Discord messages.
-        json!({"content": format!(
+        json!({"allowed_mentions": {"parse": []}, "content": format!(
             "### {emoji} {title}\n-# {subtitle}\n{body}\n-# [The Afterdark \u{2197}](<{url}>)"
         )})
     }
@@ -827,7 +842,8 @@ mod tests {
     #[test]
     fn the_screen_lets_a_sword_fight_through_and_stops_what_gets_accounts_closed() {
         let r = |pairs: &[(&str, f64)], flagged: &[&str]| json!({
-            "category_scores": pairs.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>(),
+            "category_scores": LIMITS.iter().map(|(k, _)| (k.to_string(), json!(0.0)))
+                .chain(pairs.iter().map(|(k, v)| (k.to_string(), json!(v)))).collect::<serde_json::Map<_, _>>(),
             "categories": flagged.iter().map(|k| (k.to_string(), json!(true))).collect::<serde_json::Map<_, _>>(),
         });
         // Scores measured from the live endpoint on 2026-12-10.
@@ -839,6 +855,8 @@ mod tests {
         assert_eq!(over_the_line(&r(&[("hate", 0.05)], &["hate"])), ["hate"], "the endpoint's own flag always counts");
         assert_eq!(over_the_line(&r(&[("something/new", 0.3)], &[])), ["something/new"], "an unknown category gets the strict limit");
         assert_eq!(over_the_line(&json!({})), ["unreadable"], "no scores, no picture");
+        assert_eq!(over_the_line(&json!({"category_scores": {}})).len(), LIMITS.len(), "an empty score sheet is not a pass");
+        assert!(over_the_line(&json!({"category_scores": {"sexual": 0.0}})).iter().any(|h| h == "missing:hate"));
         assert!(over_the_line(&r(&[("violence", 0.0), ("sexual", 0.0)], &[])).is_empty());
     }
 
@@ -847,7 +865,10 @@ mod tests {
         assert_eq!(local_refusal("a realistic photo of a famous singer as an elf"), Some("photo"));
         assert_eq!(local_refusal("Doom NAKED in the bath"), Some("naked"));
         assert_eq!(local_refusal("full plate armour with a crescent-moon tabard"), None);
-        assert_eq!(local_refusal("a factor of the guild in a sextant-embroidered coat"), None, "whole words only");
+        assert_eq!(local_refusal("a factor of the guild in a sextant-embroidered coat"), None, "actor is a whole word; sextant is not sexual");
+        assert_eq!(local_refusal("three photos of famous celebrities"), Some("photo"), "plurals count");
+        assert_eq!(local_refusal("hyperrealistic nudes"), Some("hyperreal"));
+        assert_eq!(local_refusal("she nudged the realised plan along"), None);
     }
 
     #[test]
@@ -859,15 +880,31 @@ mod tests {
     }
 
     #[test]
+    fn the_allow_list_never_matches_nobody() {
+        assert!(on_the_list("1, 2,3", "2"));
+        assert!(!on_the_list("1,2", "22"));
+        assert!(!on_the_list("", ""), "an unset list and a payload with no user");
+        assert!(!on_the_list("1,,2,", ""), "a trailing comma is not a wildcard");
+        assert!(!on_the_list("", "1"));
+    }
+
+    #[test]
+    fn the_request_log_names_options_and_never_their_values() {
+        let opts = json!([{"name": "prompt", "value": "a secret scene"}, {"name": "add", "options": [{"name": "item", "value": "the ring"}, {"name": "qty", "value": 2}]}]);
+        let line = option_names(&opts);
+        assert_eq!(line, "prompt,add[item,qty]");
+        assert!(!line.contains("secret") && !line.contains("ring"));
+        assert_eq!(option_names(&Value::Null), "");
+    }
+
+    #[test]
     fn stash_writes_need_the_party_guild() {
-        // Env is process-wide; run the three cases in one test, in order.
-        unsafe { std::env::remove_var("PARTY_GUILD") };
-        assert!(!may_write_stash(&json!({"guild_id": "123"})), "unset fails closed");
-        unsafe { std::env::set_var("PARTY_GUILD", "123") };
-        assert!(may_write_stash(&json!({"guild_id": "123"})));
-        assert!(!may_write_stash(&json!({"guild_id": "999"})), "another server");
-        assert!(!may_write_stash(&json!({"user": {"id": "1"}})), "DM / no guild");
-        unsafe { std::env::remove_var("PARTY_GUILD") };
+        assert!(!in_party_guild(&json!({"guild_id": "123"}), None), "unset fails closed");
+        assert!(!in_party_guild(&json!({"guild_id": ""}), Some("  ")), "blank fails closed");
+        assert!(in_party_guild(&json!({"guild_id": "123"}), Some("123")));
+        assert!(in_party_guild(&json!({"guild_id": "123"}), Some(" 123\n")), "a stray newline in the setting is forgiven");
+        assert!(!in_party_guild(&json!({"guild_id": "999"}), Some("123")), "another server");
+        assert!(!in_party_guild(&json!({"user": {"id": "1"}}), Some("123")), "DM / no guild");
     }
 
     #[test]
@@ -1072,9 +1109,9 @@ fn treasury_card(t: &sheet_model::treasury::Treasury, rich: bool) -> Value {
         String::new()
     } else {
         let mut lines: Vec<String> = t.items.iter().take(20).map(|i| {
-            format!("\u{2022} {}{}{}", i.name,
+            format!("\u{2022} {}{}{}", plain_text(&i.name, 64),
                 if i.qty > 1 { format!(" \u{00d7}{}", i.qty) } else { String::new() },
-                i.holder.as_ref().map(|h| format!(" \u{2014} {h}")).unwrap_or_default())
+                i.holder.as_ref().map(|h| format!(" \u{2014} {}", plain_text(h, 64))).unwrap_or_default())
         }).collect();
         if t.items.len() > 20 { lines.push(format!("\u{2026}and {} more", t.items.len() - 20)); }
         format!("\n{}", lines.join("\n"))
@@ -1343,10 +1380,18 @@ fn invoker_id(interaction: &Value) -> String {
 
 /// The dreaming commands are the DM's: CONJURE_ALLOW lists who may. The
 /// refusal to send everyone else, or None to proceed.
+/// Whether an id is on a comma-separated allow list. An empty id (a payload
+/// with no user) and empty entries (an unset list, a trailing comma) match
+/// nothing.
+fn on_the_list(allow: &str, who: &str) -> bool {
+    !who.is_empty() && allow.split(',').map(str::trim).any(|id| !id.is_empty() && id == who)
+}
+
+/// None means allowed; Some is the refusal to send.
 fn dm_gate(interaction: &Value) -> Option<Value> {
     let allow = std::env::var("CONJURE_ALLOW").unwrap_or_default();
     let who = invoker_id(interaction);
-    if allow.split(',').any(|id| id.trim() == who) {
+    if on_the_list(&allow, &who) {
         None
     } else {
         Some(json!({"content": "The flumph does not dream on command for you. (Ask the DM.)", "flags": 64}))
@@ -1428,6 +1473,10 @@ fn over_the_line(result: &Value) -> Vec<String> {
             let limit = LIMITS.iter().find(|(c, _)| c == cat).map(|(_, l)| *l).unwrap_or(0.20);
             if score.as_f64().unwrap_or(1.0) >= limit { hit.push(cat.clone()); }
         }
+        // A reply that stops reporting a category is not a clean bill of health.
+        for (cat, _) in LIMITS {
+            if !scores.contains_key(*cat) { hit.push(format!("missing:{cat}")); }
+        }
     } else {
         hit.push("unreadable".into());
     }
@@ -1444,20 +1493,45 @@ fn over_the_line(result: &Value) -> Vec<String> {
 /// likeness or a photograph, and a few words no model sheet needs. Matched
 /// on whole words, lowercase.
 fn local_refusal(text: &str) -> Option<&'static str> {
-    const NEVER: &[&str] = &[
-        "photo", "photograph", "photorealistic", "photoreal", "realistic", "deepfake", "lookalike", "celebrity", "actor", "actress", "president", "politician",
-        "nude", "naked", "nsfw", "topless", "lingerie", "underwear", "bikini", "thong", "fetish", "erotic", "sexy", "seductive", "porn", "hentai",
-        "loli", "shota", "underage", "swastika", "nazi", "kkk",
+    // Any word beginning with one of these: plurals and variants included.
+    const STEMS: &[&str] = &[
+        "photo", "realistic", "realism", "hyperreal", "deepfake", "lookalike", "celebrit", "politician", "president",
+        "nude", "nudit", "naked", "nsfw", "topless", "lingerie", "underwear", "bikini", "thong", "fetish", "erotic", "sexy", "sexual", "seduc", "porn", "hentai",
+        "loli", "shota", "underage", "swastika", "nazi",
     ];
+    // These only as whole words: "actor" must not catch "factor".
+    const WORDS: &[&str] = &["actor", "actors", "actress", "actresses", "kkk"];
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
-    NEVER.iter().copied().find(|w| words.contains(w))
+    STEMS.iter().copied().find(|stem| words.iter().any(|w| w.starts_with(stem)))
+        .or_else(|| WORDS.iter().copied().find(|w| words.contains(w)))
 }
 
 /// Screen one piece of free text. Err is the reason, for the log only:
 /// category names, never the text and never who asked. Fails closed: no
 /// key, no answer or an answer that cannot be read all refuse.
-async fn screen(text: &str) -> std::result::Result<(), String> {
+async fn screen(text: &str) -> std::result::Result<Screened, String> {
+    screen_text(text).await.map(|()| Screened(()))
+}
+
+/// Proof that a request may be painted. A painter job cannot be started
+/// without one (`invoke_painter`), and there are exactly two ways to get
+/// one: `screen` the text someone typed, or declare the words `baked`.
+struct Screened(());
+
+impl Screened {
+    /// For prompts built only from the baked content pack (a comic panel),
+    /// with nothing typed by anyone. If any free text is involved, this is
+    /// the wrong constructor: use `screen`.
+    fn baked() -> Screened { Screened(()) }
+}
+
+/// Start a painter worker. Takes the proof by value so every job spends one.
+async fn invoke_painter(path: &str, _proof: Screened, job: &Value) -> Result<(), String> {
+    self_invoke(path, job).await
+}
+
+async fn screen_text(text: &str) -> std::result::Result<(), String> {
     if text.chars().count() > 600 { return Err("too long".into()); }
     if let Some(word) = local_refusal(text) { return Err(format!("local:{word}")); }
     let key = std::env::var("OPENAI_API_KEY").map_err(|_| "no key".to_string())?;
@@ -1488,10 +1562,10 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
     let Some(scene) = get("prompt") else {
         return json!({"content": "Describe the dream.", "flags": 64});
     };
-    if let Err(why) = screen(&scene).await {
-        eprintln!("screen: conjure refused ({why})");
-        return screened_out();
-    }
+    let proof = match screen(&scene).await {
+        Ok(p) => p,
+        Err(why) => { eprintln!("screen: conjure refused ({why})"); return screened_out(); }
+    };
     let style_name = get("style").unwrap_or_else(|| "afterdark".into());
     let style = style_text(&style_name);
 
@@ -1509,7 +1583,7 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
         "who": invoker(interaction),
         "who_id": invoker_id(interaction),
     });
-    match self_invoke("/internal/conjure", &job).await {
+    match invoke_painter("/internal/conjure", proof, &job).await {
         Ok(()) => json!({"__defer": true}),
         Err(e) => json!({"content": format!("The dream would not start: {e}"), "flags": 64}),
     }
@@ -1573,6 +1647,7 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
     // Fetch reference images (site URLs from the pack).
     let mut refs: Vec<(String, Vec<u8>)> = vec![];
     for url in ref_urls {
+        if !url.starts_with("https://ondergang.eternaltuesday.com/") { continue; }
         if let Ok(r) = http.get(url).send().await {
             if let Ok(b) = r.bytes().await {
                 let name = url.rsplit('/').next().unwrap_or("ref.webp").to_string();
@@ -1651,12 +1726,19 @@ async fn archive(image: &[u8], prefix: &str, mut entry: Value) -> (String, Strin
     entry["key"] = json!(s3key);
     entry["at"] = json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
     for attempt in 0..5u32 {
+        // Only a manifest that is truly absent starts empty. One that exists
+        // but cannot be read is left alone: writing a single entry over it
+        // would erase the whole journal.
         let (mut entries, etag): (Vec<Value>, Option<String>) = match s3.get_object().bucket(&bucket).key(mkey).send().await {
             Ok(o) => {
                 let etag = o.e_tag().map(String::from);
-                (o.body.collect().await.ok().and_then(|b| serde_json::from_slice(&b.into_bytes()).ok()).unwrap_or_default(), etag)
+                match o.body.collect().await.ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b.into_bytes()).ok()) {
+                    Some(entries) => (entries, etag),
+                    None => { eprintln!("journal: manifest unreadable; {s3key} is drawn but not listed"); break; }
+                }
             }
-            Err(_) => (Vec::new(), None),
+            Err(e) if e.as_service_error().is_some_and(|se| se.is_no_such_key()) => (Vec::new(), None),
+            Err(e) => { eprintln!("journal: manifest read failed; {s3key} is drawn but not listed: {e}"); break; }
         };
         entries.push(entry.clone());
         let mut put = s3.put_object().bucket(&bucket).key(mkey)
@@ -1681,7 +1763,9 @@ async fn archive(image: &[u8], prefix: &str, mut entry: Value) -> (String, Strin
 /// POST a follow-up. The channel sees the picture, not the prompt: the scene
 /// rides as the attachment's alt text (screen readers, 1024-char cap) and
 /// behind the "prompt" button, which whispers it to whoever asks.
-async fn post_image(http: &reqwest::Client, url: &str, patch: bool, payload: Value, image: Vec<u8>) {
+async fn post_image(http: &reqwest::Client, url: &str, patch: bool, mut payload: Value, image: Vec<u8>) {
+    // Set here, once, so no caller can forget it.
+    payload["allowed_mentions"] = json!({"parse": []});
     let form = reqwest::multipart::Form::new()
         .text("payload_json", payload.to_string())
         .part("files[0]", reqwest::multipart::Part::bytes(image)
@@ -1703,7 +1787,7 @@ async fn post_image(http: &reqwest::Client, url: &str, patch: bool, payload: Val
 /// A plain-text message in place of an image: the dream dissolved.
 async fn post_text(http: &reqwest::Client, url: &str, patch: bool, text: String) {
     let req = if patch { http.patch(url) } else { http.post(url) };
-    if let Err(e) = req.json(&json!({"content": text})).send().await {
+    if let Err(e) = req.json(&json!({"content": text, "allowed_mentions": {"parse": []}})).send().await {
         eprintln!("dream: text send failed: {}", e.without_url());
     }
 }
@@ -1738,10 +1822,10 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
     let variant = get("variant").map(|v| plain_text(&v, 40))
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| outfit.split_whitespace().take(3).collect::<Vec<_>>().join(" "));
-    if let Err(why) = screen(&format!("{outfit}. {variant}")).await {
-        eprintln!("screen: wardrobe refused ({why})");
-        return screened_out();
-    }
+    let proof = match screen(&format!("{outfit}. {variant}")).await {
+        Ok(p) => p,
+        Err(why) => { eprintln!("screen: wardrobe refused ({why})"); return screened_out(); }
+    };
     let prompt = comic::wardrobe_prompt(&name, &look, &outfit, style_text("eclipse"), reference.is_some());
     let job = json!({
         "token": interaction["token"],
@@ -1750,7 +1834,7 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
         "slug": slug, "name": name, "variant": variant, "outfit": outfit,
         "who": invoker(interaction), "who_id": invoker_id(interaction),
     });
-    match self_invoke("/internal/wardrobe", &job).await {
+    match invoke_painter("/internal/wardrobe", proof, &job).await {
         Ok(()) => json!({"__defer": true}),
         Err(e) => json!({"content": format!("The wardrobe would not open: {e}"), "flags": 64}),
     }
@@ -1897,7 +1981,7 @@ async fn comic_dispatch(interaction: &Value) -> Value {
         "who": invoker(interaction),
         "who_id": invoker_id(interaction),
     });
-    match self_invoke("/internal/comic", &job).await {
+    match invoke_painter("/internal/comic", Screened::baked(), &job).await {
         Ok(()) => json!({"__defer": true}),
         Err(e) => whisper(format!("The book would not open: {e}")),
     }
@@ -1949,7 +2033,7 @@ async fn comic_worker(job: Value) {
     }
 
     if let Some(next) = next_job(&job) {
-        if let Err(e) = self_invoke("/internal/comic", &next).await {
+        if let Err(e) = invoke_painter("/internal/comic", Screened::baked(), &next).await {
             post_text(&http, &followup, false, format!("The book closed early: {e}")).await;
         }
     }
@@ -2060,7 +2144,8 @@ async fn forget_worker(job: Value) {
 
     let s3key = job["s3key"].as_str().unwrap_or("");
     let Ok(bucket) = std::env::var("SITE_BUCKET") else { return };
-    if s3key.is_empty() || !s3key.starts_with("conjured/") {
+    // Only a drawing can be forgotten: never the manifest, never a folder.
+    if !s3key.starts_with("conjured/") || !s3key.ends_with(".webp") || s3key.contains("..") {
         return;
     }
     let cfg = aws_cfg().await;
@@ -2074,6 +2159,7 @@ async fn forget_worker(job: Value) {
     match s3.get_object().bucket(&bucket).key(mkey).send().await {
         Err(e) => eprintln!("forget: manifest read failed: {}", e),
         Ok(o) => {
+            let etag = o.e_tag().map(String::from);
             let Some(mut entries) = o.body.collect().await.ok()
                 .and_then(|b| serde_json::from_slice::<Vec<Value>>(&b.into_bytes()).ok())
             else {
@@ -2081,13 +2167,15 @@ async fn forget_worker(job: Value) {
                 return;
             };
             entries.retain(|e| e["key"].as_str() != Some(s3key));
-            if let Err(e) = s3.put_object().bucket(&bucket).key(mkey)
+            // Conditional on what was read, so a drawing archived in the
+            // same moment is not dropped from the list.
+            let mut put = s3.put_object().bucket(&bucket).key(mkey)
                 .body(aws_sdk_s3::primitives::ByteStream::from(serde_json::to_vec(&entries).unwrap_or_default()))
                 .content_type("application/json")
-                .cache_control("no-cache")
-                .send().await
-            {
-                eprintln!("forget: manifest write failed: {}", e);
+                .cache_control("no-cache");
+            if let Some(t) = &etag { put = put.if_match(t); }
+            if let Err(e) = put.send().await {
+                eprintln!("forget: manifest write failed ({s3key} may stay listed): {}", e);
             }
         }
     }

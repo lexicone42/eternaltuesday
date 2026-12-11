@@ -1,6 +1,8 @@
 //! The Afterdark live-table API.
 //!
-//!   GET   /api/state              — all characters (GM only) — the DM board
+//!   GET   /api/state              — all characters (any signed-in player: the
+//!                                    party sees the party; nothing in a sheet
+//!                                    or its log is DM-only, and it must stay so)
 //!   GET   /api/state/{slug}       — one character (GM or owner)
 //!   PATCH /api/state/{slug}       — apply an Action (GM or owner)
 //!
