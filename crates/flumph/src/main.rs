@@ -84,9 +84,15 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
     // Log the diagnostic subset ONLY: the raw payload carries the interaction
     // token (15-minute follow-up credential) and user profile data — neither
     // belongs in CloudWatch.
+    // How the app was reached, not by whom: "0" is a server install, "1" a
+    // personal one. The owner ids stay out of the log.
+    let owners = &interaction["authorizing_integration_owners"];
+    let install = match (owners.get("0").is_some(), owners.get("1").is_some()) {
+        (true, true) => "server+personal", (true, false) => "server", (false, true) => "personal", (false, false) => "none",
+    };
     eprintln!(
-        "interaction in: type={} cmd={} options={} install={}",
-        interaction["type"], interaction["data"]["name"], interaction["data"]["options"], interaction["authorizing_integration_owners"]
+        "interaction in: type={} cmd={} options={} install={install} in_party_server={}",
+        interaction["type"], interaction["data"]["name"], interaction["data"]["options"], may_write_stash(&interaction)
     );
 
     match interaction["type"].as_u64() {
