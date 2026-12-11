@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'lexicone42/eternaltuesday'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Twice-weekly advisory sweep, riding the same cron. It runs FIRST so a
       # cache-key drift below cannot also skip the security sweep. Prebuilt binary,
       # hash-pinned, no compile; `.cargo/audit.toml` carries the justified
@@ -31,19 +31,19 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       # CI v3 split the build into parallel jobs, each with its own cargo
       # cache; touch all four so none of them ages out between sessions.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: afterdark-test
           save-if: 'false' # read-only: the restore itself resets eviction
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: afterdark-release
           save-if: 'false'
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: afterdark-wasm
           save-if: 'false'
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: afterdark-lambda
           save-if: 'false'
@@ -52,21 +52,21 @@ jobs:
       # and path lists below are COPIES of the ones in deploy-afterdark.yml
       # (prep / build-* jobs): a miss here means the two have drifted, or
       # the last deploy never saved, and the run goes red to say so.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           fail-on-cache-miss: true
           path: |
             target/release/site-gen
             target/release/deploy
           key: bins-v1-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           fail-on-cache-miss: true
           path: |
             target/lambda/l42-token-handler/bootstrap.zip
             target/lambda/api/bootstrap.zip
           key: lambda-v1-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           fail-on-cache-miss: true
           path: |
