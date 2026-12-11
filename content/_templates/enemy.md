@@ -32,11 +32,11 @@ lairActions: []
 # Organization
 # =============================================================================
 faction: ""             # Faction this enemy belongs to
-master: ""              # Character/enemy slug of their master
+# master: ""              # Character/enemy slug of their master
 minions: []             # Enemy slugs of their minions
 
 # Locations
-lair: ""                # Primary lair location slug
+# lair: ""                # Primary lair location slug
 territory: []           # Location slugs they control/patrol
 
 # =============================================================================
@@ -67,8 +67,8 @@ relationships: []
 # =============================================================================
 # Tracking
 # =============================================================================
-firstAppearance: ""     # Session slug
-lastAppearance: ""
+# firstAppearance: ""     # Session slug
+# lastAppearance: ""
 tags: []                # Useful: undead, flying, spellcaster, ranged
 
 visibility: public      # gm-only to hide from players

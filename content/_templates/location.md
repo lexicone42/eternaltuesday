@@ -11,7 +11,7 @@ status: active          # active | destroyed | abandoned | unknown
 # =============================================================================
 # Hierarchy
 # =============================================================================
-parentLocation: ""      # Slug of containing location (e.g., city is in region)
+# parentLocation: ""      # Slug of containing location (e.g., city is in region)
 childLocations: []      # Slugs of contained locations
 
 # =============================================================================
@@ -21,14 +21,11 @@ climate: ""             # temperate, arctic, tropical, desert, etc.
 terrain: ""             # forest, mountains, plains, swamp, urban, etc.
 population: ""          # "~3,000", "sparse", "uninhabited", etc.
 
-# For dungeons
-dungeonLevel: null      # 1, 2, 3... for dungeon floors
 
 # =============================================================================
 # Control & Politics
 # =============================================================================
-controlledBy: ""        # Faction or character slug
-formerControllers: []   # Previous controllers
+# controlledBy: ""        # Faction or character slug
 
 # =============================================================================
 # Points of Interest
@@ -47,7 +44,6 @@ notableEvents: []
 # - "The Great Fire of 1042"
 # - "Where the party defeated the vampire"
 
-secrets: []
 # GM-only secrets
 # - "Hidden entrance to the Underdark beneath the well"
 # - "The mayor is actually a doppelganger"
@@ -67,8 +63,8 @@ relationships: []
 # =============================================================================
 # Tracking
 # =============================================================================
-firstAppearance: ""     # Session slug
-lastAppearance: ""
+# firstAppearance: ""     # Session slug
+# lastAppearance: ""
 tags: []                # Useful: safe-haven, dangerous, quest-location, shop
 
 visibility: public

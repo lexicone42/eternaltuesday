@@ -14,11 +14,6 @@ class: ""
 background: ""
 alignment: ""
 
-# Location & Affiliations
-location: ""            # Current location slug
-homeLocation: ""
-faction: ""             # Primary faction slug
-secondaryFactions: []
 
 # Role-playing hooks
 ideals: []
@@ -43,8 +38,8 @@ relationships: []
 # =============================================================================
 # Tracking
 # =============================================================================
-firstAppearance: ""     # Session slug where first introduced
-lastAppearance: ""
+# firstAppearance: ""     # Session slug where first introduced
+# lastAppearance: ""
 tags:
   - "quest-giver"       # Useful tags: quest-giver, merchant, ally, informant
 

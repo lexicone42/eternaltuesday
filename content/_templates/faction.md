@@ -11,16 +11,14 @@ status: active          # active | inactive | destroyed | unknown | dormant
 # =============================================================================
 # Leadership
 # =============================================================================
-leader: ""              # Character slug of current leader
-formerLeaders: []       # Previous leader slugs
+# leader: ""              # Character slug of current leader
 notableMembers: []      # Important member slugs
 
 # =============================================================================
 # Territory & Influence
 # =============================================================================
-headquarters: ""        # Location slug
+# headquarters: ""        # Location slug
 territory: []           # Location slugs they control
-influence: []           # Location slugs where they have influence (but don't control)
 
 # =============================================================================
 # Relationships
@@ -28,8 +26,6 @@ influence: []           # Location slugs where they have influence (but don't co
 allies: []              # Allied faction slugs
 enemies: []             # Enemy faction slugs
 
-parentOrganization: ""  # If this is a chapter/branch of larger org
-subsidiaries: []        # Sub-organizations
 
 relationships: []
 # More nuanced relationships:
@@ -51,12 +47,10 @@ goals: []
 # - "Control all trade in the region"
 # - "Awaken the sleeping god"
 
-methods: []
 # How do they achieve their goals?
 # - "Bribery and political manipulation"
 # - "Assassination of rivals"
 
-resources: []
 # What resources do they have?
 # - "Vast treasury"
 # - "Network of spies"
@@ -65,7 +59,6 @@ resources: []
 # =============================================================================
 # Secrets
 # =============================================================================
-secrets: []
 # GM-only information:
 # - "The leader is actually undead"
 # - "They're secretly funded by the BBEG"
@@ -73,8 +66,8 @@ secrets: []
 # =============================================================================
 # Tracking
 # =============================================================================
-firstAppearance: ""     # Session slug
-lastAppearance: ""
+# firstAppearance: ""     # Session slug
+# lastAppearance: ""
 tags: []                # Useful: ally, enemy, patron, mysterious
 
 visibility: public

@@ -7,19 +7,27 @@ most important thing about this project: it exists to make Tuesdays better.
 
 - Read [AGENTS.md](AGENTS.md). It is short, and the first section matters.
   If you work with an AI assistant, it will read the same file.
-- You need [Rust](https://rustup.rs) and git. Nothing else: no accounts, no
-  keys, no cloud access.
+- You need [Rust](https://rustup.rs), git, and a GitHub account that Bryan
+  has added to the repo. The [GitHub CLI](https://cli.github.com) makes
+  signing in painless (`gh auth login`). Nothing else: no keys, no cloud
+  access.
 
 ```bash
-git clone git@github.com:lexicone42/eternaltuesday.git
+gh repo clone lexicone42/eternaltuesday      # the GitHub CLI; or:
+# git clone https://github.com/lexicone42/eternaltuesday.git
 cd eternaltuesday
 cargo test --workspace
 cargo run --release -p site-gen -- --out dist-rusty
 python3 -m http.server -d dist-rusty 8000    # then open http://localhost:8000
 ```
 
-The first build takes a few minutes. After that the site rebuilds in about
-a second.
+The first build compiles everything and takes around ten minutes. After
+that the site rebuilds in about a second.
+
+New pages start from a template: copy one from `content/_templates/` into
+the matching folder, fill it in, and run
+`cargo test -p site-gen --test content_integrity`. It tells you exactly
+which field or cross-reference it does not like.
 
 ## Making a change
 

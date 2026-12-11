@@ -31,8 +31,8 @@ maxCharges: null        # Maximum charges
 # =============================================================================
 # Ownership
 # =============================================================================
-currentOwner: ""        # Character slug of current owner
-location: ""            # Location slug if not owned by anyone
+# currentOwner: ""        # Character slug of current owner
+# location: ""            # Location slug if not owned by anyone
 
 ownershipHistory: []
 # Example:
@@ -73,8 +73,8 @@ relationships: []
 # =============================================================================
 # Tracking
 # =============================================================================
-firstAppearance: ""     # Session slug where first found/mentioned
-lastAppearance: ""
+# firstAppearance: ""     # Session slug where first found/mentioned
+# lastAppearance: ""
 tags: []                # Useful: cursed, sentient, legendary, quest-item
 
 visibility: public      # gm-only to hide from players

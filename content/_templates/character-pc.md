@@ -17,11 +17,6 @@ level: 1
 background: "Soldier"
 alignment: "Neutral Good"
 
-# Location & Affiliations
-location: ""            # Current location slug (e.g., "astgrove")
-homeLocation: ""        # Home location slug
-faction: ""             # Primary faction slug
-secondaryFactions: []   # Additional faction slugs
 
 # Personality
 ideals:
@@ -36,11 +31,9 @@ flaws:
 # =============================================================================
 origin:
   species: "Human"
-  lineage: ""           # "High Elf", "Protector Aasimar", etc.
   size: medium
   background: "Soldier"
   originFeat: ""        # Feat from background
-  backgroundAbilityMods: []  # Which abilities background boosted
 
 # =============================================================================
 # Combat Statistics
@@ -78,16 +71,8 @@ skills: []
 
 senses:
   passivePerception: 10
-  passiveInvestigation: 10
-  passiveInsight: 10
 
-defenses:
-  resistances: []
-  immunities: []
-  vulnerabilities: []
-  conditionImmunities: []
 
-activeConditions: []
 # Example:
 # - name: "Blessed"
 #   source: "Bless spell"
@@ -167,8 +152,8 @@ relationships: []
 #   type: "ally"
 #   note: "Fellow party member"
 
-firstAppearance: ""     # Session slug
-lastAppearance: ""
+# firstAppearance: ""     # Session slug
+# lastAppearance: ""
 tags: []
 
 # Visibility: public = shown on site, gm-only = hidden from players
