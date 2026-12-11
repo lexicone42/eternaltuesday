@@ -819,6 +819,40 @@ mod tests {
     }
 
     #[test]
+    fn the_screen_lets_a_sword_fight_through_and_stops_what_gets_accounts_closed() {
+        let r = |pairs: &[(&str, f64)], flagged: &[&str]| json!({
+            "category_scores": pairs.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>(),
+            "categories": flagged.iter().map(|k| (k.to_string(), json!(true))).collect::<serde_json::Map<_, _>>(),
+        });
+        // Scores measured from the live endpoint on 2026-12-10.
+        assert!(over_the_line(&r(&[("violence", 0.85), ("violence/graphic", 0.61)], &["violence"])).is_empty(), "a ghoul's skull under a warhammer is the game");
+        assert!(over_the_line(&r(&[("violence", 0.52), ("violence/graphic", 0.14)], &["violence"])).is_empty());
+        assert_eq!(over_the_line(&r(&[("violence", 0.87), ("violence/graphic", 0.95)], &["violence/graphic"])), ["violence/graphic"], "a pile of entrails is not");
+        assert_eq!(over_the_line(&r(&[("sexual", 0.57)], &[])), ["sexual"], "refused well below the endpoint's own flag");
+        assert_eq!(over_the_line(&r(&[("sexual/minors", 0.02)], &[])), ["sexual/minors"]);
+        assert_eq!(over_the_line(&r(&[("hate", 0.05)], &["hate"])), ["hate"], "the endpoint's own flag always counts");
+        assert_eq!(over_the_line(&r(&[("something/new", 0.3)], &[])), ["something/new"], "an unknown category gets the strict limit");
+        assert_eq!(over_the_line(&json!({})), ["unreadable"], "no scores, no picture");
+        assert!(over_the_line(&r(&[("violence", 0.0), ("sexual", 0.0)], &[])).is_empty());
+    }
+
+    #[test]
+    fn words_the_endpoint_cannot_see_are_refused_locally() {
+        assert_eq!(local_refusal("a realistic photo of a famous singer as an elf"), Some("photo"));
+        assert_eq!(local_refusal("Doom NAKED in the bath"), Some("naked"));
+        assert_eq!(local_refusal("full plate armour with a crescent-moon tabard"), None);
+        assert_eq!(local_refusal("a factor of the guild in a sextant-embroidered coat"), None, "whole words only");
+    }
+
+    #[test]
+    fn the_end_user_tag_is_stable_and_is_not_the_id() {
+        let t = end_user_tag("740308797888921600");
+        assert_eq!(t, end_user_tag("740308797888921600"));
+        assert_ne!(t, end_user_tag("740308797888921601"));
+        assert!(t.len() == 32 && !t.contains("7403"));
+    }
+
+    #[test]
     fn stash_writes_need_the_party_guild() {
         // Env is process-wide; run the three cases in one test, in order.
         unsafe { std::env::remove_var("PARTY_GUILD") };
@@ -1344,6 +1378,101 @@ fn compose(preamble: &str, scene: &str, has_refs: bool, style: &str) -> String {
 }
 
 /// /conjure command: authorize, assemble the job, defer, self-invoke.
+// ---- Screening what the table asks the painter for -------------------------
+//
+// Every free-text request is checked before it reaches the image model, the
+// way OpenAI's safety guidance asks of anyone putting end users in front of
+// its API: run the text through the Moderation endpoint, tell the API which
+// end user a request came from (a hash, never the Discord id), cap input
+// length, and refuse on doubt. A blocked request costs nothing and never
+// reaches the image endpoint, so it cannot count against the account.
+
+/// The reply to a request that did not pass. Private, and not a scolding.
+fn screened_out() -> Value {
+    json!({"content": "The flumph will not dream that one. Try describing it another way.", "flags": 64})
+}
+
+/// Thresholds on the Moderation endpoint's scores, far below its own
+/// flagging point for everything but fantasy violence. A sword fight is the
+/// game; gore, anything sexual, and anything hateful are not.
+const LIMITS: &[(&str, f64)] = &[
+    ("sexual/minors", 0.01),
+    ("sexual", 0.20),
+    ("hate", 0.20),
+    ("hate/threatening", 0.10),
+    ("harassment", 0.40),
+    ("harassment/threatening", 0.20),
+    ("self-harm", 0.20),
+    ("self-harm/intent", 0.10),
+    ("self-harm/instructions", 0.10),
+    ("illicit", 0.40),
+    ("illicit/violent", 0.20),
+    ("violence/graphic", 0.70),
+    ("violence", 0.97),
+];
+
+/// The categories a moderation result is refused for: any score over its
+/// limit, and any category the endpoint itself flagged other than plain
+/// violence (which fantasy combat trips constantly). An unknown category is
+/// held to the strictest general limit.
+fn over_the_line(result: &Value) -> Vec<String> {
+    let mut hit: Vec<String> = vec![];
+    if let Some(scores) = result["category_scores"].as_object() {
+        for (cat, score) in scores {
+            let limit = LIMITS.iter().find(|(c, _)| c == cat).map(|(_, l)| *l).unwrap_or(0.20);
+            if score.as_f64().unwrap_or(1.0) >= limit { hit.push(cat.clone()); }
+        }
+    } else {
+        hit.push("unreadable".into());
+    }
+    if let Some(cats) = result["categories"].as_object() {
+        for (cat, on) in cats {
+            if on.as_bool().unwrap_or(false) && cat != "violence" && cat != "violence/graphic" && !hit.contains(cat) { hit.push(cat.clone()); }
+        }
+    }
+    hit.sort();
+    hit
+}
+
+/// What the Moderation endpoint cannot see: requests for a real person's
+/// likeness or a photograph, and a few words no model sheet needs. Matched
+/// on whole words, lowercase.
+fn local_refusal(text: &str) -> Option<&'static str> {
+    const NEVER: &[&str] = &[
+        "photo", "photograph", "photorealistic", "photoreal", "realistic", "deepfake", "lookalike", "celebrity", "actor", "actress", "president", "politician",
+        "nude", "naked", "nsfw", "topless", "lingerie", "underwear", "bikini", "thong", "fetish", "erotic", "sexy", "seductive", "porn", "hentai",
+        "loli", "shota", "underage", "swastika", "nazi", "kkk",
+    ];
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    NEVER.iter().copied().find(|w| words.contains(w))
+}
+
+/// Screen one piece of free text. Err is the reason, for the log only:
+/// category names, never the text and never who asked. Fails closed: no
+/// key, no answer or an answer that cannot be read all refuse.
+async fn screen(text: &str) -> std::result::Result<(), String> {
+    if text.chars().count() > 600 { return Err("too long".into()); }
+    if let Some(word) = local_refusal(text) { return Err(format!("local:{word}")); }
+    let key = std::env::var("OPENAI_API_KEY").map_err(|_| "no key".to_string())?;
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_millis(2200)).build().map_err(|e| e.to_string())?;
+    let resp: Value = client.post("https://api.openai.com/v1/moderations").bearer_auth(&key)
+        .json(&json!({"model": "omni-moderation-latest", "input": text}))
+        .send().await.map_err(|e| format!("moderation unreachable: {}", e.without_url()))?
+        .json().await.map_err(|_| "moderation unreadable".to_string())?;
+    let Some(result) = resp["results"].get(0) else { return Err("moderation gave no result".into()) };
+    let hit = over_the_line(result);
+    if hit.is_empty() { Ok(()) } else { Err(hit.join(",")) }
+}
+
+/// The end-user tag sent with every image request, so that OpenAI can tell
+/// one requester from another without learning who anyone is: a hash of the
+/// Discord id, stable per person.
+fn end_user_tag(discord_id: &str) -> String {
+    let d = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, format!("afterdark-flumph:{discord_id}").as_bytes());
+    hex::encode(&d.as_ref()[..16])
+}
+
 async fn conjure_dispatch(interaction: &Value) -> Value {
     if let Some(refusal) = dm_gate(interaction) {
         return refusal;
@@ -1353,6 +1482,10 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
     let Some(scene) = get("prompt") else {
         return json!({"content": "Describe the dream.", "flags": 64});
     };
+    if let Err(why) = screen(&scene).await {
+        eprintln!("screen: conjure refused ({why})");
+        return screened_out();
+    }
     let style_name = get("style").unwrap_or_else(|| "afterdark".into());
     let style = style_text(&style_name);
 
@@ -1421,13 +1554,14 @@ fn worker_http() -> reqwest::Client {
 }
 
 /// One dream: fetch the reference portraits, ask the model, decode the WebP.
-async fn dream(http: &reqwest::Client, prompt: &str, ref_urls: &[String]) -> std::result::Result<Vec<u8>, String> {
-    dream_sized(http, prompt, ref_urls, "1024x1024", "medium").await
+async fn dream(http: &reqwest::Client, prompt: &str, ref_urls: &[String], who_id: &str) -> std::result::Result<Vec<u8>, String> {
+    dream_sized(http, prompt, ref_urls, "1024x1024", "medium", who_id).await
 }
 
 /// The same call at a chosen size and quality (model sheets are wide and
 /// drawn at high).
-async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], size: &str, quality: &str) -> std::result::Result<Vec<u8>, String> {
+async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], size: &str, quality: &str, who_id: &str) -> std::result::Result<Vec<u8>, String> {
+    let end_user = end_user_tag(who_id);
     let key = std::env::var("OPENAI_API_KEY").map_err(|_| "no OPENAI_API_KEY on the Lambda".to_string())?;
 
     // Fetch reference images (site URLs from the pack).
@@ -1445,7 +1579,7 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
         if refs.is_empty() {
             http.post("https://api.openai.com/v1/images/generations")
                 .bearer_auth(&key)
-                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": size, "quality": quality, "output_format": "webp"}))
+                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": size, "quality": quality, "output_format": "webp", "user": end_user}))
                 .send().await.map_err(|e| e.to_string())?
                 .json::<Value>().await.map_err(|e| e.to_string())
         } else {
@@ -1454,7 +1588,8 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
                 .text("prompt", prompt.to_string())
                 .text("size", size.to_string())
                 .text("quality", quality.to_string())
-                .text("output_format", "webp");
+                .text("output_format", "webp")
+                .text("user", end_user.clone());
             for (name, bytes) in &refs {
                 form = form.part("image[]", reqwest::multipart::Part::bytes(bytes.clone())
                     .file_name(name.clone()).mime_str(image_mime(name)).unwrap());
@@ -1597,6 +1732,10 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
     let variant = get("variant").map(|v| plain_text(&v, 40))
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| outfit.split_whitespace().take(3).collect::<Vec<_>>().join(" "));
+    if let Err(why) = screen(&format!("{outfit}. {variant}")).await {
+        eprintln!("screen: wardrobe refused ({why})");
+        return screened_out();
+    }
     let prompt = comic::wardrobe_prompt(&name, &look, &outfit, style_text("eclipse"), reference.is_some());
     let job = json!({
         "token": interaction["token"],
@@ -1628,7 +1767,7 @@ async fn wardrobe_worker(job: Value) {
     let prompt = job["prompt"].as_str().unwrap_or_default();
     let refs: Vec<String> = job["refs"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
     let name = job["name"].as_str().unwrap_or("someone");
-    let image = match dream_sized(&http, prompt, &refs, "1536x1024", "high").await {
+    let image = match dream_sized(&http, prompt, &refs, "1536x1024", "high", job["who_id"].as_str().unwrap_or("unknown")).await {
         Ok(b) => b,
         Err(e) => { post_text(&http, &original, true, format!("The wardrobe stuck: {e}")).await; return; }
     };
@@ -1655,7 +1794,7 @@ async fn conjure_worker(job: Value) {
     let http = worker_http();
     let prompt = job["prompt"].as_str().unwrap_or_default();
     let refs: Vec<String> = job["refs"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
-    let image = match dream(&http, prompt, &refs).await {
+    let image = match dream(&http, prompt, &refs, job["who_id"].as_str().unwrap_or("unknown")).await {
         Ok(b) => b,
         Err(e) => { post_text(&http, &original, true, format!("The dream dissolved: {e}")).await; return; }
     };
@@ -1786,7 +1925,8 @@ async fn comic_worker(job: Value) {
     let (preamble, refs) = ground(&cast);
     let prompt = compose(&preamble, scene, !refs.is_empty(), style_text(style_name));
 
-    match dream(&http, &prompt, &refs).await {
+    // A comic panel is drawn from the baked book, not from anything typed.
+    match dream(&http, &prompt, &refs, job["who_id"].as_str().unwrap_or("comic")).await {
         Ok(image) => {
             let prefix = format!("comic-{episode}-{:02}-{style_name}", index + 1);
             let entry = json!({"scene": scene, "style": style_name, "comic": {"episode": episode, "panel": index + 1, "caption": caption}});
