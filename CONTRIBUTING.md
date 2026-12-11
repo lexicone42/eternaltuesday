@@ -27,7 +27,9 @@ a second.
 2. Change things. Rebuild and look at the result in your browser.
 3. `cargo test --workspace`
 4. Commit, push the branch, open a pull request.
-5. Bryan reviews and merges. The site and the bot update a few minutes later.
+5. A check runs the tests and builds the site. It has to pass before a
+   merge; the first run on a branch can take ten minutes.
+6. Bryan merges. The site and the bot update a few minutes later.
 
 Please do not push to `main` directly. It is the live site.
 
