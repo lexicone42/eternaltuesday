@@ -27,18 +27,24 @@ repo is read by players.**
 3. **The DM's words are the DM's.** Session recaps and their captions are
    kept verbatim. Fix a typo only if the DM asks. A player's words about
    their own character (backstory, farewells) are theirs in the same way.
-4. **Be kind in anything a player will read.** Sheet audits, tips and bot
+4. **A character's secrets belong to their player.** Everyone at the table
+   reads this repo. Private plans, hidden motives and anything a player and
+   the DM are keeping from the party do not go in it, in any form: no
+   content, no comments, no test data, no hints "for later". If someone
+   tells you one, keep it out of every file and every commit message. Do
+   not go looking for another player's secrets, and do not guess at them.
+5. **Be kind in anything a player will read.** Sheet audits, tips and bot
    replies never score, rank or shame anyone. Advice about one person's sheet
    is private to them unless they choose to share it.
-5. **Secrets never touch the repo, a command line, a log or a chat.**
+6. **Credentials never touch the repo, a command line, a log or a chat.**
    You do not need any secret to build, test or preview. If a task seems to
    need an API key, a Discord token or AWS access, stop and ask the repo
    owner. Never ask anyone to paste a credential into a conversation.
-6. **Do not push to `main`.** `main` deploys to the live site and bot.
+7. **Do not push to `main`.** `main` deploys to the live site and bot.
    Work on a branch and open a pull request (see "How to contribute").
-7. **Do not log people.** The bot records which command ran, never who ran
+8. **Do not log people.** The bot records which command ran, never who ran
    it or what a private reply said. Public files carry no Discord identities.
-8. **Things that are banned on purpose:** counters for torches, oil or lamp
+9. **Things that are banned on purpose:** counters for torches, oil or lamp
    fuel; renaming the character slug `rhylfryn`; deleting anything under the
    `conjured/`, `_lambda/` or `comics/*/print/` storage prefixes.
 
