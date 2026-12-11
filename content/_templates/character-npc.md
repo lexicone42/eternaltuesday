@@ -1,7 +1,7 @@
 ---
 # =============================================================================
 # NPC Template
-# Copy this file to: src/content/campaign/characters/[npc-slug].md
+# Copy this file to: content/characters/[npc-slug].md
 # =============================================================================
 
 name: "NPC Name"

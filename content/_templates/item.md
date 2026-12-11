@@ -1,7 +1,7 @@
 ---
 # =============================================================================
 # Item Template
-# Copy this file to: src/content/campaign/items/[item-slug].md
+# Copy this file to: content/items/[item-slug].md
 # =============================================================================
 
 name: "Item Name"

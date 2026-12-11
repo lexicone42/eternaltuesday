@@ -1,7 +1,7 @@
 ---
 # =============================================================================
 # Location Template
-# Copy this file to: src/content/campaign/locations/[location-slug].md
+# Copy this file to: content/locations/[location-slug].md
 # =============================================================================
 
 name: "Location Name"

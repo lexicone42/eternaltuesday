@@ -1,61 +1,75 @@
 # Eternal Tuesday
 
-The table and its campaigns. First up: **The Afterdark**
-(`ondergang.eternaltuesday.com`) — an 1,100-page campaign codex, forged in Rust
-end to end.
+A D&D table's workshop. The campaign is **The Afterdark**, and this repo is
+everything around it: the campaign site, the Discord bot, the comic books,
+and the tools that keep them honest. Rust end to end.
+
+**[ondergang.eternaltuesday.com](https://ondergang.eternaltuesday.com)**
+
+> New here? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Working with an
+> AI assistant? It should read [AGENTS.md](AGENTS.md) first, and so should you.
+
+## What is in here
+
+| | |
+|---|---|
+| **The site** | About 1,200 pages built from markdown in about a second: the chronicle of every session, the party, locations and factions, a spellbook and rules glossary, music, and a darkness clock. |
+| **The flumph** | The table's Discord bot. Looks up spells and lore, reads live character sheets, sends letters from the Eaglesnout Academy about what your level still has to give, and dreams pictures. |
+| **The comics** | Each session retold as a comic book, drawn from a script with the DM's own words as captions. Read them on the site, print them, or watch them as a film. |
+| **The live table** | Character sheets that track hit points, spell slots and rests during play, with a board for the DM. |
+
+## Quick start
+
+You need [Rust](https://rustup.rs). No accounts, keys or cloud access.
+
+```bash
+cargo test --workspace                               # everything, including the content gates
+cargo run --release -p site-gen -- --out dist-rusty  # build the site
+python3 -m http.server -d dist-rusty 8000            # preview at http://localhost:8000
+```
 
 ## Layout
 
 ```
-content/           The campaign: characters, locations, factions, spells,
-                   glossary, monsters, magic-items (typed markdown; strict
-                   serde schemas validate every file at build time)
-public/            Audio (character themes, the anthem), portraits, favicon
+content/     The campaign as typed markdown: characters, sessions, locations,
+             factions, spells, glossary, comic scripts. Strict schemas check
+             every file, so a typo'd spell name fails the build.
+public/      Portraits, audio, and the drawn comic pages
 crates/
-  site-gen         The static site generator (serde + maud + pulldown-cmark).
-                   1,099 pages in ~400ms. `cargo run --bin site-gen`
-  sheet            The interactive character sheet (Leptos -> WASM), live at
-                   /sheet/ — rules as a property-tested pure state machine
-  deploy           Infrastructure as typed Rust: synthesizes the CloudFormation
-                   stack, deploys it, ETag-syncs content, invalidates the edge.
-                   One binary replaces CDK + AWS CLI + jq.
-  ddb-import       D&D Beyond character -> markdown stub (`cargo run -p ddb-import <url>`)
-  srd-import       SRD reference content -> markdown (bestiary, magic items)
-apps/
-  afterdark-infra  The one deliberate CDK remnant: the GitHub OIDC deploy-role
-                   stack (rare manual deploys only)
-.github/workflows/
-  deploy-afterdark.yml  PROD: test-gated, pure-Rust pipeline (push to main)
-  cache-keepalive.yml   twice-weekly cache touch + cargo-audit sweep
-  deploy-oidc.yml       the GitHub OIDC deploy role (rare, manual)
+  site-gen       The static site generator
+  flumph         The Discord bot
+  academy        Sheet audits against the 2024 rules tables
+  comic          Comic script -> lettered pages, print PDFs, motion comics
+  sheet          The interactive character sheet (Leptos -> WASM)
+  sheet-model    The sheet's rules: a pure, property-tested state machine
+  api            The live table's backend
+  deploy         Infrastructure and deploys as one typed Rust CLI
+  ddb-import     D&D Beyond character -> markdown
+  ...            and a handful of smaller tools
+docs/        Design notes and runbooks
 ```
 
-## Develop
+## How changes ship
 
-```bash
-cargo test                      # property tests + content-integrity deploy gates
-cargo run --bin site-gen        # build the site -> dist-rusty/
-(cd crates/sheet && trunk serve)  # iterate on the interactive sheet
-```
+Work happens on branches and arrives by pull request. Every pull request
+runs the full test suite and builds the site. Merging to `main` deploys:
+the content gates run first, and a dead cross-reference or a broken schema
+**blocks the deploy**.
 
-## Deploy
+## The house rules
 
-Pushes to `main` touching `content/`, `public/`, or `crates/` run the prod
-pipeline: `cargo test` (a typo'd spell name or dead cross-reference **blocks
-the deploy**) → `site-gen` → `trunk` → the `deploy` binary.
+Three of them, in short. [AGENTS.md](AGENTS.md) has the rest.
 
-## Content pipeline
+- **No spoilers.** The site holds only what the table has seen.
+- **The DM's words stay the DM's.** Recaps are kept as written.
+- **Kind to players.** Nothing here scores or shames anyone.
 
-- Character sheets import from D&D Beyond (`cargo run -p ddb-import <url> --write`)
-  when the owner sets the sheet to Public.
-- SRD reference (334 monsters, 262 magic items, 303 spells, 171 rules terms) is
-  committed markdown with honest provenance labels; `srd-import` re-sources it.
-- SRD content is used under
-  [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) — attribution on the
-  reference page.
+## Credits and licences
 
-## History
+Reference content (monsters, magic items, spells, rules terms) is from the
+D&D 5e SRD 5.1 under
+[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), with attribution
+on the reference page. The comic lettering fonts are Comic Neue and Bangers
+under the SIL Open Font License. Everything else belongs to the table.
 
-Born as an Astro teaser (2026-07-07), rewritten in Rust and cut over to prod
-two days later. The Astro app served honorably and was retired 2026-07-09;
-`git log` remembers. The flumph is not in the SRD and remains at large.
+Born as an Astro teaser in July 2026 and rewritten in Rust two days later.

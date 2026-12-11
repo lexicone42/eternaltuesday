@@ -1,7 +1,7 @@
 ---
 # =============================================================================
 # Enemy Template
-# Copy this file to: src/content/campaign/enemies/[enemy-slug].md
+# Copy this file to: content/enemies/[enemy-slug].md
 # =============================================================================
 
 name: "Enemy Name"

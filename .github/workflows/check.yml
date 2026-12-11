@@ -1,0 +1,29 @@
+name: Check
+
+# Every pull request: the full test suite and a site build. No secrets, no
+# cloud access, nothing deployed. Deploys happen only from main.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and build the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: afterdark-check
+          cache-on-failure: true
+      - run: cargo test --workspace
+      - run: cargo run --release -p site-gen -- --out dist-rusty
+      - name: JavaScript parses
+        run: for f in crates/site-gen/assets/*.js; do node --check "$f"; done

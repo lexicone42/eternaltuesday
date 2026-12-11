@@ -1,7 +1,7 @@
 ---
 # =============================================================================
 # Faction Template
-# Copy this file to: src/content/campaign/factions/[faction-slug].md
+# Copy this file to: content/factions/[faction-slug].md
 # =============================================================================
 
 name: "Faction Name"

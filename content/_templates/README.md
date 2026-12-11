@@ -13,30 +13,30 @@ Quick-start templates for creating new campaign entities.
 
 | Template | Use For | Copy To |
 |----------|---------|---------|
-| `character-pc.md` | Player Characters | `campaign/characters/` |
-| `character-npc.md` | NPCs, allies, contacts | `campaign/characters/` |
-| `enemy.md` | Monsters, villains, bosses | `campaign/enemies/` |
-| `item.md` | Weapons, armor, magic items | `campaign/items/` |
-| `location.md` | Cities, dungeons, regions | `campaign/locations/` |
-| `faction.md` | Organizations, cults, guilds | `campaign/factions/` |
+| `character-pc.md` | Player Characters | `content/characters/` |
+| `character-npc.md` | NPCs, allies, contacts | `content/characters/` |
+| `enemy.md` | Monsters, villains, bosses | `content/enemies/` |
+| `item.md` | Weapons, armor, magic items | `content/items/` |
+| `location.md` | Cities, dungeons, regions | `content/locations/` |
+| `faction.md` | Organizations, cults, guilds | `content/factions/` |
 
 ## Quick Create Commands
 
 ```bash
 # Create a new NPC
-cp src/content/_templates/character-npc.md src/content/campaign/characters/new-npc.md
+cp content/_templates/character-npc.md content/characters/new-npc.md
 
 # Create a new enemy
-cp src/content/_templates/enemy.md src/content/campaign/enemies/new-enemy.md
+cp content/_templates/enemy.md content/enemies/new-enemy.md
 
 # Create a new item
-cp src/content/_templates/item.md src/content/campaign/items/new-item.md
+cp content/_templates/item.md content/items/new-item.md
 
 # Create a new location
-cp src/content/_templates/location.md src/content/campaign/locations/new-location.md
+cp content/_templates/location.md content/locations/new-location.md
 
 # Create a new faction
-cp src/content/_templates/faction.md src/content/campaign/factions/new-faction.md
+cp content/_templates/faction.md content/factions/new-faction.md
 ```
 
 ## Draft Workflow

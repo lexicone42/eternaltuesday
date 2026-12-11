@@ -361,3 +361,31 @@ fn the_realm_beyond_the_mists_is_never_named() {
     }
     assert!(leaks.is_empty(), "the Mists parted early:\n{}", leaks.join("\n"));
 }
+
+/// The same line, held across the whole repository: code, comments, docs,
+/// scripts and file names, now that the players and their assistants work
+/// here too. These are FNV-1a hashes of the words, so nothing in this file
+/// spells them. If this fails, a word on the list is in the file it names:
+/// take the word out, do not weaken the test.
+#[test]
+fn nor_is_it_named_anywhere_else_in_the_repository() {
+    const UNSPOKEN: [u64; 5] = [0x2795ad806b00ee95, 0x2b2fa7d8d39885ef, 0xc32aaa699020dba2, 0xd4ba7af02c824ff6, 0x4444cc35d2961481];
+    fn fnv(word: &str) -> u64 {
+        word.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let skip = ["target", "node_modules", "dist-rusty", ".git", "cdk.out"];
+    let mut read = 0;
+    for entry in walkdir::WalkDir::new(&root).into_iter().filter_entry(|e| !skip.contains(&e.file_name().to_str().unwrap_or(""))) {
+        let Ok(entry) = entry else { continue };
+        if !entry.file_type().is_file() { continue; }
+        // File names count too.
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        let text = std::fs::read_to_string(entry.path()).unwrap_or_default().to_lowercase();
+        read += 1;
+        for word in name.split(|c: char| !c.is_alphabetic()).chain(text.split(|c: char| !c.is_alphabetic())) {
+            assert!(word.is_empty() || !UNSPOKEN.contains(&fnv(word)), "{}: names what lies beyond the Mists", entry.path().display());
+        }
+    }
+    assert!(read > 500, "the walk found only {read} files; is the root right?");
+}

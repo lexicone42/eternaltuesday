@@ -1,7 +1,7 @@
 ---
 # =============================================================================
 # Player Character Template
-# Copy this file to: src/content/campaign/characters/[character-slug].md
+# Copy this file to: content/characters/[character-slug].md
 # =============================================================================
 
 name: "Character Name"
