@@ -146,7 +146,7 @@ theirs and the Darkness Clock goes live for them.
    URL** (General Information) — Discord PINGs it and should turn green.
 4. Register the slash commands (global; ~1h to propagate):
    ```bash
-   cargo run --release -p flumph -- register --app-id <APP_ID> --bot-token <TOKEN>
+   scripts/ship-bot.sh --register   # reads the token from the clipboard; never pass it as an argument
    ```
 5. Invite it: OAuth2 → URL Generator → scope `applications.commands` (no bot
    permissions needed) → open the URL, pick the server.

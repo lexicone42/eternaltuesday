@@ -12,7 +12,7 @@
 //!
 //! Commands: /spell <name> · /lore <term> · /entity <name>
 //!
-//! Local mode: `flumph register --app-id <id> --bot-token <token>` PUTs the
+//! Local mode: `DISCORD_BOT_TOKEN=... flumph register --app-id <id>` PUTs the
 //! command definitions to Discord (global commands; ~1h to propagate).
 
 use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
@@ -483,7 +483,11 @@ async fn register(args: &[String]) -> Result<(), Error> {
             .ok_or_else(|| Error::from(format!("missing {name}")))
     };
     let app_id = get("--app-id")?;
-    let token = get("--bot-token")?;
+    // The token comes from the environment, never the command line: an
+    // argument is visible in the process list and is echoed by `cargo run`.
+    let token = std::env::var("DISCORD_BOT_TOKEN").ok().filter(|t| !t.trim().is_empty())
+        .ok_or_else(|| Error::from("DISCORD_BOT_TOKEN is not set (the token is never passed as an argument)"))?;
+    if args.iter().any(|a| a == "--bot-token") { return Err(Error::from("--bot-token is gone: put the token in DISCORD_BOT_TOKEN")); }
 
     let opt = |desc: &str| json!([{ "type": 3, "name": "name", "description": desc, "required": true, "autocomplete": true }]);
     // integration_types: 0 = guild install, 1 = USER install (works in servers

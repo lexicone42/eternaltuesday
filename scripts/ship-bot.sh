@@ -44,8 +44,14 @@ if [ "${1:-}" = "--register" ]; then
     MT*) ;;
     *) echo "   the clipboard does not hold a bot token (they start with MT and are ~70 characters)"; echo "   Developer Portal -> Flumph -> Bot -> Reset Token, copy, run again"; exit 1 ;;
   esac
-  cargo run --release -p flumph -- register --app-id "$APP_ID" --bot-token "$TOKEN"
+  # Build first, quietly, then run the binary itself with the token in its
+  # environment: nothing echoes a command line, and the token is in no
+  # argument list.
+  cargo build --release -q -p flumph
+  DISCORD_BOT_TOKEN="$TOKEN" target/release/flumph register --app-id "$APP_ID"
   unset TOKEN
+  # Do not leave the token on the clipboard.
+  printf '' | pbcopy
   echo "   registered; Discord can take up to an hour to show a new global command"
 fi
 echo "== done"
