@@ -415,6 +415,21 @@ fn the_keepalive_restores_the_caches_the_deploy_writes() {
         assert_eq!(d.len(), 1, "the deploy workflow should define one {cache} key");
         assert_eq!(d, k, "the keepalive's {cache} key has drifted from the deploy's");
     }
+    // The list of paths is part of a cache's identity too: the same key with
+    // a shorter list is a miss. Every list of Lambda zips, in either file,
+    // must name all three in the same order.
+    for (name, text) in [("deploy-afterdark.yml", &deploy), ("cache-keepalive.yml", &keepalive)] {
+        let lines: Vec<&str> = text.lines().map(str::trim).collect();
+        let mut lists = 0;
+        for (i, line) in lines.iter().enumerate() {
+            if *line == "target/lambda/l42-token-handler/bootstrap.zip" {
+                lists += 1;
+                assert_eq!(lines.get(i + 1), Some(&"target/lambda/api/bootstrap.zip"), "{name}:{}", i + 2);
+                assert_eq!(lines.get(i + 2), Some(&"target/lambda/flumph/bootstrap.zip"), "{name}:{}: a Lambda zip list without the bot's", i + 3);
+            }
+        }
+        assert!(lists >= 1, "{name} should list the Lambda zips");
+    }
 }
 
 /// A newcomer's first act is to copy a template. Every template must parse
