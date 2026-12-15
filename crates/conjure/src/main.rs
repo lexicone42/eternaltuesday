@@ -85,11 +85,10 @@ async fn run() -> Result<()> {
             continue;
         }
         if a.starts_with("--") {
-            if a == "--ref" {
-                if let Some(v) = all.get(i + 1) {
+            if a == "--ref"
+                && let Some(v) = all.get(i + 1) {
                     extra_refs.push(PathBuf::from(v));
                 }
-            }
             skip = true;
             continue;
         }

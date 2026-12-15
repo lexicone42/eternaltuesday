@@ -64,7 +64,7 @@ const BLEED: f64 = 9.0;
 /// in order. With `back_cover`, the blanks go before the last page so it
 /// stays on the outside.
 pub fn saddle_order(n: usize, back_cover: bool) -> Vec<(Option<usize>, Option<usize>)> {
-    let total = (n + 3) / 4 * 4;
+    let total = n.div_ceil(4) * 4;
     let page = |p: usize| -> Option<usize> {
         if back_cover && total > n {
             if p == n { return None; }
@@ -167,17 +167,17 @@ pub fn print_book(dir: &Path, book: &Book, opts: &PrintOptions) -> Result<(Vec<u
 
     // Each PDF page: a media box, a content stream, the images it uses.
     let mut page_specs: Vec<((f64, f64), String, Vec<usize>, Option<[f64; 4]>)> = vec![];
-    let summary;
-    if opts.reading {
+    
+    let summary = if opts.reading {
         let b = if opts.bleed { BLEED } else { 0.0 };
         let page = (trim.0 + 2.0 * b, trim.1 + 2.0 * b);
         for (i, (_, dims)) in images.iter().enumerate() {
             let content = place(&format!("Im{}", i + 1), *dims, page, 0.0, 0.0, opts.fill || opts.bleed);
-            let trimbox = opts.bleed.then(|| [b, b, b + trim.0, b + trim.1]);
+            let trimbox = opts.bleed.then_some([b, b, b + trim.0, b + trim.1]);
             page_specs.push((page, content, vec![i], trimbox));
         }
-        summary = format!("{} pages in reading order at {:.3}x{:.2} in{}", images.len(), trim.0 / 72.0, trim.1 / 72.0,
-            if opts.bleed { " plus 0.125 in bleed" } else { "" });
+        format!("{} pages in reading order at {:.3}x{:.2} in{}", images.len(), trim.0 / 72.0, trim.1 / 72.0,
+            if opts.bleed { " plus 0.125 in bleed" } else { "" })
     } else {
         let back_cover = book.pages.last().is_some_and(|p| p.back);
         let sides = saddle_order(images.len(), back_cover);
@@ -202,9 +202,9 @@ pub fn print_book(dir: &Path, book: &Book, opts: &PrintOptions) -> Result<(Vec<u
             page_specs.push(((sw, sh), content, used, None));
         }
         let blanks = sides.len() * 2 - images.len();
-        summary = format!("{} pages on {} {} sheets ({} sides, {} blank), duplex short-edge flip, fold in the middle",
-            images.len(), sides.len() / 2, opts.sheet.name(), sides.len(), blanks);
-    }
+        format!("{} pages on {} {} sheets ({} sides, {} blank), duplex short-edge flip, fold in the middle",
+            images.len(), sides.len() / 2, opts.sheet.name(), sides.len(), blanks)
+    };
 
     let pages_id = pdf.objects.len() + 1 + page_specs.len() * 2;
     let mut kids = vec![];

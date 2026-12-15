@@ -205,8 +205,8 @@ async fn deploy(args: &[String]) -> Result<()> {
             }
             Err(e) => return Err(format!("api stack {api_stack}: {e}").into()),
         }
-        if api_url_domain.is_some() {
-            if let Some(zip) = arg(args, "--api-lambda-zip") {
+        if api_url_domain.is_some()
+            && let Some(zip) = arg(args, "--api-lambda-zip") {
                 let function = stack_output(&client, &api_stack, "ApiHandlerNameOutput").await?;
                 let bytes = std::fs::read(&zip)?;
                 let lambda = aws_sdk_lambda::Client::new(&config);
@@ -216,7 +216,6 @@ async fn deploy(args: &[String]) -> Result<()> {
                     Err(e) => eprintln!("api code update skipped ({e}) — continuing"),
                 }
             }
-        }
     }
 
     // ---- 0c. Bot (optional): refresh the Discord bot's code, same pattern.
@@ -255,8 +254,8 @@ async fn deploy(args: &[String]) -> Result<()> {
     // this name is deleted first, because logical IDs differ — an in-place
     // update would try to REPLACE the distribution while the old one still
     // holds the domain alias (CNAMEAlreadyExists). Requires --replace-foreign.
-    if let Some(s) = status.as_deref() {
-        if s != "DELETE_COMPLETE" && !is_ours(&client, &stack).await? {
+    if let Some(s) = status.as_deref()
+        && s != "DELETE_COMPLETE" && !is_ours(&client, &stack).await? {
             if !args.iter().any(|a| a == "--replace-foreign") {
                 return Err(format!(
                     "stack {stack} exists but was not synthesized by this crate (CDK?). \
@@ -269,7 +268,6 @@ async fn deploy(args: &[String]) -> Result<()> {
             wait_settled(&client, &stack, true).await?;
             status = None;
         }
-    }
 
     match status.as_deref() {
         None | Some("DELETE_COMPLETE") => {

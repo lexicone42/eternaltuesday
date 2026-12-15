@@ -330,12 +330,11 @@ fn spell_body(desc: &str) -> String {
     for para in desc.split('\n').map(str::trim).filter(|p| !p.is_empty()) {
         if para.contains("• ") {
             let mut parts = para.split("• ").map(str::trim);
-            if let Some(lead) = parts.next() {
-                if !lead.is_empty() {
+            if let Some(lead) = parts.next()
+                && !lead.is_empty() {
                     out.push_str(lead);
                     out.push_str("\n\n");
                 }
-            }
             for item in parts.filter(|i| !i.is_empty()) {
                 out.push_str("- ");
                 out.push_str(item);
@@ -428,12 +427,11 @@ fn import_spells(out_dir: &Path) -> Result<usize> {
         let raw = fs::read_to_string(&path)?;
         let name = raw.lines().find_map(|l| l.strip_prefix("name: ")).map(|v| v.trim().trim_matches('"').to_string());
         let srd = raw.lines().any(|l| l.trim() == "source: \"SRD 5.2\"");
-        if let Some(n) = name {
-            if srd {
+        if let Some(n) = name
+            && srd {
                 srd_on_disk.insert(name_key(&n));
                 existing.insert(name_key(&n), path);
             }
-        }
     }
     let list: ListResponse = get_json("/api/2024/spells")?;
     let total = list.results.len();

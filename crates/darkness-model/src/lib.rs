@@ -103,12 +103,11 @@ pub fn apply(mut s: LightState, action: Action) -> LightState {
             }
         }
         Action::RefillLamp => {
-            if s.oil > 0 {
-                if let Some(lamp) = s.burning.iter_mut().find(|b| b.kind == SourceKind::Lamp) {
+            if s.oil > 0
+                && let Some(lamp) = s.burning.iter_mut().find(|b| b.kind == SourceKind::Lamp) {
                     s.oil -= 1;
                     lamp.remaining += LAMP_MINUTES_PER_OIL;
                 }
-            }
         }
         Action::ToggleDancingLights => {
             if let Some(i) = s.burning.iter().position(|b| b.kind == SourceKind::DancingLights) {
@@ -192,7 +191,7 @@ mod tests {
         }
     }
 
-    fn a_kind(_s: &LightState) -> () {}
+    fn a_kind(_s: &LightState) {}
 
     #[test]
     fn torch_dies_after_an_hour() {

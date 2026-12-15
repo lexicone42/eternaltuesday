@@ -139,7 +139,7 @@ pub fn pack(refs: &[(String, Vec<u8>)], max: usize) -> Result<(Vec<(String, Vec<
     }
     let mut fixed: Vec<usize> = vec![];
     if let Some(i) = refs.iter().position(|(n, _)| n == "template.png") { fixed.push(i); }
-    if let Some(i) = refs.iter().rposition(|(n, _)| n.starts_with("earlier-page-")) { if !fixed.contains(&i) { fixed.push(i); } }
+    if let Some(i) = refs.iter().rposition(|(n, _)| n.starts_with("earlier-page-")) && !fixed.contains(&i) { fixed.push(i); }
     if let Some(i) = refs.iter().position(|(n, _)| n.starts_with("style-reference")) { fixed.push(i); }
     while fixed.len() + 1 > max.max(1) { fixed.pop(); }
     let rest: Vec<usize> = (0..refs.len()).filter(|i| !fixed.contains(i)).collect();

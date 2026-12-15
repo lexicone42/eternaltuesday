@@ -303,7 +303,7 @@ async fn sheets(path: &Path, args: &[String]) -> i32 {
         return 0;
     }
     let dir = base.join("sheets");
-    if !dry { if let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1; } }
+    if !dry && let Err(e) = std::fs::create_dir_all(&dir) { eprintln!("{}: {e}", dir.display()); return 1; }
     let backend = match Backend::from_args(args) { Ok(b) => b, Err(e) => { eprintln!("{e}"); return 2 } };
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build().unwrap();
     let mut failed = 0;

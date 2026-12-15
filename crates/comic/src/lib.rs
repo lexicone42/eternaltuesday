@@ -285,18 +285,17 @@ impl Script {
         for (slug, m) in &self.cast {
             if m.name.trim().is_empty() || m.look.trim().is_empty() { errs.push(format!("cast {slug}: name and look are required")); }
             for (kind, p) in [("portrait", &m.portrait), ("sheet", &m.sheet)] {
-                if let Some(p) = p {
-                    if !p.starts_with("http://") && !p.starts_with("https://") && !base.join(p).exists() {
+                if let Some(p) = p
+                    && !p.starts_with("http://") && !p.starts_with("https://") && !base.join(p).exists() {
                         errs.push(format!("cast {slug}: {kind} {p} not found (relative to {})", base.display()));
                     }
-                }
             }
         }
         for (i, p) in self.pages.iter().enumerate() {
             let n = i + 1;
             if p.cover {
-                if p.title.as_deref().map_or(true, |t| t.trim().is_empty()) { errs.push(format!("page {n}: a cover needs a title")); }
-                if p.scene.as_deref().map_or(true, |t| t.trim().is_empty()) { errs.push(format!("page {n}: a cover needs a scene")); }
+                if p.title.as_deref().is_none_or(|t| t.trim().is_empty()) { errs.push(format!("page {n}: a cover needs a title")); }
+                if p.scene.as_deref().is_none_or(|t| t.trim().is_empty()) { errs.push(format!("page {n}: a cover needs a scene")); }
                 if !p.panels.is_empty() { errs.push(format!("page {n}: a cover has no panels")); }
             } else {
                 if p.panels.is_empty() { errs.push(format!("page {n}: no panels")); }
@@ -323,9 +322,8 @@ impl Script {
                 if panel.caption.as_deref().is_some_and(|c| c.contains('"')) { errs.push(format!("page {n} panel {k}: a caption may not contain a double quote")); }
             }
         }
-        if let Some(k) = self.pages.iter().position(|p| p.back) {
-            if k + 1 != self.pages.len() { errs.push(format!("page {}: a back cover must be the last page", k + 1)); }
-        }
+        if let Some(k) = self.pages.iter().position(|p| p.back)
+            && k + 1 != self.pages.len() { errs.push(format!("page {}: a back cover must be the last page", k + 1)); }
         errs
     }
 
@@ -496,7 +494,7 @@ impl Script {
 }
 
 fn default_rows(n: usize) -> Vec<usize> {
-    match n { 0 => vec![], 1 => vec![1], 2 => vec![1, 1], 3 => vec![1, 2], 4 => vec![2, 2], 5 => vec![2, 1, 2], 6 => vec![2, 2, 2], 7 => vec![3, 1, 3], 8 => vec![2, 3, 3], _ => { let mut v = vec![3; n / 3]; if n % 3 != 0 { v.push(n % 3); } v } }
+    match n { 0 => vec![], 1 => vec![1], 2 => vec![1, 1], 3 => vec![1, 2], 4 => vec![2, 2], 5 => vec![2, 1, 2], 6 => vec![2, 2, 2], 7 => vec![3, 1, 3], 8 => vec![2, 3, 3], _ => { let mut v = vec![3; n / 3]; if !n.is_multiple_of(3) { v.push(n % 3); } v } }
 }
 
 fn layout_sentence(rows: &[usize]) -> String {
@@ -729,7 +727,7 @@ impl Book {
             let old = existing.and_then(|b| b.pages.iter().find(|q| q.file == file));
             BookPage {
                 file, cover: p.cover, back: p.back, text, cast,
-                drawn: old.map_or(false, |o| o.drawn),
+                drawn: old.is_some_and(|o| o.drawn),
                 drawn_at: old.and_then(|o| o.drawn_at.clone()),
                 references: old.map(|o| o.references.clone()).unwrap_or_default(),
                 prompt: old.and_then(|o| o.prompt.clone()),

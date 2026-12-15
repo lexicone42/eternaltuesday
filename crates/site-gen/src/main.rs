@@ -202,7 +202,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/items/{}", e.slug), kind: "thing", text: e.meta.description.clone().unwrap_or_default() });
     }
     for e in &spells {
-        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/spells/{}", e.slug), kind: "spell", text: format!("{} {} — {}", e.meta.level_label(), e.meta.school, &e.meta.description.chars().take(140).collect::<String>()) });
+        search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/spells/{}", e.slug), kind: "spell", text: format!("{} {} — {}", e.meta.level_label(), e.meta.school, e.meta.description.chars().take(140).collect::<String>()) });
     }
     for e in &glossary {
         search.push(templates::SearchEntry { title: e.meta.name.clone(), path: format!("/glossary/{}", e.slug), kind: "rule", text: e.meta.description.chars().take(140).collect() });

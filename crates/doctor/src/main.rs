@@ -237,11 +237,10 @@ async fn state(args: &[String]) -> Result<()> {
 
     for item in items {
         let slug = item.get("slug").and_then(|v| v.as_s().ok()).cloned().unwrap_or_default();
-        if let Some(f) = &only {
-            if &slug != f {
+        if let Some(f) = &only
+            && &slug != f {
                 continue;
             }
-        }
         let version = item.get("version").and_then(|v| v.as_n().ok()).cloned().unwrap_or_default();
         let by = clean(item.get("updated_by").and_then(|v| v.as_s().ok()).map(String::as_str).unwrap_or_default());
         let st: Value = item.get("state").and_then(|v| v.as_s().ok())

@@ -96,13 +96,11 @@ fn App() -> impl IntoView {
     // reconciling to the server's authoritative state (DM edits show up live).
     Effect::new(move |_| {
         let handle = gloo_timers::callback::Interval::new(1500, move || {
-            if glance.get_untracked().is_none() {
-                if let Some(txt) = sheet_glance() {
-                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
+            if glance.get_untracked().is_none()
+                && let Some(txt) = sheet_glance()
+                    && let Ok(v) = serde_json::from_str::<serde_json::Value>(&txt) {
                         glance.set(Some(v));
                     }
-                }
-            }
             // Never revert an in-flight optimistic edit — reconcile only when
             // our action queue is empty (so external/DM changes still land).
             if sheet_pending() { return; }
@@ -768,7 +766,7 @@ fn GlanceDetails(glance: RwSignal<Option<serde_json::Value>>, dispatch: impl Fn(
                                                     <summary>
                                                         {name.clone()}
                                                         {conc.then(|| view! { <span class="spellrow__conc">" \u{25ce}"</span> })}
-                                                        {v["ritual"].as_bool().unwrap_or(false).then(|| " (ritual)")}
+                                                        {v["ritual"].as_bool().unwrap_or(false).then_some(" (ritual)")}
                                                     </summary>
                                                     <p class="spell-mini">{line}</p>
                                                     <p class="spell-mini">{summary} " " <a href=format!("/spells/{slug}") target="_blank">"full \u{2197}"</a></p>

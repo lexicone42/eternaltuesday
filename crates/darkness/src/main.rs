@@ -80,8 +80,8 @@ fn App() -> impl IntoView {
             if mode.get_untracked() != m {
                 mode.set(m);
             }
-            if m != Mode::Solo && !darkness_pending() {
-                if let Some(next) = latest_from_bridge() {
+            if m != Mode::Solo && !darkness_pending()
+                && let Some(next) = latest_from_bridge() {
                     // maybe_update: a plain update notifies every tick and
                     // rebuilds the burning list even when nothing changed.
                     clock.maybe_update(|s| {
@@ -93,7 +93,6 @@ fn App() -> impl IntoView {
                         }
                     });
                 }
-            }
         });
         tick.forget();
     });

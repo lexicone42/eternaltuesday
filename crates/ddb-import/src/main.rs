@@ -363,13 +363,11 @@ fn ability_scores(d: &Ddb) -> [i32; 6] {
         }
     }
     for m in all_modifiers(d) {
-        if m.kind.as_deref() == Some("bonus") {
-            if let Some(sub) = m.sub_type.as_deref().and_then(|s| s.strip_suffix("-score")) {
-                if let Some(i) = ABIL_FULL.iter().position(|a| *a == sub) {
+        if m.kind.as_deref() == Some("bonus")
+            && let Some(sub) = m.sub_type.as_deref().and_then(|s| s.strip_suffix("-score"))
+                && let Some(i) = ABIL_FULL.iter().position(|a| *a == sub) {
                     bonus[i] += m.value.unwrap_or(0);
                 }
-            }
-        }
     }
     std::array::from_fn(|i| base[i] + bonus[i])
 }
@@ -377,13 +375,11 @@ fn ability_scores(d: &Ddb) -> [i32; 6] {
 fn saving_throws(d: &Ddb) -> [bool; 6] {
     let mut saves = [false; 6];
     for m in all_modifiers(d) {
-        if m.kind.as_deref() == Some("proficiency") {
-            if let Some(sub) = m.sub_type.as_deref().and_then(|s| s.strip_suffix("-saving-throws")) {
-                if let Some(i) = ABIL_FULL.iter().position(|a| *a == sub) {
+        if m.kind.as_deref() == Some("proficiency")
+            && let Some(sub) = m.sub_type.as_deref().and_then(|s| s.strip_suffix("-saving-throws"))
+                && let Some(i) = ABIL_FULL.iter().position(|a| *a == sub) {
                     saves[i] = true;
                 }
-            }
-        }
     }
     saves
 }
@@ -634,7 +630,7 @@ fn to_markdown(d: &Ddb) -> String {
                 continue; // two daggers, one row
             }
             let props: Vec<&str> = def.properties.iter().flatten().filter_map(|p| p.name.as_deref()).collect();
-            let finesse = props.iter().any(|p| *p == "Finesse");
+            let finesse = props.contains(&"Finesse");
             let m = if atk == 2 || finesse { str_mod.max(dex_mod) } else { str_mod };
             let dice = def.damage.as_ref().and_then(|dd| dd.dice_string.as_deref()).unwrap_or("\u{2014}");
             let dtype = def.damage_type.clone().unwrap_or_default().to_lowercase();
@@ -792,8 +788,8 @@ fn to_markdown(d: &Ddb) -> String {
         .collect();
     if has_cur || !items.is_empty() {
         let _ = writeln!(w, "\nequipment:");
-        if let Some(c) = cur {
-            if has_cur {
+        if let Some(c) = cur
+            && has_cur {
                 let _ = writeln!(w, "  currency:");
                 for (k, v) in [("pp", c.pp), ("gp", c.gp), ("ep", c.ep), ("sp", c.sp), ("cp", c.cp)] {
                     if v > 0 {
@@ -801,7 +797,6 @@ fn to_markdown(d: &Ddb) -> String {
                     }
                 }
             }
-        }
         if !items.is_empty() {
             let _ = writeln!(w, "  mundane:");
             for (n, q) in &items {

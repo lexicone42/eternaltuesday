@@ -94,7 +94,7 @@ fn is_general_feat(name: &str) -> bool {
 
 // ---- What to suggest ----
 
-fn spell_options(class: &str, subclass: Option<&str>) -> &'static [&'static str] {
+fn spell_options(class: &str, _subclass: Option<&str>) -> &'static [&'static str] {
     match class {
         "Paladin" => &["Heroism (a fear-proof friend with temp hp each turn)", "Searing Smite (fire that keeps burning)", "Thunderous Smite (knock it prone for the whole line)", "Cure Wounds (when Lay on Hands is spent)", "Shield of Faith (+2 AC on whoever is in trouble)"],
         "Ranger" => &["Zephyr Strike (move without opportunity attacks, +1d8 on a hit)", "Goodberry (ten hit points in a pouch, for whoever is down)", "Cure Wounds (the only healing a ranger carries)", "Fog Cloud (make the dark you fight from)", "Ensnaring Strike (hold the thing Doom is hitting)", "Absorb Elements if the DM allows it"],
@@ -104,7 +104,7 @@ fn spell_options(class: &str, subclass: Option<&str>) -> &'static [&'static str]
         "Artificer" => &["Cure Wounds (an artificer heals too)", "Faerie Fire", "Grease (the doorway)", "Sanctuary", "Thunderwave"],
         "Bard" => &["Healing Word", "Dissonant Whispers", "Faerie Fire", "Heat Metal", "Shatter"],
         "Sorcerer" | "Wizard" => &["Shield", "Magic Missile", "Misty Step", "Web", "Scorching Ray"],
-        _ => match subclass { _ => &[] },
+        _ => &[],
     }
 }
 
@@ -209,11 +209,10 @@ pub fn audit(d: &Value) -> Report {
             r.findings.push(Finding { what: "prepared spells".into(), have: own_names.len(), want, options: not_had(spell_options(&class, None)).into_iter().take(4).collect() });
         }
     }
-    if let Some(want) = cantrips_known(&class, level) {
-        if cantrips.len() < want {
+    if let Some(want) = cantrips_known(&class, level)
+        && cantrips.len() < want {
             r.findings.push(Finding { what: "cantrips".into(), have: cantrips.len(), want, options: not_had(cantrip_options(&class)).into_iter().take(3).collect() });
         }
-    }
     if level >= 3 && subclass.is_none() {
         r.findings.push(Finding { what: "subclass".into(), have: 0, want: 1, options: vec![] });
     }
@@ -233,11 +232,10 @@ pub fn audit(d: &Value) -> Report {
     // Hit points below the fixed average, before Constitution.
     let die = hit_die(&class);
     let avg = die + (level - 1) * (die / 2 + 1);
-    if let Some(base) = d["baseHitPoints"].as_u64() {
-        if (base as u32) < avg {
+    if let Some(base) = d["baseHitPoints"].as_u64()
+        && (base as u32) < avg {
             r.notes.push(format!("Base hit points are {base}; the fixed average for a level {level} {class} is {avg}. If you rolled, that is the dice; if not, ask the DM about taking the average."));
         }
-    }
     r
 }
 

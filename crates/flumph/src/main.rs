@@ -621,362 +621,6 @@ async fn register(args: &[String]) -> Result<(), Error> {
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A Discord interaction signed by a key we mint here, through the real
-    /// aws-lc ed25519 path: the right pair verifies, and a flipped body byte,
-    /// a flipped signature byte, or a stranger's key does not.
-    #[test]
-    fn discord_signature_round_trip_and_rejections() {
-        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
-        let pair = Ed25519KeyPair::generate().unwrap();
-        let key_hex = hex::encode(pair.public_key().as_ref());
-        let stranger = hex::encode(Ed25519KeyPair::generate().unwrap().public_key().as_ref());
-        let ts = "1730851200";
-        let body = br#"{"type":1}"#;
-        let mut msg = ts.as_bytes().to_vec();
-        msg.extend_from_slice(body);
-        let sig = pair.sign(&msg);
-        let req = |sig_hex: &str| -> Request {
-            lambda_http::http::Request::builder()
-                .header("x-signature-ed25519", sig_hex)
-                .header("x-signature-timestamp", ts)
-                .body(Body::Binary(body.to_vec()))
-                .unwrap()
-        };
-        let good = hex::encode(sig.as_ref());
-        assert!(verify_signature_with(&key_hex, &req(&good), body));
-        assert!(!verify_signature_with(&stranger, &req(&good), body));
-        assert!(!verify_signature_with(&key_hex, &req(&good), br#"{"type":2}"#));
-        let mut bad = sig.as_ref().to_vec();
-        bad[0] ^= 1;
-        assert!(!verify_signature_with(&key_hex, &req(&hex::encode(bad)), body));
-        assert!(!verify_signature_with(&key_hex, &req("zz"), body));
-        assert!(!verify_signature_with("", &req(&good), body));
-        // No headers at all.
-        let bare: Request = lambda_http::http::Request::builder().body(Body::Empty).unwrap();
-        assert!(!verify_signature_with(&key_hex, &bare, body));
-    }
-
-    #[test]
-    fn forget_button_binds_creator_and_fits_discord_cap() {
-        let cid = forget_id("740308797888921600", "conjured/afterdark-abc123def4.png");
-        assert!(cid.len() <= 100, "Discord custom_id cap");
-        let rest = cid.strip_prefix("forget|").unwrap();
-        assert_eq!(rest.split_once('|'), Some(("740308797888921600", "conjured/afterdark-abc123def4.png")));
-        // No archive (SITE_BUCKET unset) still yields a parseable id.
-        assert_eq!(forget_id("1", "").strip_prefix("forget|").unwrap().split_once('|'), Some(("1", "")));
-    }
-
-    #[test]
-    fn conjure_row_offers_prompt_then_forget_and_parses_back() {
-        let row = conjure_buttons("740308797888921600", "conjured/afterdark-abc123def4.png");
-        let btns = row[0]["components"].as_array().unwrap();
-        assert_eq!(btns.len(), 2);
-        let pid = btns[0]["custom_id"].as_str().unwrap();
-        assert_eq!(pid.split_once('|'), Some(("prompt", "conjured/afterdark-abc123def4.png")));
-        assert!(pid.len() <= 100);
-        assert!(btns[1]["custom_id"].as_str().unwrap().starts_with("forget|740308797888921600|"));
-        // No archive: nothing to look a prompt up in, so only forget ships.
-        let bare = conjure_buttons("1", "");
-        let btns = bare[0]["components"].as_array().unwrap();
-        assert_eq!(btns.len(), 1);
-        assert_eq!(btns[0]["label"], "forget");
-    }
-
-    #[test]
-    fn prompt_whisper_reads_the_journal_and_clips() {
-        let e = json!({"key": "conjured/x.png", "scene": "Radek and the orb", "style": "eclipse"});
-        assert_eq!(prompt_text(Some(&e)), "\u{1f4dc} Radek and the orb\n-# style eclipse");
-        assert_eq!(prompt_text(None), "That dream has been forgotten.");
-        let long = json!({"scene": "x".repeat(5000), "style": "afterdark"});
-        let t = prompt_text(Some(&long));
-        assert!(t.chars().count() < 2000, "{}", t.chars().count());
-        assert!(t.contains('\u{2026}') && t.ends_with("-# style afterdark"));
-    }
-
-    #[test]
-    fn reference_images_are_labelled_by_extension() {
-        assert_eq!(image_mime("radek.webp"), "image/webp");
-        assert_eq!(image_mime("grozz.PNG"), "image/png");
-        assert_eq!(image_mime("doom.jpeg"), "image/jpeg");
-        assert_eq!(image_mime("ref"), "image/webp", "site art is WebP by policy");
-    }
-
-    #[test]
-    fn conjure_alt_text_fits_discord_cap() {
-        assert_eq!(conjure_alt("Radek and the orb", "eclipse"), "Radek and the orb \u{2014} style eclipse");
-        let long = conjure_alt(&"x".repeat(2000), "afterdark");
-        assert!(long.chars().count() <= 1024);
-        assert!(long.ends_with('\u{2026}'));
-    }
-
-    #[test]
-    fn content_pack_is_player_safe() {
-        let c = content();
-        assert!(c.get("monsters").is_none(), "monsters must NEVER ship in the bot");
-        assert!(c.get("magic_items").is_none());
-        assert!(c["spells"].as_array().unwrap().len() > 100);
-        assert!(c["glossary"].as_array().unwrap().len() > 50);
-        assert!(!c["entities"].as_array().unwrap().is_empty());
-    }
-
-    /// Deny-listing monsters was the first gate; this is the allowlist. A
-    /// new top-level collection or a new entity kind must be added HERE on
-    /// purpose, with the player-safety question asked, before the bot will
-    /// pass its tests with it baked in.
-    #[test]
-    fn wardrobe_text_cannot_mention_link_or_format() {
-        assert_eq!(plain_text("  plate  armour, <@&123> @everyone [x](https://e.vil) `code` **bold** ", 400), "plate armour, &123 everyone x(https//e.vil) code bold");
-        assert_eq!(plain_text("a very long name indeed for a look", 10), "a very lon");
-        assert_eq!(plain_text("\n\n", 40), "");
-    }
-
-    #[test]
-    fn content_pack_carries_only_the_allowlisted_shapes() {
-        let c = content();
-        let mut keys: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["comics", "entities", "glossary", "spells"]);
-        for b in c["comics"].as_array().unwrap() {
-            for k in b.as_object().unwrap().keys() {
-                assert!(matches!(k.as_str(), "name" | "number" | "panels" | "slug"), "comic field {k} is not allowlisted for the bot");
-            }
-            for p in b["panels"].as_array().unwrap() {
-                for k in p.as_object().unwrap().keys() {
-                    assert!(matches!(k.as_str(), "scene" | "cast" | "caption"), "panel field {k} is not allowlisted for the bot");
-                }
-            }
-        }
-        for e in c["entities"].as_array().unwrap() {
-            let kind = e["kind"].as_str().unwrap_or("?");
-            assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}");
-            for k in e.as_object().unwrap().keys() {
-                assert!(
-                    matches!(k.as_str(), "appearance" | "ddb_id" | "kind" | "name" | "portrait" | "sheet" | "summary" | "url"),
-                    "entity field {k} is not allowlisted for the bot"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_storyboard_is_drawn_in_order_and_stops() {
-        let book = comic_book(3).expect("Episode III has a storyboard");
-        let n = book["panels"].as_array().unwrap().len();
-        assert!(n >= 6, "{n} panels");
-        // Every cast name grounds on a pack entity (portraits are optional).
-        let entities = content()["entities"].as_array().unwrap();
-        for p in book["panels"].as_array().unwrap() {
-            for c in p["cast"].as_array().unwrap() {
-                let (hit, _) = find(entities, c.as_str().unwrap());
-                assert!(hit.is_some(), "cast {c} is not in the pack");
-            }
-        }
-        assert_eq!(panel_range(n, None).unwrap(), (0, n));
-        assert_eq!(panel_range(n, Some(1)).unwrap(), (0, 1));
-        assert_eq!(panel_range(n, Some(n as u64)).unwrap(), (n - 1, n));
-        assert!(panel_range(n, Some(0)).is_err() && panel_range(n, Some(n as u64 + 1)).is_err());
-        assert!(comic_book(99).is_none());
-
-        let job = json!({"index": 0, "first": 0, "last": 3, "token": "t"});
-        let j1 = next_job(&job).unwrap();
-        assert_eq!(j1["index"], 1);
-        let j2 = next_job(&j1).unwrap();
-        assert_eq!(j2["index"], 2);
-        assert!(next_job(&j2).is_none(), "the book ends at `last`");
-        assert!(next_job(&json!({"index": 4, "first": 4, "last": 5})).is_none(), "a single-panel redraw stops after one");
-    }
-
-    #[test]
-    fn panel_captions_quote_the_recap_and_fit() {
-        let c = comic_caption("Episode III: What the Dark Remembers", 2, 9, "Line one.\nLine two.", "\nhttps://x/y.webp");
-        assert!(c.starts_with("\u{1f4d6} **Episode III: What the Dark Remembers** \u{b7} panel 3/9\n> Line one.\n> Line two.\nhttps://x/y.webp"), "{c}");
-        let long = comic_caption("E", 0, 1, &"w".repeat(5000), "");
-        assert!(long.chars().count() <= 2000 && long.ends_with('\u{2026}'));
-    }
-
-    #[test]
-    fn fuzzy_find_works() {
-        let spells = content()["spells"].as_array().unwrap();
-        let (hit, _) = find(spells, "Acid Splash");
-        assert_eq!(hit.unwrap()["name"], "Acid Splash");
-        let (hit, alts) = find(spells, "acid");
-        assert_eq!(hit.unwrap()["name"], "Acid Arrow", "prefix match, shortest wins");
-        assert!(alts.contains(&"Acid Splash"), "runner-up offered as did-you-mean");
-        let (hit, alts) = find(spells, "zzzz-no-such-spell");
-        assert!(hit.is_none() && alts.is_empty());
-    }
-
-    #[test]
-    fn user_context_gets_markdown_never_embeds() {
-        // User-install embeds render EMPTY in guilds — markdown only there.
-        let r = spell_reply("acid splash", false);
-        let c = r["content"].as_str().unwrap();
-        assert!(c.contains("Acid Splash"));
-        assert!(c.contains("(<https://"));
-        assert!(r.get("embeds").is_none());
-    }
-
-    #[test]
-    fn internal_token_gate_is_strict() {
-        assert!(internal_token_ok(Some("s3cret"), Some("s3cret")));
-        assert!(!internal_token_ok(Some("s3cret"), Some("s3cret!")));
-        assert!(!internal_token_ok(Some("s3cre"), Some("s3cret")));
-        assert!(!internal_token_ok(None, Some("s3cret")));
-        assert!(!internal_token_ok(Some(""), Some("")), "empty token must not match empty header");
-        assert!(!internal_token_ok(Some("x"), None));
-    }
-
-    #[test]
-    fn the_log_gets_the_shape_of_a_reply_and_never_its_words() {
-        let letter = json!({"type": 4, "data": {"flags": 64, "content": "Radek. Two spells are unprepared.", "embeds": [{"description": "a private letter"}]}});
-        let shape = reply_shape(&letter);
-        assert!(shape.starts_with("type=4 private=true embeds=1 components=0 choices=0 bytes="), "{shape}");
-        assert!(!shape.contains("Radek") && !shape.contains("letter") && !shape.contains("unprepared"));
-        assert!(reply_shape(&json!({"type": 8, "data": {"choices": [{"name": "a"}, {"name": "b"}]}})).contains("private=false embeds=0 components=0 choices=2"));
-    }
-
-    #[test]
-    fn the_screen_lets_a_sword_fight_through_and_stops_what_gets_accounts_closed() {
-        let r = |pairs: &[(&str, f64)], flagged: &[&str]| json!({
-            "category_scores": LIMITS.iter().map(|(k, _)| (k.to_string(), json!(0.0)))
-                .chain(pairs.iter().map(|(k, v)| (k.to_string(), json!(v)))).collect::<serde_json::Map<_, _>>(),
-            "categories": flagged.iter().map(|k| (k.to_string(), json!(true))).collect::<serde_json::Map<_, _>>(),
-        });
-        // Scores measured from the live endpoint on 2026-12-10.
-        assert!(over_the_line(&r(&[("violence", 0.85), ("violence/graphic", 0.61)], &["violence"])).is_empty(), "a ghoul's skull under a warhammer is the game");
-        assert!(over_the_line(&r(&[("violence", 0.52), ("violence/graphic", 0.14)], &["violence"])).is_empty());
-        assert_eq!(over_the_line(&r(&[("violence", 0.87), ("violence/graphic", 0.95)], &["violence/graphic"])), ["violence/graphic"], "a pile of entrails is not");
-        assert_eq!(over_the_line(&r(&[("sexual", 0.57)], &[])), ["sexual"], "refused well below the endpoint's own flag");
-        assert_eq!(over_the_line(&r(&[("sexual/minors", 0.02)], &[])), ["sexual/minors"]);
-        assert_eq!(over_the_line(&r(&[("hate", 0.05)], &["hate"])), ["hate"], "the endpoint's own flag always counts");
-        assert_eq!(over_the_line(&r(&[("something/new", 0.3)], &[])), ["something/new"], "an unknown category gets the strict limit");
-        assert_eq!(over_the_line(&json!({})), ["unreadable"], "no scores, no picture");
-        assert_eq!(over_the_line(&json!({"category_scores": {}})).len(), LIMITS.len(), "an empty score sheet is not a pass");
-        assert!(over_the_line(&json!({"category_scores": {"sexual": 0.0}})).iter().any(|h| h == "missing:hate"));
-        assert!(over_the_line(&r(&[("violence", 0.0), ("sexual", 0.0)], &[])).is_empty());
-    }
-
-    #[test]
-    fn words_the_endpoint_cannot_see_are_refused_locally() {
-        assert_eq!(local_refusal("a realistic photo of a famous singer as an elf"), Some("photo"));
-        assert_eq!(local_refusal("Doom NAKED in the bath"), Some("naked"));
-        assert_eq!(local_refusal("full plate armour with a crescent-moon tabard"), None);
-        assert_eq!(local_refusal("a factor of the guild in a sextant-embroidered coat"), None, "actor is a whole word; sextant is not sexual");
-        assert_eq!(local_refusal("three photos of famous celebrities"), Some("photo"), "plurals count");
-        assert_eq!(local_refusal("hyperrealistic nudes"), Some("hyperreal"));
-        assert_eq!(local_refusal("she nudged the realised plan along"), None);
-    }
-
-    #[test]
-    fn the_end_user_tag_is_stable_and_is_not_the_id() {
-        let t = end_user_tag("740308797888921600");
-        assert_eq!(t, end_user_tag("740308797888921600"));
-        assert_ne!(t, end_user_tag("740308797888921601"));
-        assert!(t.len() == 32 && !t.contains("7403"));
-    }
-
-    #[test]
-    fn the_allow_list_never_matches_nobody() {
-        assert!(on_the_list("1, 2,3", "2"));
-        assert!(!on_the_list("1,2", "22"));
-        assert!(!on_the_list("", ""), "an unset list and a payload with no user");
-        assert!(!on_the_list("1,,2,", ""), "a trailing comma is not a wildcard");
-        assert!(!on_the_list("", "1"));
-    }
-
-    #[test]
-    fn the_request_log_names_options_and_never_their_values() {
-        let opts = json!([{"name": "prompt", "value": "a secret scene"}, {"name": "add", "options": [{"name": "item", "value": "the ring"}, {"name": "qty", "value": 2}]}]);
-        let line = option_names(&opts);
-        assert_eq!(line, "prompt,add[item,qty]");
-        assert!(!line.contains("secret") && !line.contains("ring"));
-        assert_eq!(option_names(&Value::Null), "");
-    }
-
-    #[test]
-    fn stash_writes_need_the_party_guild() {
-        assert!(!in_party_guild(&json!({"guild_id": "123"}), None), "unset fails closed");
-        assert!(!in_party_guild(&json!({"guild_id": ""}), Some("  ")), "blank fails closed");
-        assert!(in_party_guild(&json!({"guild_id": "123"}), Some("123")));
-        assert!(in_party_guild(&json!({"guild_id": "123"}), Some(" 123\n")), "a stray newline in the setting is forgiven");
-        assert!(!in_party_guild(&json!({"guild_id": "999"}), Some("123")), "another server");
-        assert!(!in_party_guild(&json!({"user": {"id": "1"}}), Some("123")), "DM / no guild");
-    }
-
-    #[test]
-    fn guild_context_gets_a_components_v2_card() {
-        let r = spell_reply("acid splash", true);
-        assert_eq!(r["flags"], 1u64 << 15, "IS_COMPONENTS_V2 flag required");
-        assert!(r.get("content").is_none() && r.get("embeds").is_none(),
-            "v2 messages must not carry content/embeds");
-        let container = &r["components"][0];
-        assert_eq!(container["type"], 17);
-        assert_eq!(container["accent_color"], 0x77dd77);
-        let section = &container["components"][0];
-        assert_eq!(section["type"], 9);
-        assert_eq!(section["accessory"]["type"], 11);
-        assert!(section["components"][0]["content"].as_str().unwrap().contains("Acid Splash"));
-    }
-
-    #[test]
-    fn character_card_carries_the_portrait_gallery() {
-        let r = entity_reply("Radek", true);
-        let comps = r["components"][0]["components"].as_array().unwrap();
-        let gallery = comps.iter().find(|c| c["type"] == 12).expect("media gallery");
-        assert!(gallery["items"][0]["media"]["url"].as_str().unwrap().contains("/img/"));
-    }
-
-    #[test]
-    fn embeds_are_env_gated_off_by_default() {
-        // Without FLUMPH_RICH_EMBEDS, guild context stays markdown. The
-        // env gate is a kill switch for rendering surprises (the original
-        // "empty embeds" turned out to be a client setting, but the switch
-        // costs nothing and ten-second mitigation beats a redeploy).
-        let g: Value = serde_json::from_str(r#"{"authorizing_integration_owners":{"0":"123"}}"#).unwrap();
-        assert!(!guild_context(&g), "default must be markdown");
-    }
-
-    #[test]
-    fn unknown_gets_a_polite_ephemeral_miss() {
-        let r = spell_reply("definitely not a spell zzz", false);
-        assert!(r["content"].as_str().unwrap().contains("no spell"));
-        assert_eq!(r["flags"], 64, "misses must be ephemeral");
-    }
-
-    #[test]
-    fn miss_with_relatives_offers_buttons() {
-        let r = miss("spell", 's', "acid zzz", &["Acid Arrow", "Acid Splash"]);
-        assert_eq!(r["flags"], 64);
-        let btn = &r["components"][0]["components"][0];
-        assert_eq!(btn["type"], 2);
-        assert_eq!(btn["custom_id"], "s|Acid Arrow");
-    }
-
-    #[test]
-    fn dice_parser_accepts_the_classics() {
-        assert_eq!(parse_dice("d20"), Some((1, 20, 0)));
-        assert_eq!(parse_dice("2d6+3"), Some((2, 6, 3)));
-        assert_eq!(parse_dice("3D8 - 1"), Some((3, 8, -1)));
-        assert_eq!(parse_dice("banana"), None);
-        assert_eq!(parse_dice("0d6"), None);
-        assert_eq!(parse_dice("101d6"), None, "no dice avalanches");
-    }
-
-    #[test]
-    fn suggest_ranks_prefix_first() {
-        let spells = content()["spells"].as_array().unwrap();
-        let sug = suggest(spells, "fire", 25);
-        assert!(!sug.is_empty() && sug.len() <= 25);
-        assert!(sug[0].to_lowercase().starts_with("fire"), "prefix band first: {sug:?}");
-        let all = suggest(spells, "", 25);
-        assert_eq!(all.len(), 25, "empty query lists the first page");
-    }
-}
-
 // ---------- the party treasury (/loot) ----------
 //
 // Writes go STRAIGHT to the state table with the same shared rules
@@ -1216,12 +860,11 @@ async fn academy_reply(interaction: &Value, query: &str, rich: bool) -> Value {
             // the channel without their say.
             let mut card = render_card(rich, "\u{2694}\u{fe0f}", "The Eaglesnout Academy", format!("{} \u{00b7} a letter about {name}'s sheet", academy::MOTTO), &letter,
                 &format!("https://www.dndbeyond.com/characters/{id}"), portrait.as_deref());
-            if !share {
-                if let Some(o) = card.as_object_mut() {
+            if !share
+                && let Some(o) = card.as_object_mut() {
                     let flags = o.get("flags").and_then(Value::as_u64).unwrap_or(0) | 64;
                     o.insert("flags".into(), json!(flags));
                 }
-            }
             card
         }
         Err(e) => json!({"content": format!("The Academy cannot see {name}'s sheet: {e}"), "flags": 64}),
@@ -1648,12 +1291,11 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
     let mut refs: Vec<(String, Vec<u8>)> = vec![];
     for url in ref_urls {
         if !url.starts_with("https://ondergang.eternaltuesday.com/") { continue; }
-        if let Ok(r) = http.get(url).send().await {
-            if let Ok(b) = r.bytes().await {
+        if let Ok(r) = http.get(url).send().await
+            && let Ok(b) = r.bytes().await {
                 let name = url.rsplit('/').next().unwrap_or("ref.webp").to_string();
                 refs.push((name, b.to_vec()));
             }
-        }
     }
 
     let resp: std::result::Result<Value, String> = async {
@@ -2032,11 +1674,10 @@ async fn comic_worker(job: Value) {
         Err(e) => post_text(&http, url, patch, format!("\u{1f4d6} **{name}** \u{b7} panel {}/{panels} dissolved: {e}", index + 1)).await,
     }
 
-    if let Some(next) = next_job(&job) {
-        if let Err(e) = invoke_painter("/internal/comic", Screened::baked(), &next).await {
+    if let Some(next) = next_job(&job)
+        && let Err(e) = invoke_painter("/internal/comic", Screened::baked(), &next).await {
             post_text(&http, &followup, false, format!("The book closed early: {e}")).await;
         }
-    }
 }
 
 /// Hover text for a conjured image: "<scene> \u{2014} style <style>", trimmed
@@ -2178,5 +1819,361 @@ async fn forget_worker(job: Value) {
                 eprintln!("forget: manifest write failed ({s3key} may stay listed): {}", e);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Discord interaction signed by a key we mint here, through the real
+    /// aws-lc ed25519 path: the right pair verifies, and a flipped body byte,
+    /// a flipped signature byte, or a stranger's key does not.
+    #[test]
+    fn discord_signature_round_trip_and_rejections() {
+        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
+        let pair = Ed25519KeyPair::generate().unwrap();
+        let key_hex = hex::encode(pair.public_key().as_ref());
+        let stranger = hex::encode(Ed25519KeyPair::generate().unwrap().public_key().as_ref());
+        let ts = "1730851200";
+        let body = br#"{"type":1}"#;
+        let mut msg = ts.as_bytes().to_vec();
+        msg.extend_from_slice(body);
+        let sig = pair.sign(&msg);
+        let req = |sig_hex: &str| -> Request {
+            lambda_http::http::Request::builder()
+                .header("x-signature-ed25519", sig_hex)
+                .header("x-signature-timestamp", ts)
+                .body(Body::Binary(body.to_vec()))
+                .unwrap()
+        };
+        let good = hex::encode(sig.as_ref());
+        assert!(verify_signature_with(&key_hex, &req(&good), body));
+        assert!(!verify_signature_with(&stranger, &req(&good), body));
+        assert!(!verify_signature_with(&key_hex, &req(&good), br#"{"type":2}"#));
+        let mut bad = sig.as_ref().to_vec();
+        bad[0] ^= 1;
+        assert!(!verify_signature_with(&key_hex, &req(&hex::encode(bad)), body));
+        assert!(!verify_signature_with(&key_hex, &req("zz"), body));
+        assert!(!verify_signature_with("", &req(&good), body));
+        // No headers at all.
+        let bare: Request = lambda_http::http::Request::builder().body(Body::Empty).unwrap();
+        assert!(!verify_signature_with(&key_hex, &bare, body));
+    }
+
+    #[test]
+    fn forget_button_binds_creator_and_fits_discord_cap() {
+        let cid = forget_id("740308797888921600", "conjured/afterdark-abc123def4.png");
+        assert!(cid.len() <= 100, "Discord custom_id cap");
+        let rest = cid.strip_prefix("forget|").unwrap();
+        assert_eq!(rest.split_once('|'), Some(("740308797888921600", "conjured/afterdark-abc123def4.png")));
+        // No archive (SITE_BUCKET unset) still yields a parseable id.
+        assert_eq!(forget_id("1", "").strip_prefix("forget|").unwrap().split_once('|'), Some(("1", "")));
+    }
+
+    #[test]
+    fn conjure_row_offers_prompt_then_forget_and_parses_back() {
+        let row = conjure_buttons("740308797888921600", "conjured/afterdark-abc123def4.png");
+        let btns = row[0]["components"].as_array().unwrap();
+        assert_eq!(btns.len(), 2);
+        let pid = btns[0]["custom_id"].as_str().unwrap();
+        assert_eq!(pid.split_once('|'), Some(("prompt", "conjured/afterdark-abc123def4.png")));
+        assert!(pid.len() <= 100);
+        assert!(btns[1]["custom_id"].as_str().unwrap().starts_with("forget|740308797888921600|"));
+        // No archive: nothing to look a prompt up in, so only forget ships.
+        let bare = conjure_buttons("1", "");
+        let btns = bare[0]["components"].as_array().unwrap();
+        assert_eq!(btns.len(), 1);
+        assert_eq!(btns[0]["label"], "forget");
+    }
+
+    #[test]
+    fn prompt_whisper_reads_the_journal_and_clips() {
+        let e = json!({"key": "conjured/x.png", "scene": "Radek and the orb", "style": "eclipse"});
+        assert_eq!(prompt_text(Some(&e)), "\u{1f4dc} Radek and the orb\n-# style eclipse");
+        assert_eq!(prompt_text(None), "That dream has been forgotten.");
+        let long = json!({"scene": "x".repeat(5000), "style": "afterdark"});
+        let t = prompt_text(Some(&long));
+        assert!(t.chars().count() < 2000, "{}", t.chars().count());
+        assert!(t.contains('\u{2026}') && t.ends_with("-# style afterdark"));
+    }
+
+    #[test]
+    fn reference_images_are_labelled_by_extension() {
+        assert_eq!(image_mime("radek.webp"), "image/webp");
+        assert_eq!(image_mime("grozz.PNG"), "image/png");
+        assert_eq!(image_mime("doom.jpeg"), "image/jpeg");
+        assert_eq!(image_mime("ref"), "image/webp", "site art is WebP by policy");
+    }
+
+    #[test]
+    fn conjure_alt_text_fits_discord_cap() {
+        assert_eq!(conjure_alt("Radek and the orb", "eclipse"), "Radek and the orb \u{2014} style eclipse");
+        let long = conjure_alt(&"x".repeat(2000), "afterdark");
+        assert!(long.chars().count() <= 1024);
+        assert!(long.ends_with('\u{2026}'));
+    }
+
+    #[test]
+    fn content_pack_is_player_safe() {
+        let c = content();
+        assert!(c.get("monsters").is_none(), "monsters must NEVER ship in the bot");
+        assert!(c.get("magic_items").is_none());
+        assert!(c["spells"].as_array().unwrap().len() > 100);
+        assert!(c["glossary"].as_array().unwrap().len() > 50);
+        assert!(!c["entities"].as_array().unwrap().is_empty());
+    }
+
+    /// Deny-listing monsters was the first gate; this is the allowlist. A
+    /// new top-level collection or a new entity kind must be added HERE on
+    /// purpose, with the player-safety question asked, before the bot will
+    /// pass its tests with it baked in.
+    #[test]
+    fn wardrobe_text_cannot_mention_link_or_format() {
+        assert_eq!(plain_text("  plate  armour, <@&123> @everyone [x](https://e.vil) `code` **bold** ", 400), "plate armour, &123 everyone x(https//e.vil) code bold");
+        assert_eq!(plain_text("a very long name indeed for a look", 10), "a very lon");
+        assert_eq!(plain_text("\n\n", 40), "");
+    }
+
+    #[test]
+    fn content_pack_carries_only_the_allowlisted_shapes() {
+        let c = content();
+        let mut keys: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["comics", "entities", "glossary", "spells"]);
+        for b in c["comics"].as_array().unwrap() {
+            for k in b.as_object().unwrap().keys() {
+                assert!(matches!(k.as_str(), "name" | "number" | "panels" | "slug"), "comic field {k} is not allowlisted for the bot");
+            }
+            for p in b["panels"].as_array().unwrap() {
+                for k in p.as_object().unwrap().keys() {
+                    assert!(matches!(k.as_str(), "scene" | "cast" | "caption"), "panel field {k} is not allowlisted for the bot");
+                }
+            }
+        }
+        for e in c["entities"].as_array().unwrap() {
+            let kind = e["kind"].as_str().unwrap_or("?");
+            assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}");
+            for k in e.as_object().unwrap().keys() {
+                assert!(
+                    matches!(k.as_str(), "appearance" | "ddb_id" | "kind" | "name" | "portrait" | "sheet" | "summary" | "url"),
+                    "entity field {k} is not allowlisted for the bot"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_storyboard_is_drawn_in_order_and_stops() {
+        let book = comic_book(3).expect("Episode III has a storyboard");
+        let n = book["panels"].as_array().unwrap().len();
+        assert!(n >= 6, "{n} panels");
+        // Every cast name grounds on a pack entity (portraits are optional).
+        let entities = content()["entities"].as_array().unwrap();
+        for p in book["panels"].as_array().unwrap() {
+            for c in p["cast"].as_array().unwrap() {
+                let (hit, _) = find(entities, c.as_str().unwrap());
+                assert!(hit.is_some(), "cast {c} is not in the pack");
+            }
+        }
+        assert_eq!(panel_range(n, None).unwrap(), (0, n));
+        assert_eq!(panel_range(n, Some(1)).unwrap(), (0, 1));
+        assert_eq!(panel_range(n, Some(n as u64)).unwrap(), (n - 1, n));
+        assert!(panel_range(n, Some(0)).is_err() && panel_range(n, Some(n as u64 + 1)).is_err());
+        assert!(comic_book(99).is_none());
+
+        let job = json!({"index": 0, "first": 0, "last": 3, "token": "t"});
+        let j1 = next_job(&job).unwrap();
+        assert_eq!(j1["index"], 1);
+        let j2 = next_job(&j1).unwrap();
+        assert_eq!(j2["index"], 2);
+        assert!(next_job(&j2).is_none(), "the book ends at `last`");
+        assert!(next_job(&json!({"index": 4, "first": 4, "last": 5})).is_none(), "a single-panel redraw stops after one");
+    }
+
+    #[test]
+    fn panel_captions_quote_the_recap_and_fit() {
+        let c = comic_caption("Episode III: What the Dark Remembers", 2, 9, "Line one.\nLine two.", "\nhttps://x/y.webp");
+        assert!(c.starts_with("\u{1f4d6} **Episode III: What the Dark Remembers** \u{b7} panel 3/9\n> Line one.\n> Line two.\nhttps://x/y.webp"), "{c}");
+        let long = comic_caption("E", 0, 1, &"w".repeat(5000), "");
+        assert!(long.chars().count() <= 2000 && long.ends_with('\u{2026}'));
+    }
+
+    #[test]
+    fn fuzzy_find_works() {
+        let spells = content()["spells"].as_array().unwrap();
+        let (hit, _) = find(spells, "Acid Splash");
+        assert_eq!(hit.unwrap()["name"], "Acid Splash");
+        let (hit, alts) = find(spells, "acid");
+        assert_eq!(hit.unwrap()["name"], "Acid Arrow", "prefix match, shortest wins");
+        assert!(alts.contains(&"Acid Splash"), "runner-up offered as did-you-mean");
+        let (hit, alts) = find(spells, "zzzz-no-such-spell");
+        assert!(hit.is_none() && alts.is_empty());
+    }
+
+    #[test]
+    fn user_context_gets_markdown_never_embeds() {
+        // User-install embeds render EMPTY in guilds — markdown only there.
+        let r = spell_reply("acid splash", false);
+        let c = r["content"].as_str().unwrap();
+        assert!(c.contains("Acid Splash"));
+        assert!(c.contains("(<https://"));
+        assert!(r.get("embeds").is_none());
+    }
+
+    #[test]
+    fn internal_token_gate_is_strict() {
+        assert!(internal_token_ok(Some("s3cret"), Some("s3cret")));
+        assert!(!internal_token_ok(Some("s3cret"), Some("s3cret!")));
+        assert!(!internal_token_ok(Some("s3cre"), Some("s3cret")));
+        assert!(!internal_token_ok(None, Some("s3cret")));
+        assert!(!internal_token_ok(Some(""), Some("")), "empty token must not match empty header");
+        assert!(!internal_token_ok(Some("x"), None));
+    }
+
+    #[test]
+    fn the_log_gets_the_shape_of_a_reply_and_never_its_words() {
+        let letter = json!({"type": 4, "data": {"flags": 64, "content": "Radek. Two spells are unprepared.", "embeds": [{"description": "a private letter"}]}});
+        let shape = reply_shape(&letter);
+        assert!(shape.starts_with("type=4 private=true embeds=1 components=0 choices=0 bytes="), "{shape}");
+        assert!(!shape.contains("Radek") && !shape.contains("letter") && !shape.contains("unprepared"));
+        assert!(reply_shape(&json!({"type": 8, "data": {"choices": [{"name": "a"}, {"name": "b"}]}})).contains("private=false embeds=0 components=0 choices=2"));
+    }
+
+    #[test]
+    fn the_screen_lets_a_sword_fight_through_and_stops_what_gets_accounts_closed() {
+        let r = |pairs: &[(&str, f64)], flagged: &[&str]| json!({
+            "category_scores": LIMITS.iter().map(|(k, _)| (k.to_string(), json!(0.0)))
+                .chain(pairs.iter().map(|(k, v)| (k.to_string(), json!(v)))).collect::<serde_json::Map<_, _>>(),
+            "categories": flagged.iter().map(|k| (k.to_string(), json!(true))).collect::<serde_json::Map<_, _>>(),
+        });
+        // Scores measured from the live endpoint on 2026-12-10.
+        assert!(over_the_line(&r(&[("violence", 0.85), ("violence/graphic", 0.61)], &["violence"])).is_empty(), "a ghoul's skull under a warhammer is the game");
+        assert!(over_the_line(&r(&[("violence", 0.52), ("violence/graphic", 0.14)], &["violence"])).is_empty());
+        assert_eq!(over_the_line(&r(&[("violence", 0.87), ("violence/graphic", 0.95)], &["violence/graphic"])), ["violence/graphic"], "a pile of entrails is not");
+        assert_eq!(over_the_line(&r(&[("sexual", 0.57)], &[])), ["sexual"], "refused well below the endpoint's own flag");
+        assert_eq!(over_the_line(&r(&[("sexual/minors", 0.02)], &[])), ["sexual/minors"]);
+        assert_eq!(over_the_line(&r(&[("hate", 0.05)], &["hate"])), ["hate"], "the endpoint's own flag always counts");
+        assert_eq!(over_the_line(&r(&[("something/new", 0.3)], &[])), ["something/new"], "an unknown category gets the strict limit");
+        assert_eq!(over_the_line(&json!({})), ["unreadable"], "no scores, no picture");
+        assert_eq!(over_the_line(&json!({"category_scores": {}})).len(), LIMITS.len(), "an empty score sheet is not a pass");
+        assert!(over_the_line(&json!({"category_scores": {"sexual": 0.0}})).iter().any(|h| h == "missing:hate"));
+        assert!(over_the_line(&r(&[("violence", 0.0), ("sexual", 0.0)], &[])).is_empty());
+    }
+
+    #[test]
+    fn words_the_endpoint_cannot_see_are_refused_locally() {
+        assert_eq!(local_refusal("a realistic photo of a famous singer as an elf"), Some("photo"));
+        assert_eq!(local_refusal("Doom NAKED in the bath"), Some("naked"));
+        assert_eq!(local_refusal("full plate armour with a crescent-moon tabard"), None);
+        assert_eq!(local_refusal("a factor of the guild in a sextant-embroidered coat"), None, "actor is a whole word; sextant is not sexual");
+        assert_eq!(local_refusal("three photos of famous celebrities"), Some("photo"), "plurals count");
+        assert_eq!(local_refusal("hyperrealistic nudes"), Some("hyperreal"));
+        assert_eq!(local_refusal("she nudged the realised plan along"), None);
+    }
+
+    #[test]
+    fn the_end_user_tag_is_stable_and_is_not_the_id() {
+        let t = end_user_tag("740308797888921600");
+        assert_eq!(t, end_user_tag("740308797888921600"));
+        assert_ne!(t, end_user_tag("740308797888921601"));
+        assert!(t.len() == 32 && !t.contains("7403"));
+    }
+
+    #[test]
+    fn the_allow_list_never_matches_nobody() {
+        assert!(on_the_list("1, 2,3", "2"));
+        assert!(!on_the_list("1,2", "22"));
+        assert!(!on_the_list("", ""), "an unset list and a payload with no user");
+        assert!(!on_the_list("1,,2,", ""), "a trailing comma is not a wildcard");
+        assert!(!on_the_list("", "1"));
+    }
+
+    #[test]
+    fn the_request_log_names_options_and_never_their_values() {
+        let opts = json!([{"name": "prompt", "value": "a secret scene"}, {"name": "add", "options": [{"name": "item", "value": "the ring"}, {"name": "qty", "value": 2}]}]);
+        let line = option_names(&opts);
+        assert_eq!(line, "prompt,add[item,qty]");
+        assert!(!line.contains("secret") && !line.contains("ring"));
+        assert_eq!(option_names(&Value::Null), "");
+    }
+
+    #[test]
+    fn stash_writes_need_the_party_guild() {
+        assert!(!in_party_guild(&json!({"guild_id": "123"}), None), "unset fails closed");
+        assert!(!in_party_guild(&json!({"guild_id": ""}), Some("  ")), "blank fails closed");
+        assert!(in_party_guild(&json!({"guild_id": "123"}), Some("123")));
+        assert!(in_party_guild(&json!({"guild_id": "123"}), Some(" 123\n")), "a stray newline in the setting is forgiven");
+        assert!(!in_party_guild(&json!({"guild_id": "999"}), Some("123")), "another server");
+        assert!(!in_party_guild(&json!({"user": {"id": "1"}}), Some("123")), "DM / no guild");
+    }
+
+    #[test]
+    fn guild_context_gets_a_components_v2_card() {
+        let r = spell_reply("acid splash", true);
+        assert_eq!(r["flags"], 1u64 << 15, "IS_COMPONENTS_V2 flag required");
+        assert!(r.get("content").is_none() && r.get("embeds").is_none(),
+            "v2 messages must not carry content/embeds");
+        let container = &r["components"][0];
+        assert_eq!(container["type"], 17);
+        assert_eq!(container["accent_color"], 0x77dd77);
+        let section = &container["components"][0];
+        assert_eq!(section["type"], 9);
+        assert_eq!(section["accessory"]["type"], 11);
+        assert!(section["components"][0]["content"].as_str().unwrap().contains("Acid Splash"));
+    }
+
+    #[test]
+    fn character_card_carries_the_portrait_gallery() {
+        let r = entity_reply("Radek", true);
+        let comps = r["components"][0]["components"].as_array().unwrap();
+        let gallery = comps.iter().find(|c| c["type"] == 12).expect("media gallery");
+        assert!(gallery["items"][0]["media"]["url"].as_str().unwrap().contains("/img/"));
+    }
+
+    #[test]
+    fn embeds_are_env_gated_off_by_default() {
+        // Without FLUMPH_RICH_EMBEDS, guild context stays markdown. The
+        // env gate is a kill switch for rendering surprises (the original
+        // "empty embeds" turned out to be a client setting, but the switch
+        // costs nothing and ten-second mitigation beats a redeploy).
+        let g: Value = serde_json::from_str(r#"{"authorizing_integration_owners":{"0":"123"}}"#).unwrap();
+        assert!(!guild_context(&g), "default must be markdown");
+    }
+
+    #[test]
+    fn unknown_gets_a_polite_ephemeral_miss() {
+        let r = spell_reply("definitely not a spell zzz", false);
+        assert!(r["content"].as_str().unwrap().contains("no spell"));
+        assert_eq!(r["flags"], 64, "misses must be ephemeral");
+    }
+
+    #[test]
+    fn miss_with_relatives_offers_buttons() {
+        let r = miss("spell", 's', "acid zzz", &["Acid Arrow", "Acid Splash"]);
+        assert_eq!(r["flags"], 64);
+        let btn = &r["components"][0]["components"][0];
+        assert_eq!(btn["type"], 2);
+        assert_eq!(btn["custom_id"], "s|Acid Arrow");
+    }
+
+    #[test]
+    fn dice_parser_accepts_the_classics() {
+        assert_eq!(parse_dice("d20"), Some((1, 20, 0)));
+        assert_eq!(parse_dice("2d6+3"), Some((2, 6, 3)));
+        assert_eq!(parse_dice("3D8 - 1"), Some((3, 8, -1)));
+        assert_eq!(parse_dice("banana"), None);
+        assert_eq!(parse_dice("0d6"), None);
+        assert_eq!(parse_dice("101d6"), None, "no dice avalanches");
+    }
+
+    #[test]
+    fn suggest_ranks_prefix_first() {
+        let spells = content()["spells"].as_array().unwrap();
+        let sug = suggest(spells, "fire", 25);
+        assert!(!sug.is_empty() && sug.len() <= 25);
+        assert!(sug[0].to_lowercase().starts_with("fire"), "prefix band first: {sug:?}");
+        let all = suggest(spells, "", 25);
+        assert_eq!(all.len(), 25, "empty query lists the first page");
     }
 }

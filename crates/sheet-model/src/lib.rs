@@ -471,8 +471,8 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
         // Announcements change nothing; the log is their whole purpose.
         Action::Roll { .. } => {}
         Action::ToggleSlotLevel { level, index } => {
-            if let Some(l) = s.spell_slots.iter_mut().find(|l| l.level == level) {
-                if index < l.total {
+            if let Some(l) = s.spell_slots.iter_mut().find(|l| l.level == level)
+                && index < l.total {
                     let boundary = l.total - l.expended;
                     if index >= boundary {
                         l.expended = l.expended.saturating_sub(1);
@@ -480,12 +480,11 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
                         l.expended += 1;
                     }
                 }
-            }
             sync_legacy_mirror(&mut s);
         }
         Action::TogglePactSlot(i) => {
-            if let Some(p) = &mut s.pact {
-                if i < p.total {
+            if let Some(p) = &mut s.pact
+                && i < p.total {
                     let boundary = p.total - p.expended;
                     if i >= boundary {
                         p.expended = p.expended.saturating_sub(1);
@@ -493,7 +492,6 @@ pub fn apply(mut s: SheetState, action: Action) -> SheetState {
                         p.expended += 1;
                     }
                 }
-            }
             sync_legacy_mirror(&mut s);
         }
         Action::SpendCounter { name, n } => {
