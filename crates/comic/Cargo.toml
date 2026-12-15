@@ -26,3 +26,6 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"], optional = tr
 base64 = { version = "0.22", optional = true }
 ab_glyph = { version = "0.2", optional = true }
 image = { version = "0.25", default-features = false, features = ["webp", "jpeg", "png"] }
+
+[lints]
+workspace = true

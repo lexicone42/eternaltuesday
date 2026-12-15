@@ -23,3 +23,6 @@ aws-sdk-lambda = { version = "1", default-features = false, features = ["default
 aws-sdk-s3 = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
 # also used by /char & /inventory live D&D Beyond reads
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "multipart"] }
+
+[lints]
+workspace = true

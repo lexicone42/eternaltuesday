@@ -16,3 +16,6 @@ features = [
   "Window", "Document", "Element", "HtmlCanvasElement",
   "CanvasRenderingContext2d", "CanvasGradient", "CssStyleDeclaration", "VisibilityState",
 ]
+
+[lints]
+workspace = true

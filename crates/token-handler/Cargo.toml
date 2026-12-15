@@ -18,7 +18,6 @@ jsonwebtoken = { version = "11", default-features = false, features = ["aws_lc_r
 # One crypto stack: HMAC, SHA-256 and the JWT backend all come from aws-lc.
 aws-lc-rs = "1"
 base64 = "0.22"
-cookie = "0.18"
 cedar-policy = "4"
 ciborium = "0.2"
 aws-config = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio"] }
@@ -26,7 +25,6 @@ aws-sdk-dynamodb = { version = "1", default-features = false, features = ["defau
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 rand = "0.8"
-chrono = { version = "0.4", features = ["serde"] }
 dotenvy = "0.15"
 thiserror = "2"
 dashmap = "6"
@@ -40,3 +38,6 @@ rsa = { version = "0.9", features = ["pem"] }
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 ciborium = "0.2"
+
+[lints]
+workspace = true

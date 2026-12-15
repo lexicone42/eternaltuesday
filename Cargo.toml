@@ -14,6 +14,11 @@ members = ["crates/site-gen", "crates/ddb-import", "crates/deploy", "crates/shee
 edition = "2024"
 license = "Apache-2.0"
 
+# One standard for every crate, whoever writes the code. `unsafe` is
+# forbidden outright: nothing here needs it, and the compiler now says so.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
 # Keep the dependency graph small and auditable — that's the point.
 [profile.release]
 # Thin, not fat: fat LTO cost ~3x the link time on every push for ~35%

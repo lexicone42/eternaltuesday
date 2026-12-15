@@ -6,3 +6,6 @@ license.workspace = true
 description = "Comb a session recording's transcript for the moments a retelling must attribute, and guess who did them"
 
 [dependencies]
+
+[lints]
+workspace = true
