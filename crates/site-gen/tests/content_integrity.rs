@@ -416,3 +416,26 @@ fn the_keepalive_restores_the_caches_the_deploy_writes() {
         assert_eq!(d, k, "the keepalive's {cache} key has drifted from the deploy's");
     }
 }
+
+/// A newcomer's first act is to copy a template. Every template must parse
+/// against today's schema as written: in 2026 all six had drifted, and each
+/// failed the moment it was dropped into its folder.
+#[test]
+fn every_template_parses_as_written() {
+    fn parses<T: serde::de::DeserializeOwned>(template: &str) {
+        let src = repo_root().join("content/_templates").join(template);
+        let dir = std::env::temp_dir().join(format!("afterdark-template-{}-{}", std::process::id(), template.replace('.', "-")));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(&src, dir.join("zz-template.md")).unwrap_or_else(|e| panic!("{}: {e}", src.display()));
+        let loaded = load_collection::<T>(&dir);
+        std::fs::remove_dir_all(&dir).ok();
+        let entries = loaded.unwrap_or_else(|e| panic!("content/_templates/{template} no longer matches its schema: {e}"));
+        assert_eq!(entries.len(), 1, "{template} should load as one entry");
+    }
+    parses::<Character>("character-pc.md");
+    parses::<Character>("character-npc.md");
+    parses::<Enemy>("enemy.md");
+    parses::<Item>("item.md");
+    parses::<Location>("location.md");
+    parses::<Faction>("faction.md");
+}
