@@ -3,6 +3,8 @@
 Welcome to the table's workshop. You play here, so you already know the
 most important thing about this project: it exists to make Tuesdays better.
 
+> **Here for the hackathon?** [docs/hackathon.md](docs/hackathon.md) is the day in order.
+
 ## Before you start
 
 - Read [AGENTS.md](AGENTS.md). It is short, and the first section matters.
