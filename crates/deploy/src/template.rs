@@ -912,6 +912,14 @@ pub fn bot_stack(b: &BotParams) -> Value {
                                 "Resource": { "Fn::Sub": format!("arn:aws:dynamodb:${{AWS::Region}}:${{AWS::AccountId}}:table/{}", b.state_table) },
                                 "Condition": { "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["treasury"] } }
                             },
+                            // /wardrobe: one item a day of per-person
+                            // counters (hashed tags), raised in place.
+                            {
+                                "Effect": "Allow",
+                                "Action": "dynamodb:UpdateItem",
+                                "Resource": { "Fn::Sub": format!("arn:aws:dynamodb:${{AWS::Region}}:${{AWS::AccountId}}:table/{}", b.state_table) },
+                                "Condition": { "ForAllValues:StringLike": { "dynamodb:LeadingKeys": ["budget-*"] } }
+                            },
                             // /conjure: defer -> self-invoke the worker leg.
                             {
                                 "Effect": "Allow",
@@ -1039,9 +1047,15 @@ mod tests {
         let ddb: Vec<Value> = bot_statements().into_iter()
             .filter(|s| s["Action"].as_str().is_some_and(|a| a.starts_with("dynamodb:")))
             .collect();
-        assert_eq!(ddb.len(), 2, "{ddb:?}");
+        assert_eq!(ddb.len(), 3, "{ddb:?}");
         for s in &ddb {
             assert!(s["Resource"]["Fn::Sub"].as_str().unwrap().ends_with(":table/Api-state"));
+            if s["Action"] == "dynamodb:UpdateItem" {
+                // The wardrobe's daily counters, and only those keys.
+                assert_eq!(s["Condition"]["ForAllValues:StringLike"]["dynamodb:LeadingKeys"], json!(["budget-*"]));
+                assert!(s["Condition"].as_object().unwrap().len() == 1);
+                continue;
+            }
             let keys = &s["Condition"]["ForAllValues:StringEquals"]["dynamodb:LeadingKeys"];
             let keys: Vec<&str> = keys.as_array().expect("LeadingKeys").iter().filter_map(Value::as_str).collect();
             match s["Action"].as_str().unwrap() {

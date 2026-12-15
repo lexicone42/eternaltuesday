@@ -1492,10 +1492,84 @@ fn plain_text(s: &str, cap: usize) -> String {
     kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(cap).collect::<String>().trim().to_string()
 }
 
+// ---- The wardrobe's daily budget ------------------------------------------
+//
+// Each sheet is a large, high-quality picture, and the whole party may ask.
+// Two limits keep an enthusiastic afternoon from becoming a bill:
+//   * the party's: so many sheets a day in all, counted from the journal;
+//   * each person's: so many a day, counted in the state table under a
+//     hashed tag (never an id), once the bot's role allows it. Until then
+//     only the party's limit applies.
+// The day turns over at midnight Pacific. The DM's allow list is exempt.
+
+const WARDROBE_PARTY_PER_DAY: u64 = 24;
+const WARDROBE_EACH_PER_DAY: u64 = 6;
+
+/// Days since the epoch, in Pacific standard time: the budget's calendar.
+fn budget_day(unix_secs: u64) -> u64 {
+    unix_secs.saturating_sub(8 * 3600) / 86_400
+}
+
+/// How many wardrobe sheets the journal lists for a given budget day.
+fn sheets_drawn_on(entries: &[Value], day: u64) -> u64 {
+    entries.iter().filter(|e| e["sheet"].is_object() && e["at"].as_u64().is_some_and(|at| budget_day(at) == day)).count() as u64
+}
+
+/// A daily limit, from the environment when set to a number, else the default.
+fn daily_limit(var: &str, default: u64) -> u64 {
+    std::env::var(var).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(default)
+}
+
+/// Whether the wardrobe may draw once more today. Err is what to tell the
+/// channel: about the wardrobe, never about the person.
+async fn wardrobe_budget(who_id: &str) -> std::result::Result<(), &'static str> {
+    if on_the_list(&std::env::var("CONJURE_ALLOW").unwrap_or_default(), who_id) { return Ok(()); }
+    let today = budget_day(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
+
+    // The party's limit: the journal already records every sheet and when.
+    // If the journal cannot be read there is nothing to count against, and
+    // the per-person limit and the account's own spending cap still stand.
+    if let Ok(bucket) = std::env::var("SITE_BUCKET") {
+        let s3 = aws_sdk_s3::Client::new(aws_cfg().await);
+        if let Ok(o) = s3.get_object().bucket(&bucket).key("conjured/manifest.json").send().await {
+            let entries: Vec<Value> = o.body.collect().await.ok().and_then(|b| serde_json::from_slice(&b.into_bytes()).ok()).unwrap_or_default();
+            if sheets_drawn_on(&entries, today) >= daily_limit("WARDROBE_PARTY_PER_DAY", WARDROBE_PARTY_PER_DAY) {
+                return Err("The wardrobe has drawn its fill for today. It opens again tomorrow.");
+            }
+        }
+    }
+
+    // Each person's limit: one item a day, one counter per hashed tag,
+    // raised and checked in a single conditional write.
+    let Ok(table) = std::env::var("STATE_TABLE") else { return Ok(()) };
+    use aws_sdk_dynamodb::types::AttributeValue;
+    let counted = dynamo().await.update_item().table_name(table)
+        .key("slug", AttributeValue::S(format!("budget-{today}")))
+        .update_expression("ADD #who :one")
+        .condition_expression("attribute_not_exists(#who) OR #who < :max")
+        .expression_attribute_names("#who", format!("w_{}", end_user_tag(who_id)))
+        .expression_attribute_values(":one", AttributeValue::N("1".into()))
+        .expression_attribute_values(":max", AttributeValue::N(daily_limit("WARDROBE_EACH_PER_DAY", WARDROBE_EACH_PER_DAY).to_string()))
+        .send().await;
+    match counted {
+        Ok(_) => Ok(()),
+        Err(e) if e.as_service_error().is_some_and(|se| se.is_conditional_check_failed_exception()) => {
+            Err("The wardrobe needs a rest before the next fitting. It opens again tomorrow.")
+        }
+        // Not allowed to count yet (the role predates this), or the table
+        // is unreachable: the party's limit above is the one in force.
+        Err(e) => { eprintln!("wardrobe: per-person count unavailable: {}", e.into_service_error()); Ok(()) }
+    }
+}
+
 async fn wardrobe_worker(job: Value) {
     let token = job["token"].as_str().unwrap_or_default();
     let original = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
     let http = worker_http();
+    if let Err(rest) = wardrobe_budget(job["who_id"].as_str().unwrap_or("")).await {
+        post_text(&http, &original, true, rest.to_string()).await;
+        return;
+    }
     let prompt = job["prompt"].as_str().unwrap_or_default();
     let refs: Vec<String> = job["refs"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
     let name = job["name"].as_str().unwrap_or("someone");
@@ -2078,6 +2152,26 @@ mod tests {
         assert_eq!(t, end_user_tag("740308797888921600"));
         assert_ne!(t, end_user_tag("740308797888921601"));
         assert!(t.len() == 32 && !t.contains("7403"));
+    }
+
+    #[test]
+    fn the_wardrobe_counts_the_days_sheets_by_the_pacific_calendar() {
+        // 2026-12-19 00:00 Pacific standard time is 08:00 UTC.
+        let midnight = 1_797_667_200u64;
+        assert_eq!(budget_day(midnight), budget_day(midnight + 86_399), "one Pacific day");
+        assert_eq!(budget_day(midnight) + 1, budget_day(midnight + 86_400));
+        assert_eq!(budget_day(midnight - 1) + 1, budget_day(midnight), "an evening session stays on its own day");
+        let day = budget_day(midnight);
+        let entries = vec![
+            json!({"at": midnight + 60, "sheet": {"slug": "doom"}}),
+            json!({"at": midnight + 7200, "sheet": {"slug": "radek"}}),
+            json!({"at": midnight + 7300, "scene": "a dream, not a sheet"}),
+            json!({"at": midnight - 60, "sheet": {"slug": "yesterday"}}),
+            json!({"sheet": {"slug": "undated"}}),
+        ];
+        assert_eq!(sheets_drawn_on(&entries, day), 2);
+        assert_eq!(sheets_drawn_on(&entries, day - 1), 1);
+        assert_eq!(sheets_drawn_on(&[], day), 0);
     }
 
     #[test]
