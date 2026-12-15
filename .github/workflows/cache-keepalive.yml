@@ -9,6 +9,10 @@ on:
     - cron: '0 6 * * 1,4' # Mon + Thu — two touches inside the 7-day window
   workflow_dispatch:
 
+permissions:
+  contents: read
+  issues: write # the audit opens an issue when it fails
+
 jobs:
   keepalive:
     runs-on: ubuntu-latest
@@ -20,14 +24,43 @@ jobs:
       # hash-pinned, no compile; `.cargo/audit.toml` carries the justified
       # ignores. Advisory here means a red keepalive run, never a blocked
       # deploy — a game-night content push must not wait on upstream crates.
+      # A red scheduled run notifies nobody: five advisories sat unseen for a
+      # week in December 2026. So a failing audit opens an issue (or adds to
+      # the open one), lets the cache touches below still happen, and only
+      # then turns the run red.
       - name: cargo audit
+        id: audit
+        continue-on-error: true
         run: |
           CA_VERSION=v0.22.2
           CA_SHA256=7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428
           curl -fsSL -o /tmp/ca.tgz "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2F${CA_VERSION}/cargo-audit-x86_64-unknown-linux-musl-${CA_VERSION}.tgz"
           echo "${CA_SHA256}  /tmp/ca.tgz" | sha256sum -c -
           tar -xzf /tmp/ca.tgz -C /tmp --strip-components=1 "cargo-audit-x86_64-unknown-linux-musl-${CA_VERSION}/cargo-audit"
-          /tmp/cargo-audit audit
+          /tmp/cargo-audit audit 2>&1 | tee /tmp/audit.txt
+      - name: Open an issue when the audit fails
+        if: steps.audit.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="The security audit is failing"
+          {
+            echo "The scheduled \`cargo audit\` found advisories in our dependencies."
+            echo "Most are fixed by \`cargo update\` and a push; see AGENTS.md before changing \`.cargo/audit.toml\`."
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo '```'
+            sed 's/\x1b\[[0-9;]*m//g' /tmp/audit.txt | grep -E "^(Crate|Version|Title|ID|Solution|error|warning):?" | head -60
+            echo '```'
+          } > /tmp/issue.md
+          existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/issue.md
+          else
+            gh issue create --title "$title" --body-file /tmp/issue.md --label bug
+          fi
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       # CI v3 split the build into parallel jobs, each with its own cargo
       # cache; touch all four so none of them ages out between sessions.
@@ -58,14 +91,14 @@ jobs:
           path: |
             target/release/site-gen
             target/release/deploy
-          key: bins-v1-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
+          key: bins-v2-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/comic/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           fail-on-cache-miss: true
           path: |
             target/lambda/l42-token-handler/bootstrap.zip
             target/lambda/api/bootstrap.zip
-          key: lambda-v1-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}
+          key: lambda-v3-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/flumph/**', 'crates/academy/**', 'crates/comic/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           fail-on-cache-miss: true
@@ -74,3 +107,7 @@ jobs:
             crates/darkness/dist
             crates/ambience/dist
           key: wasm-v1-${{ hashFiles('crates/sheet/**', 'crates/darkness/**', 'crates/ambience/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}
+      # Last, so everything above still ran: the run itself goes red too.
+      - name: Fail the run when the audit failed
+        if: steps.audit.outcome == 'failure'
+        run: exit 1

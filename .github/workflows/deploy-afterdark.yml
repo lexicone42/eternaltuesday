@@ -63,8 +63,8 @@ jobs:
       - id: keys
         run: |
           {
-            echo "bins=bins-v1-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}"
-            echo "lambda=lambda-v2-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/flumph/**', 'crates/academy/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}"
+            echo "bins=bins-v2-${{ hashFiles('crates/site-gen/**', 'crates/deploy/**', 'crates/comic/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}"
+            echo "lambda=lambda-v3-${{ hashFiles('crates/api/**', 'crates/token-handler/**', 'crates/flumph/**', 'crates/academy/**', 'crates/comic/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml') }}"
             echo "wasm=wasm-v1-${{ hashFiles('crates/sheet/**', 'crates/darkness/**', 'crates/ambience/**', 'crates/sheet-model/**', 'crates/darkness-model/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/deploy-afterdark.yml', '!crates/**/dist/**') }}"
           } >> "$GITHUB_OUTPUT"
       - id: bins

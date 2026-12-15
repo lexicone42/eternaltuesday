@@ -389,3 +389,30 @@ fn nor_is_it_named_anywhere_else_in_the_repository() {
     }
     assert!(read > 500, "the walk found only {read} files; is the root right?");
 }
+
+/// The keepalive workflow touches the build caches so they do not expire
+/// between sessions, and it fails outright on a miss. Its keys are copies
+/// of the deploy workflow's, and a copy drifts: the keepalive ran red for
+/// weeks in 2026 after one side changed. Each cache's key must be
+/// character-for-character the same in both files.
+#[test]
+fn the_keepalive_restores_the_caches_the_deploy_writes() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+    let deploy = std::fs::read_to_string(root.join("deploy-afterdark.yml")).unwrap();
+    let keepalive = std::fs::read_to_string(root.join("cache-keepalive.yml")).unwrap();
+    for cache in ["bins", "lambda", "wasm"] {
+        let key_in = |text: &str| -> Vec<String> {
+            let mut found: Vec<String> = text.match_indices(&format!("{cache}-v")).filter_map(|(i, _)| {
+                let rest = &text[i..];
+                let end = rest.find("}}")?;
+                rest[..end].contains("hashFiles(").then(|| rest[..end + 2].to_string())
+            }).collect();
+            found.sort();
+            found.dedup();
+            found
+        };
+        let (d, k) = (key_in(&deploy), key_in(&keepalive));
+        assert_eq!(d.len(), 1, "the deploy workflow should define one {cache} key");
+        assert_eq!(d, k, "the keepalive's {cache} key has drifted from the deploy's");
+    }
+}
