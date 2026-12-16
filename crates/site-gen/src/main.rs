@@ -355,6 +355,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "sheet": design_url(&e.slug),
                     "ddb_id": e.meta.ddb_id,
                     "appearance": e.meta.appearance,
+                    // Outfit sheets from the comics, by name ("full plate").
+                    "looks": sheets_for.get(&e.slug).into_iter().flatten()
+                        .filter(|m| !m.poses)
+                        .filter_map(|m| m.variant.as_ref().map(|v| serde_json::json!({
+                            "name": v, "sheet": format!("https://ondergang.eternaltuesday.com{}", m.file),
+                        }))).collect::<Vec<_>>(),
                     // Everyone at the table, for "the whole party".
                     "party": e.meta.subtype == CharacterSubtype::Pc && e.meta.status == models::Status::Active,
                     // Who travels with them: public characters tagged

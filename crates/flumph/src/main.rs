@@ -1117,25 +1117,96 @@ fn reference_of(e: &Value) -> Option<String> {
     e["sheet"].as_str().or(e["portrait"].as_str()).map(String::from)
 }
 
+/// A named look: one character in particular gear, drawn as a model sheet
+/// (an outfit sheet from the comics, or one the wardrobe made).
+#[derive(Debug, Clone, PartialEq)]
+struct Look { name: String, owner: String, url: String, outfit: Option<String> }
+
+/// Every named look there is: the comics' outfit sheets from the baked
+/// pack, then the wardrobe's from the journal, oldest first.
+fn looks_from(journal: &[Value]) -> Vec<Look> {
+    let entities = content()["entities"].as_array().unwrap();
+    let mut looks: Vec<Look> = vec![];
+    for e in entities {
+        for l in e["looks"].as_array().into_iter().flatten() {
+            if let (Some(name), Some(url), Some(owner)) = (l["name"].as_str(), l["sheet"].as_str(), e["name"].as_str()) {
+                looks.push(Look { name: name.to_lowercase(), owner: owner.to_string(), url: url.to_string(), outfit: None });
+            }
+        }
+    }
+    for entry in journal {
+        let sheet = &entry["sheet"];
+        let (Some(slug), Some(name), Some(key)) = (sheet["slug"].as_str(), sheet["variant"].as_str(), entry["key"].as_str()) else { continue };
+        if !key.starts_with("conjured/") || !key.ends_with(".webp") || slug.is_empty() { continue; }
+        let Some(owner) = entities.iter().find(|e| e["kind"] == "character" && e["url"].as_str().is_some_and(|u| u.rsplit('/').next() == Some(slug))) else { continue };
+        looks.push(Look {
+            name: name.to_lowercase(), owner: owner["name"].as_str().unwrap_or("").to_string(),
+            url: format!("https://ondergang.eternaltuesday.com/{key}"),
+            outfit: sheet["outfit"].as_str().map(String::from),
+        });
+    }
+    looks
+}
+
+/// The looks as they stand now. A journal that cannot be read leaves the
+/// comics' own outfit sheets.
+async fn looks() -> Vec<Look> {
+    let mut journal: Vec<Value> = vec![];
+    if let Ok(bucket) = std::env::var("SITE_BUCKET") {
+        let s3 = aws_sdk_s3::Client::new(aws_cfg().await);
+        if let Ok(o) = s3.get_object().bucket(&bucket).key("conjured/manifest.json").send().await {
+            journal = o.body.collect().await.ok().and_then(|b| serde_json::from_slice(&b.into_bytes()).ok()).unwrap_or_default();
+        }
+    }
+    looks_from(&journal)
+}
+
+/// Which looks a request asks for by name ("santa grozz", "Doom in full
+/// plate"). A look counts when its name is said and it is plainly that
+/// character's: they are already in the picture, or the look's own name
+/// has theirs in it. One look a character, the newest of that name; each
+/// owner joins the cast.
+fn dressed(looks: &[Look], cast: &mut Vec<&'static Value>, text: &str) -> Vec<Look> {
+    let lower = text.to_lowercase();
+    let entities = content()["entities"].as_array().unwrap();
+    let mut worn: Vec<Look> = vec![];
+    for look in looks.iter().rev() {
+        if look.name.chars().count() < 4 || !says(&lower, &look.name) || worn.iter().any(|w| w.owner == look.owner) { continue; }
+        let first = look.owner.split_whitespace().next().unwrap_or("").to_lowercase();
+        let in_cast = cast.iter().any(|c| c["name"] == look.owner.as_str());
+        if !in_cast && !says(&look.name, &first) { continue; }
+        if !in_cast {
+            if cast.len() >= MAX_CAST { continue; }
+            let Some(e) = entities.iter().find(|e| e["name"] == look.owner.as_str()) else { continue };
+            cast.push(e);
+        }
+        worn.push(look.clone());
+    }
+    worn
+}
+
 /// Character grounding from the baked pack: a preamble line per character
 /// (name, kind, appearance, and which reference image is theirs) and the
-/// reference URLs in that order.
-fn ground_on(cast: &[&Value]) -> (String, Vec<String>) {
+/// reference URLs in that order. A character wearing a named look is
+/// pictured by that sheet in place of their usual one.
+fn ground_on(cast: &[&Value], worn: &[Look]) -> (String, Vec<String>) {
     let mut preamble = String::new();
     let mut refs: Vec<String> = vec![];
     for e in cast {
         let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("");
-        let pictured = match reference_of(e) {
+        let wearing = worn.iter().find(|w| e["name"] == w.owner.as_str());
+        let pictured = match wearing.map(|w| w.url.clone()).or_else(|| reference_of(e)) {
             Some(url) => { refs.push(url); format!(", reference image {}", refs.len()) }
             None => String::new(),
         };
-        preamble.push_str(&format!("{} ({}{pictured}): {look}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or("")));
+        let gear = wearing.map(|w| format!(" Dressed as in their reference image: {}.", w.outfit.as_deref().unwrap_or(&w.name).trim_end_matches('.'))).unwrap_or_default();
+        preamble.push_str(&format!("{} ({}{pictured}): {look}{gear}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or("")));
     }
     (preamble, refs)
 }
 
 fn ground(names: &[String]) -> (String, Vec<String>) {
-    ground_on(&cast_of(names, ""))
+    ground_on(&cast_of(names, ""), &[])
 }
 
 /// The prompt the model sees: grounding, the scene, a reference note when
@@ -1301,7 +1372,9 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
 
     // Optional character grounding from the baked pack (+ portrait as ref).
     let cast: Vec<String> = ["character", "character2", "character3"].iter().filter_map(|k| get(k)).collect();
-    let (preamble, ref_urls) = ground_on(&cast_of(&cast, &scene));
+    let mut people = cast_of(&cast, &scene);
+    let worn = dressed(&looks().await, &mut people, &format!("{scene} {}", cast.join(" ")));
+    let (preamble, ref_urls) = ground_on(&people, &worn);
     let prompt = compose(&preamble, &scene, !ref_urls.is_empty(), style);
 
     let job = json!({
@@ -1544,7 +1617,12 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
     let name = e["name"].as_str().unwrap_or("?").to_string();
     let slug = e["url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or("").to_string();
     let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("").to_string();
-    let mut refs: Vec<String> = reference_of(e).into_iter().collect();
+    // "santa grozz, with a longer beard": a look of theirs named in the
+    // request is the sheet to start from.
+    let mut subject = vec![e];
+    let from_look = dressed(&looks().await, &mut subject, &format!("{} {}", get("outfit").unwrap_or_default(), get("variant").unwrap_or_default()))
+        .into_iter().find(|w| e["name"] == w.owner.as_str()).map(|w| w.url);
+    let mut refs: Vec<String> = from_look.or_else(|| reference_of(e)).into_iter().collect();
     let has_ref = !refs.is_empty();
     // Free text from the request reaches a channel message and the public
     // journal: keep it to plain words, no mentions, links or markdown.
@@ -2129,7 +2207,7 @@ mod tests {
             assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}");
             for k in e.as_object().unwrap().keys() {
                 assert!(
-                    matches!(k.as_str(), "appearance" | "companions" | "ddb_id" | "kind" | "name" | "party" | "portrait" | "sheet" | "summary" | "url"),
+                    matches!(k.as_str(), "appearance" | "companions" | "ddb_id" | "kind" | "looks" | "name" | "party" | "portrait" | "sheet" | "summary" | "url"),
                     "entity field {k} is not allowlisted for the bot"
                 );
             }
@@ -2160,12 +2238,40 @@ mod tests {
 
     #[test]
     fn every_reference_is_numbered_in_the_order_it_is_sent() {
-        let (preamble, refs) = ground_on(&cast_of(&["Ruby Silverstich".into(), "Pi".into(), "Ohm".into()], ""));
+        let (preamble, refs) = ground_on(&cast_of(&["Ruby Silverstich".into(), "Pi".into(), "Ohm".into()], ""), &[]);
         assert_eq!(refs.len(), 2, "Pi has no picture");
         assert!(refs[0].ends_with("/img/sheets/ruby.webp") && refs[1].ends_with("/img/sheets/ohm.webp"));
         assert!(preamble.contains("Ruby Silverstich (character, reference image 1)"));
         assert!(preamble.contains("Pi (character):"));
         assert!(preamble.contains("Ohm (character, reference image 2)"));
+    }
+
+    #[test]
+    fn a_look_asked_for_by_name_brings_its_own_sheet() {
+        let journal = vec![
+            json!({"key": "conjured/wardrobe-old.webp", "sheet": {"slug": "grozz", "variant": "Santa Grozz", "outfit": "an older suit"}}),
+            json!({"key": "conjured/wardrobe-new.webp", "sheet": {"slug": "grozz", "variant": "santa grozz", "outfit": "a santa suit, embossed"}}),
+            json!({"key": "conjured/wardrobe-coat.webp", "sheet": {"slug": "ruby", "variant": "winter coat with", "outfit": "a green coat"}}),
+            json!({"key": "elsewhere/x.webp", "sheet": {"slug": "grozz", "variant": "santa grozz"}}),
+            json!({"key": "conjured/eclipse-1.webp", "scene": "not a sheet"}),
+        ];
+        let looks = looks_from(&journal);
+        assert!(looks.iter().all(|l| l.url.starts_with("https://ondergang.eternaltuesday.com/")));
+        assert!(!looks.iter().any(|l| l.url.contains("elsewhere")));
+        // Named outright: the owner joins, pictured by the newest such sheet.
+        let scene = "Santa Grozz hands out presents in the snow";
+        let mut cast = cast_of(&[], scene);
+        let worn = dressed(&looks, &mut cast, scene);
+        let (preamble, refs) = ground_on(&cast, &worn);
+        assert_eq!(refs, ["https://ondergang.eternaltuesday.com/conjured/wardrobe-new.webp"]);
+        assert!(preamble.contains("Dressed as in their reference image: a santa suit, embossed."), "{preamble}");
+        // A look whose name does not say whose it is needs its owner present.
+        let mut nobody = vec![];
+        assert!(dressed(&looks, &mut nobody, "Radek in a winter coat with a scarf").is_empty() && nobody.is_empty());
+        let mut ruby = cast_of(&["Ruby Silverstich".into()], "");
+        assert_eq!(dressed(&looks, &mut ruby, "in her winter coat with the hood up").len(), 1);
+        // The comics' own outfit sheets are looks too.
+        assert!(looks.iter().any(|l| l.owner == "Doom McGloomface" && l.name == "full plate"), "{looks:?}");
     }
 
     #[test]
