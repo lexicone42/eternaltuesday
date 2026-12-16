@@ -512,6 +512,8 @@ dd.tcard__dont { color: var(--color-text) !important; }
 
 .prose-p { margin: 0 0 var(--space-md); line-height: 1.7; color: var(--color-text-secondary); }
 .prose-p strong, .bullets strong { color: var(--color-text); }
+/* The scribe's spellbook answers back in the margin. */
+.errata { margin: 0 0 var(--space-md) var(--space-lg); padding-left: var(--space-md); border-left: 2px solid var(--color-accent); font-style: italic; line-height: 1.6; color: var(--color-text-secondary); }
 .bullets { margin: 0 0 var(--space-md); padding-left: 1.1rem; color: var(--color-text-secondary); line-height: 1.7; }
 .bullets li { margin-bottom: var(--space-xs); }
 
