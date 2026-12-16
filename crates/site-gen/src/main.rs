@@ -293,7 +293,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     for v in sheets_for.values_mut() {
         v.sort_by_key(|m| (m.variant.clone().unwrap_or_default(), m.poses));
     }
-    let design_url = |slug: &str| sheets_for.get(slug).and_then(|v| v.iter().find(|m| !m.poses && m.variant.is_none()))
+    // The design turnaround; for a character who has only been drawn in
+    // poses, that sheet (it sorts second, so the design wins when both exist).
+    let design_url = |slug: &str| sheets_for.get(slug).and_then(|v| v.iter().find(|m| m.variant.is_none()))
         .map(|m| format!("https://ondergang.eternaltuesday.com{}", m.file));
 
     // ---- Bot content pack (crates/flumph) ----
@@ -353,6 +355,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "sheet": design_url(&e.slug),
                     "ddb_id": e.meta.ddb_id,
                     "appearance": e.meta.appearance,
+                    // Everyone at the table, for "the whole party".
+                    "party": e.meta.subtype == CharacterSubtype::Pc && e.meta.status == models::Status::Active,
+                    // Who travels with them: public characters tagged
+                    // `companion` whose bonds point here (Ohm, to Ruby).
+                    "companions": characters.iter()
+                        .filter(|c| c.meta.tags.iter().any(|t| t == "companion") && c.meta.relationships.iter().any(|r| r.entity == e.slug))
+                        .map(|c| c.meta.name.clone()).collect::<Vec<_>>(),
                 }))
                 .chain(factions.iter().map(|e| serde_json::json!({
                     "name": e.meta.name, "kind": "faction",
@@ -446,6 +455,30 @@ fn main() -> Result<(), Box<dyn Error>> {
     for list in drawn_in.values_mut() {
         list.sort_by_key(|a| (a.session_slug.clone(), a.page));
     }
+    // Whoever no page's cast names (a place, a baby, a thing in the cellar)
+    // still gets the book of the episode it appeared in, by its cover.
+    let covers: HashMap<String, ComicAppearance> = sessions.iter().filter_map(|e| {
+        let raw = fs::read(Path::new(&public).join("comics").join(&e.slug).join("book.json")).ok()?;
+        let book: ComicBook = serde_json::from_slice(&raw).ok()?;
+        let pos = book.drawn().iter().position(|p| p.cover)?;
+        let page = book.drawn()[pos];
+        Some((e.slug.clone(), ComicAppearance {
+            session_slug: e.slug.clone(), session_name: e.meta.name.clone(),
+            title: book.title.clone(), issue: book.issue, page: pos + 1,
+            cover: true, file: page.file.clone(), alt: page.text.join(" / "),
+        }))
+    }).collect();
+    let mut book_of = |slug: &str, first: &Option<String>, last: &Option<String>| {
+        if drawn_in.contains_key(slug) { return; }
+        let mut list: Vec<ComicAppearance> = vec![];
+        for s in [first, last].into_iter().flatten() {
+            if let Some(c) = covers.get(s).filter(|c| !list.iter().any(|a| a.session_slug == c.session_slug)) { list.push(c.clone()); }
+        }
+        if !list.is_empty() { drawn_in.insert(slug.to_string(), list); }
+    };
+    for e in &characters { book_of(&e.slug, &e.meta.first_appearance, &e.meta.last_appearance); }
+    for e in &locations { book_of(&e.slug, &e.meta.first_appearance, &e.meta.last_appearance); }
+    for e in &enemies { book_of(&e.slug, &e.meta.first_appearance, &e.meta.last_appearance); }
     for e in &characters {
         let drawn = drawn_in.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
         let sheets = sheets_for.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
@@ -453,7 +486,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         pages += 1;
     }
     for e in &locations {
-        write_page(&out, &format!("locations/{}", e.slug), templates::location_page(e, &lookup))?;
+        write_page(&out, &format!("locations/{}", e.slug), templates::location_page(e, &lookup, drawn_in.get(&e.slug).map(Vec::as_slice).unwrap_or(&[])))?;
         pages += 1;
     }
     for e in &factions {

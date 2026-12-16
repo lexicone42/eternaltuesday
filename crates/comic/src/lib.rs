@@ -751,8 +751,25 @@ pub mod letter;
 /// build and bearing are the reference's; only what they wear and carry
 /// changes to `outfit`. Shared by `comic wardrobe` and the bot's /wardrobe.
 pub fn wardrobe_prompt(name: &str, look: &str, outfit: &str, style: &str, has_ref: bool) -> String {
-    let ground = if has_ref { "Match the character in the reference image exactly: same face, hair, ears, skin, build, age and bearing. Change ONLY the clothing, armour and gear as described. " } else { "" };
-    format!("{ground}Scene: a character model sheet for an animated series, on a plain flat light-grey background: {name}. Full-body front view, three-quarter view and back view standing side by side in a neutral pose, plus two head close-ups with different expressions. The person: {}. Dressed and equipped for this sheet as: {}. Same character in every view, same new outfit in every view, same proportions. No text, labels, or lettering anywhere.\nStyle: {style}", look.trim_end_matches('.'), outfit.trim().trim_end_matches('.'))
+    wardrobe_prompt_with(name, look, outfit, style, has_ref, &[])
+}
+
+/// The same sheet with company: `also` is anyone the request names beside
+/// the subject (a companion at their feet), as (name, look, the number of
+/// their reference image if one rides along). Each is drawn once, from
+/// their own design, and never restyled into the subject's outfit.
+pub fn wardrobe_prompt_with(name: &str, look: &str, outfit: &str, style: &str, has_ref: bool, also: &[(String, String, Option<usize>)]) -> String {
+    let ground = if has_ref { "Match the character in the first reference image exactly: same face, hair, ears, skin, build, age and bearing (for a creature or a machine: the same body, materials and markings). Change ONLY the clothing, armour and gear as described. " } else { "" };
+    let company = if also.is_empty() {
+        "No other figures or creatures unless the description of the outfit asks for one. ".to_string()
+    } else {
+        let each: Vec<String> = also.iter().map(|(n, l, pic)| {
+            let pictured = pic.map(|i| format!(", drawn exactly as in reference image {i} (that image is a model sheet: use its design, not its layout)")).unwrap_or_default();
+            format!("{n}{pictured}: {}", l.trim_end_matches('.'))
+        }).collect();
+        format!("Also in the picture, once each, at true scale beside the full-body views, as the outfit description places them: {}. They keep their own design and are not dressed in the outfit. Nobody else appears. ", each.join("; "))
+    };
+    format!("{ground}Scene: a character model sheet for an animated series, on a plain flat light-grey background: {name}. Full-body front view, three-quarter view and back view standing side by side in a neutral pose, plus two head close-ups with different expressions. The character: {}. Dressed and equipped for this sheet as: {}. {company}Same character in every view, same new outfit in every view, same proportions. No text, labels, or lettering anywhere.\nStyle: {style}", look.trim_end_matches('.'), outfit.trim().trim_end_matches('.'))
 }
 
 pub fn page_file(index: usize) -> String { format!("page-{:02}.webp", index + 1) }
@@ -904,10 +921,21 @@ mod tests {
     #[test]
     fn a_wardrobe_prompt_keeps_the_person_and_changes_the_gear() {
         let p = wardrobe_prompt("Doom McGloomface", "drow paladin, long white hair.", "full plate with a wolf-head helm", "ink", true);
-        assert!(p.starts_with("Match the character in the reference image exactly"));
+        assert!(p.starts_with("Match the character in the first reference image exactly"));
+        assert!(p.contains("No other figures or creatures unless"));
         assert!(p.contains("Dressed and equipped for this sheet as: full plate with a wolf-head helm."), "{p}");
-        assert!(p.contains("The person: drow paladin, long white hair."));
+        assert!(p.contains("The character: drow paladin, long white hair."));
         assert!(!wardrobe_prompt("X", "y", "z", "s", false).contains("reference image"));
+    }
+
+    #[test]
+    fn a_companion_on_a_wardrobe_sheet_keeps_their_own_design() {
+        let also = [("Ohm".to_string(), "a copper sphere on four crab legs.".to_string(), Some(2)), ("Pi".to_string(), "a spoon".to_string(), None)];
+        let p = wardrobe_prompt_with("Ruby", "half-elf artificer", "a winter coat, Ohm at her feet", "ink", true, &also);
+        assert!(p.contains("Ohm, drawn exactly as in reference image 2"), "{p}");
+        assert!(p.contains("a copper sphere on four crab legs; Pi: a spoon."), "{p}");
+        assert!(p.contains("not dressed in the outfit"));
+        assert!(!p.contains("No other figures or creatures unless"));
     }
 
     fn script() -> Script {

@@ -175,10 +175,14 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 }
                 _ => return respond(200, json!({"type": 8, "data": {"choices": []}})),
             };
-            let choices: Vec<Value> = suggest(items, query, 25)
+            let mut choices: Vec<Value> = suggest(items, query, 24)
                 .into_iter()
                 .map(|n| json!({"name": n, "value": n}))
                 .collect();
+            // /conjure can ground on everyone at the table at once.
+            if name == "conjure" && (query.trim().is_empty() || "the whole party".contains(&norm(query))) {
+                choices.insert(0, json!({"name": "The whole party", "value": "the whole party"}));
+            }
             respond(200, json!({"type": 8, "data": {"choices": choices}}))
         }
         _ => respond(200, json!({"type": 4, "data": {"content": "The flumph pulses politely but cannot parse that."}})),
@@ -560,7 +564,7 @@ async fn register(args: &[String]) -> Result<(), Error> {
             "options": [
                 {"type": 3, "name": "prompt", "description": "Describe the scene", "required": true},
                 {"type": 3, "name": "style", "description": "House style", "required": false, "choices": style_choices},
-                {"type": 3, "name": "character", "description": "Ground on a character (uses their portrait)", "required": false, "autocomplete": true},
+                {"type": 3, "name": "character", "description": "Ground on a character, or the whole party (uses their model sheet)", "required": false, "autocomplete": true},
                 {"type": 3, "name": "character2", "description": "A second character in the scene", "required": false, "autocomplete": true},
                 {"type": 3, "name": "character3", "description": "A third character in the scene", "required": false, "autocomplete": true}
             ]
@@ -1046,28 +1050,98 @@ fn style_text(name: &str) -> &'static str {
     STYLES.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or(STYLES[0].1)
 }
 
-/// Character grounding from the baked pack: a preamble line per character
-/// (name, kind, appearance) and their portraits as reference URLs.
-fn ground(names: &[String]) -> (String, Vec<String>) {
-    let mut preamble = String::new();
-    let mut refs: Vec<String> = vec![];
+/// The most pictures one request sends the painter as references.
+const MAX_CAST: usize = 8;
+
+/// "The party", typed as a character: everyone at the table.
+fn names_the_party(q: &str) -> bool {
+    matches!(norm(q).as_str(), "party" | "the party" | "the whole party" | "whole party" | "the entire party" | "entire party" | "everyone")
+}
+
+/// Whether `phrase` appears in `text` as whole words, in order. Both are
+/// compared as written: lowercase both sides first to ignore case.
+fn says(text: &str, phrase: &str) -> bool {
+    let words = |s: &str| s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect::<Vec<_>>();
+    let (hay, needle) = (words(text), words(phrase));
+    !needle.is_empty() && hay.windows(needle.len()).any(|w| w == needle.as_slice())
+}
+
+/// Who a request is about: the characters picked by name (where "the party"
+/// is everyone at the table), then anyone the free text names. In free text
+/// a name of several words counts in any case; a first name, or a name that
+/// is one word, only with its capital
+/// ("Gloomy" is a person, "gloomy" is a mood); and a companion of someone
+/// already in the picture counts in any case ("ruby with ohm at her heel").
+fn cast_of(picked: &[String], text: &str) -> Vec<&'static Value> {
     let entities = content()["entities"].as_array().unwrap();
-    for cq in names {
-        if let (Some(e), _) = find(entities, cq) {
-            let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("");
-            preamble.push_str(&format!("{} ({}): {look}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or("")));
-            if let Some(p) = e["portrait"].as_str() {
-                refs.push(p.to_string());
+    let characters = || entities.iter().filter(|e| e["kind"] == "character");
+    let mut cast: Vec<&'static Value> = vec![];
+    fn add(cast: &mut Vec<&'static Value>, e: &'static Value) {
+        if !cast.iter().any(|c| c["name"] == e["name"]) { cast.push(e); }
+    }
+    let lower = text.to_lowercase();
+    let party_in_text = ["entire party", "whole party", "full party"].iter().any(|p| says(&lower, p));
+    for q in picked {
+        if names_the_party(q) {
+            for e in characters().filter(|e| e["party"] == true) { add(&mut cast, e); }
+        } else if let (Some(e), _) = find(entities, q) {
+            add(&mut cast, e);
+        }
+    }
+    if party_in_text {
+        for e in characters().filter(|e| e["party"] == true) { add(&mut cast, e); }
+    }
+    for e in characters() {
+        let name = e["name"].as_str().unwrap_or("");
+        let first = name.split_whitespace().next().unwrap_or("");
+        let several = name.split_whitespace().count() > 1;
+        if (several && says(&lower, &name.to_lowercase())) || (first.chars().count() >= 3 && says(text, first)) {
+            add(&mut cast, e);
+        }
+    }
+    for owner in cast.clone() {
+        for name in owner["companions"].as_array().into_iter().flatten().filter_map(|c| c.as_str()) {
+            if says(&lower, &name.to_lowercase())
+                && let Some(e) = characters().find(|e| e["name"] == name) {
+                add(&mut cast, e);
             }
         }
+    }
+    cast.truncate(MAX_CAST);
+    cast
+}
+
+/// The picture of a character the painter should match: the comic's model
+/// sheet when there is one, else the portrait.
+fn reference_of(e: &Value) -> Option<String> {
+    e["sheet"].as_str().or(e["portrait"].as_str()).map(String::from)
+}
+
+/// Character grounding from the baked pack: a preamble line per character
+/// (name, kind, appearance, and which reference image is theirs) and the
+/// reference URLs in that order.
+fn ground_on(cast: &[&Value]) -> (String, Vec<String>) {
+    let mut preamble = String::new();
+    let mut refs: Vec<String> = vec![];
+    for e in cast {
+        let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("");
+        let pictured = match reference_of(e) {
+            Some(url) => { refs.push(url); format!(", reference image {}", refs.len()) }
+            None => String::new(),
+        };
+        preamble.push_str(&format!("{} ({}{pictured}): {look}\n", e["name"].as_str().unwrap_or(""), e["kind"].as_str().unwrap_or("")));
     }
     (preamble, refs)
 }
 
+fn ground(names: &[String]) -> (String, Vec<String>) {
+    ground_on(&cast_of(names, ""))
+}
+
 /// The prompt the model sees: grounding, the scene, a reference note when
-/// portraits ride along, and the style.
+/// pictures ride along, and the style.
 fn compose(preamble: &str, scene: &str, has_refs: bool, style: &str) -> String {
-    let ref_note = if has_refs { "Match each character's appearance to the reference images provided. " } else { "" };
+    let ref_note = if has_refs { "The reference images are character designs, some of them model sheets showing one character several times: match each character to their own reference, draw each character once, and do not reproduce a sheet's layout or background. " } else { "" };
     format!("{preamble}Scene: {scene}\n{ref_note}Style: {style}")
 }
 
@@ -1150,6 +1224,18 @@ fn local_refusal(text: &str) -> Option<&'static str> {
         .or_else(|| WORDS.iter().copied().find(|w| words.contains(w)))
 }
 
+/// What a request types lands in the public dream journal, and the journal
+/// keeps the site's one rule: what lies beyond the Mists is never named.
+/// The words are held as hashes (the same ones the content gate uses) so
+/// that this file does not name them either.
+fn names_the_unspoken(text: &str) -> bool {
+    const UNSPOKEN: [u64; 5] = [0x2795ad806b00ee95, 0x2b2fa7d8d39885ef, 0xc32aaa699020dba2, 0xd4ba7af02c824ff6, 0x4444cc35d2961481];
+    fn fnv(word: &str) -> u64 {
+        word.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+    }
+    text.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|w| !w.is_empty() && UNSPOKEN.contains(&fnv(w)))
+}
+
 /// Screen one piece of free text. Err is the reason, for the log only:
 /// category names, never the text and never who asked. Fails closed: no
 /// key, no answer or an answer that cannot be read all refuse.
@@ -1177,6 +1263,7 @@ async fn invoke_painter(path: &str, _proof: Screened, job: &Value) -> Result<(),
 async fn screen_text(text: &str) -> std::result::Result<(), String> {
     if text.chars().count() > 600 { return Err("too long".into()); }
     if let Some(word) = local_refusal(text) { return Err(format!("local:{word}")); }
+    if names_the_unspoken(text) { return Err("local:mists".into()); }
     let key = std::env::var("OPENAI_API_KEY").map_err(|_| "no key".to_string())?;
     let client = reqwest::Client::builder().timeout(std::time::Duration::from_millis(2200)).build().map_err(|e| e.to_string())?;
     let resp: Value = client.post("https://api.openai.com/v1/moderations").bearer_auth(&key)
@@ -1214,7 +1301,7 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
 
     // Optional character grounding from the baked pack (+ portrait as ref).
     let cast: Vec<String> = ["character", "character2", "character3"].iter().filter_map(|k| get(k)).collect();
-    let (preamble, ref_urls) = ground(&cast);
+    let (preamble, ref_urls) = ground_on(&cast_of(&cast, &scene));
     let prompt = compose(&preamble, &scene, !ref_urls.is_empty(), style);
 
     let job = json!({
@@ -1457,7 +1544,8 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
     let name = e["name"].as_str().unwrap_or("?").to_string();
     let slug = e["url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or("").to_string();
     let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("").to_string();
-    let reference = e["sheet"].as_str().or(e["portrait"].as_str()).map(String::from);
+    let mut refs: Vec<String> = reference_of(e).into_iter().collect();
+    let has_ref = !refs.is_empty();
     // Free text from the request reaches a channel message and the public
     // journal: keep it to plain words, no mentions, links or markdown.
     let outfit = plain_text(&outfit, 400);
@@ -1468,11 +1556,22 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
         Ok(p) => p,
         Err(why) => { eprintln!("screen: wardrobe refused ({why})"); return screened_out(); }
     };
-    let prompt = comic::wardrobe_prompt(&name, &look, &outfit, style_text("eclipse"), reference.is_some());
+    // Anyone the request names beside the subject (Ruby "with Ohm at her
+    // feet") is drawn from their own design, not invented.
+    let mut also: Vec<(String, String, Option<usize>)> = vec![];
+    for other in cast_of(std::slice::from_ref(&name), &outfit).into_iter().filter(|o| o["name"] != e["name"]).take(3) {
+        let pictured = reference_of(other).map(|url| { refs.push(url); refs.len() });
+        also.push((
+            other["name"].as_str().unwrap_or("").to_string(),
+            other["appearance"].as_str().or(other["summary"].as_str()).unwrap_or("").to_string(),
+            pictured,
+        ));
+    }
+    let prompt = comic::wardrobe_prompt_with(&name, &look, &outfit, style_text("eclipse"), has_ref, &also);
     let job = json!({
         "token": interaction["token"],
         "prompt": prompt,
-        "refs": reference.into_iter().collect::<Vec<_>>(),
+        "refs": refs,
         "slug": slug, "name": name, "variant": variant, "outfit": outfit,
         "who": invoker(interaction), "who_id": invoker_id(interaction),
     });
@@ -2030,11 +2129,51 @@ mod tests {
             assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}");
             for k in e.as_object().unwrap().keys() {
                 assert!(
-                    matches!(k.as_str(), "appearance" | "ddb_id" | "kind" | "name" | "portrait" | "sheet" | "summary" | "url"),
+                    matches!(k.as_str(), "appearance" | "companions" | "ddb_id" | "kind" | "name" | "party" | "portrait" | "sheet" | "summary" | "url"),
                     "entity field {k} is not allowlisted for the bot"
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_request_finds_its_cast_in_names_and_in_plain_words() {
+        let names = |picked: &[&str], text: &str| -> Vec<String> {
+            let picked: Vec<String> = picked.iter().map(|s| s.to_string()).collect();
+            cast_of(&picked, text).iter().map(|e| e["name"].as_str().unwrap().to_string()).collect()
+        };
+        // What was typed on the day: Ruby picked, her companion in lowercase.
+        assert_eq!(names(&["Ruby Silverstich"], "winter coat. Backpack at feet with ohm charging"), ["Ruby Silverstich", "Ohm"]);
+        // A mood is not a person; a capitalised first name is.
+        assert!(names(&[], "a gloomy cloak of doom").is_empty());
+        assert_eq!(names(&[], "Gloomy lights a lantern"), ["Gloomy McGloomface"]);
+        // Nobody's companion, nobody's picture.
+        assert!(names(&[], "an ohm meter on the bench").is_empty());
+        // The party, picked or asked for in the scene, is everyone at the table.
+        let party = names(&["the whole party"], "");
+        assert!(party.len() >= 5 && party.len() <= MAX_CAST, "{party:?}");
+        assert!(party.contains(&"Radek".to_string()) && !party.contains(&"Ohm".to_string()));
+        assert_eq!(names(&[], "the entire party around a fire"), party);
+        assert!(names(&[], "the rest of the party is at a meeting").is_empty());
+        assert_eq!(names(&["party"], "Ohm rolls ahead").last().map(String::as_str), Some("Ohm"));
+    }
+
+    #[test]
+    fn every_reference_is_numbered_in_the_order_it_is_sent() {
+        let (preamble, refs) = ground_on(&cast_of(&["Ruby Silverstich".into(), "Pi".into(), "Ohm".into()], ""));
+        assert_eq!(refs.len(), 2, "Pi has no picture");
+        assert!(refs[0].ends_with("/img/sheets/ruby.webp") && refs[1].ends_with("/img/sheets/ohm.webp"));
+        assert!(preamble.contains("Ruby Silverstich (character, reference image 1)"));
+        assert!(preamble.contains("Pi (character):"));
+        assert!(preamble.contains("Ohm (character, reference image 2)"));
+    }
+
+    #[test]
+    fn what_lies_beyond_the_mists_is_not_painted_by_name() {
+        // The words themselves are not written here either: this checks
+        // the plumbing with the hashes' own tokenizer on ordinary text.
+        assert!(!names_the_unspoken("a proper gentleman's coat for a land of mist and wolves"));
+        assert!(!names_the_unspoken(""));
     }
 
     #[test]

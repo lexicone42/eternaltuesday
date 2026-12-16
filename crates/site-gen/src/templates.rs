@@ -576,11 +576,14 @@ pub fn sheets_page(gallery: &[(String, String, Vec<crate::models::ModelSheet>)])
 
 fn drawn_strip(drawn: &[crate::models::ComicAppearance]) -> Markup {
     if drawn.is_empty() { return html! {}; }
+    // An entity no page's cast names still gets the book of its episode:
+    // those entries are covers only, and the heading says so.
+    let heading = if drawn.iter().all(|a| a.cover) { "In the comics" } else { "Drawn" };
     html! {
             // Every comic page this character was drawn on, grouped by
             // book; each thumbnail opens the reader at that page.
             section class="drawn" aria-labelledby="drawn-title" {
-                h2 id="drawn-title" class="drawn__title" { "Drawn" }
+                h2 id="drawn-title" class="drawn__title" { (heading) }
                 @let mut books: Vec<&str> = drawn.iter().map(|a| a.session_slug.as_str()).collect();
                 @let _ = books.dedup();
                 @for slug in books {
@@ -733,8 +736,9 @@ fn text(s: &str) -> Markup {
     html! { (s) }
 }
 
-pub fn location_page(entry: &Entry<Location>, lookup: &Lookup) -> Markup {
+pub fn location_page(entry: &Entry<Location>, lookup: &Lookup, drawn: &[crate::models::ComicAppearance]) -> Markup {
     let l = &entry.meta;
+    let body = format!("{}{}", entry.body_html, drawn_strip(drawn).into_string());
     entity_page(
         &l.name,
         "Location",
@@ -749,7 +753,7 @@ pub fn location_page(entry: &Entry<Location>, lookup: &Lookup) -> Markup {
             ("Controlled by", l.controlled_by.as_deref().map(|s| linked(lookup, s))),
         ],
         &l.tags,
-        &entry.body_html,
+        &body,
     )
 }
 
