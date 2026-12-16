@@ -1537,7 +1537,7 @@ const CARDS: &[Card] = &[
         with: "Everyone, through the Sanctuary. Doom and Gloomy take the advantage your Guiding Bolt leaves behind.",
     },
     Card {
-        slug: "ruby", job: "The wall's other half",
+        slug: "ruby", job: "The workshop",
         gist: "Ohm first, every turn, as the bonus action: it is the other half of the wall. Faerie Fire on the clump, crossbow from behind Ohm, and keep building.",
         turn: "Ohm first, as your bonus action: it attacks (+6, 1d8+2 force) or moves to where you need a wall. Then the crossbow (+6 with your Intelligence, 1d8+4) or throw the hammer; it comes back.",
         big: "Ohm in its face, you behind Ohm. Deflect Attack: Ohm's reaction gives disadvantage to any attack against a creature within five feet of it, so park Ohm next to Doom and the big thing swings badly at both of them.",
