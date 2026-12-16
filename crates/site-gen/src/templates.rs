@@ -2502,6 +2502,11 @@ pub fn scribe_page() -> Markup {
                 p class="psub" { "Quillim Underleaf, gnome, keeper of this chronicle. Quill, to anyone in a hurry." }
             }
 
+            figure class="scribe-fig" {
+                img src="/img/quill-courier.webp" width="1024" height="1024" alt="A small gnome in a patched plum coat stands on his stool at a candle-covered desk, reaching out with both inky hands for a page held out by a glowing pink flumph. A spellbook floats open beside them and a snowball sits on the corner of the desk.";
+                figcaption { "The post arrives. Errata is checking it for mistakes already." }
+            }
+
             section class="section" {
                 h2 class="section__title" { "Who is writing this" }
                 p class="prose-p" { "I am. Somebody had to, and I asked first." }
