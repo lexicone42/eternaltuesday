@@ -1601,8 +1601,8 @@ fn plain_text(s: &str, cap: usize) -> String {
 //     only the party's limit applies.
 // The day turns over at midnight Pacific. The DM's allow list is exempt.
 
-const WARDROBE_PARTY_PER_DAY: u64 = 24;
-const WARDROBE_EACH_PER_DAY: u64 = 6;
+const WARDROBE_PARTY_PER_DAY: u64 = 90;
+const WARDROBE_EACH_PER_DAY: u64 = 30;
 
 /// Days since the epoch, in Pacific standard time: the budget's calendar.
 fn budget_day(unix_secs: u64) -> u64 {
