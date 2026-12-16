@@ -546,6 +546,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     write_page(&out, "eternal-tuesday", templates::tuesday_page())?;
     write_page(&out, "grand-slime", templates::slime_page())?;
     write_page(&out, "mcgloomface", templates::mcgloomface_page())?;
+    write_page(&out, "scribe", templates::scribe_page())?;
     write_page(&out, "search", templates::search_page(search.len()))?;
     write_page(&out, "login", templates::login_page())?;
     write_page(&out, "table", templates::table_page(search.len()))?;
@@ -565,7 +566,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     write_glance_content(&out, &pcs, &spells)?;
-    pages += 11;
+    pages += 12;
     fs::write(out.join("search-index.json"), serde_json::to_vec(&search)?)?;
 
     let spell_count = spells.len();

@@ -220,7 +220,8 @@ pub fn index_page(
             footer class="land-foot" {
                 p class="foot__line" { (tuesdays) " Tuesdays down. The rest is descent." }
                 p class="foot__mark" {
-                    a class="foot__link" href="/eternal-tuesday" { "eternaltuesday.com" }
+                    "kept by " a class="foot__link" href="/scribe" { "Quillim Underleaf" }
+                    " · " a class="foot__link" href="/eternal-tuesday" { "eternaltuesday.com" }
                     " · " a class="foot__link" href="/mcgloomface" { "House McGloomface" }
                     " · " span { "MMXXVI · forged in Rust" }
                 }
@@ -2491,6 +2492,66 @@ pub fn mcgloomface_page() -> Markup {
 /// The Artificer primer — a plain-language class guide for a table that has
 /// never had one. Written in our own words (the class is not in the SRD); the
 /// authoritative text lives on the player's D&D Beyond sheet.
+/// The scribe's own page: who keeps the chronicle, and which words are whose.
+pub fn scribe_page() -> Markup {
+    let body = html! {
+        div class="page page--narrow" {
+            (crumb(&[("The Afterdark", Some("/")), ("The Scribe", None)]))
+            header class="phead" {
+                h1 class="ptitle" { "The Scribe" }
+                p class="psub" { "Quillim Underleaf, gnome, keeper of this chronicle. Quill, to anyone in a hurry." }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "Who is writing this" }
+                p class="prose-p" { "I am. Somebody had to, and I asked first." }
+                p class="prose-p" { "I keep the record of the six who walked out past the last of the light. I have not met them. I sit a long way off, at a desk with too many candles, and their story reaches me a piece at a time. I write down what arrives, I put it on the right shelf, and I try very hard to leave nothing out." }
+                p class="errata" { "He leaves out plenty. He means that he regrets it. \u{2014} Errata" }
+                p class="prose-p" { "That is my spellbook. Her name is Errata, she has opinions, and she is usually right, which is the worst thing about her." }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "Which words are whose" }
+                p class="prose-p" { "A scribe who signs other people's work is a thief with good handwriting, so let me be exact." }
+                ul class="bullets" {
+                    li { strong { "The session recaps belong to the Dungeon Master." } " Every word and every caption in " a href="/sessions" { "the chronicle" } " is copied as it was given to me. I do not tidy it, improve it or correct it." }
+                    li { strong { "A character's story belongs to their player." } " Backstories and farewells are in their own hand. I only bind the pages." }
+                    li { strong { "The rest is mine." } " The front door, the shelves of the " a href="/reference" { "reference library" } ", the advice on the " a href="/party" { "party page" } ", and the notes in the margins. If something there is wrong, the mistake is mine as well." }
+                }
+                p class="errata" { "It frequently is. I keep a list. \u{2014} Errata" }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "How it reaches me" }
+                p class="prose-p" { "By " a href="/flumph" { "flumph" } ". It drifts at the edge of the party's light, listens, and carries what it hears back to my desk. It also runs errands the other way: ask it about a spell, a rule or a friend's sheet, and it is reading from my shelves." }
+                p class="prose-p" { "My quill takes the dictation, so that my hands are free for worrying. A snowball named Egg sits on the corner of the desk, has never melted, and says very little. I have decided it is my familiar. It has not objected." }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "What I promise" }
+                ul class="bullets" {
+                    li { strong { "Only what the table has seen." } " I do not write ahead of the story, and I do not guess at what waits further down the road." }
+                    li { strong { "No one is marked out of ten." } " The advice here is meant the way a friend means it. Nobody is ranked, and what the Academy says about your sheet is said to you alone." }
+                    li { strong { "The deeds, exactly as they happened." } " Including the ones the party would rather I had missed." }
+                }
+                p class="errata" { "Especially those. \u{2014} Errata" }
+            }
+
+            section class="section" {
+                h2 class="section__title" { "Out of character" }
+                p class="prose-p" { "Quillim is a pen name. The site, the flumph and the comics are built by Radek's player together with Claude, an AI made by Anthropic, and Quill is the character Claude would play if there were a seventh chair. He is not part of the campaign and has no say in it. The story is the table's." }
+            }
+
+            footer class="pfoot" { a class="back" href="/" { "\u{2190} the Afterdark" } a class="back" href="/sessions" { "the chronicle \u{2192}" } }
+        }
+    };
+    base(
+        "The Scribe · The Afterdark",
+        "Quillim Underleaf keeps the chronicle of the Afterdark. Who he is, and which words on this site are whose.",
+        body,
+    )
+}
+
 pub fn artificer_primer_page() -> Markup {
     let body = html! {
         div class="page page--narrow" {
