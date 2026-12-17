@@ -912,8 +912,9 @@ pub fn bot_stack(b: &BotParams) -> Value {
                                 "Resource": { "Fn::Sub": format!("arn:aws:dynamodb:${{AWS::Region}}:${{AWS::AccountId}}:table/{}", b.state_table) },
                                 "Condition": { "ForAllValues:StringEquals": { "dynamodb:LeadingKeys": ["treasury"] } }
                             },
-                            // /wardrobe: one item a day of per-person
-                            // counters (hashed tags), raised in place.
+                            // The paint pot: one running total of what
+                            // the bot's pictures have cost, raised in place
+                            // under the key budget-pot.
                             {
                                 "Effect": "Allow",
                                 "Action": "dynamodb:UpdateItem",

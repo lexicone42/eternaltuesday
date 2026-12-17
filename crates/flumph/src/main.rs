@@ -1457,13 +1457,14 @@ fn worker_http() -> reqwest::Client {
 const WEBP_QUALITY: u8 = 90;
 
 /// One dream: fetch the reference portraits, ask the model, decode the WebP.
-async fn dream(http: &reqwest::Client, prompt: &str, ref_urls: &[String], who_id: &str) -> std::result::Result<Vec<u8>, String> {
+async fn dream(http: &reqwest::Client, prompt: &str, ref_urls: &[String], who_id: &str) -> std::result::Result<(Vec<u8>, String), String> {
     dream_sized(http, prompt, ref_urls, "1024x1024", "medium", who_id).await
 }
 
 /// The same call at a chosen size and quality (model sheets are wide and
-/// drawn at high).
-async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], size: &str, quality: &str, who_id: &str) -> std::result::Result<Vec<u8>, String> {
+/// drawn at high). Returns the picture and the paint pot's note for the
+/// caption, which is empty unless the pot has just run lower.
+async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], size: &str, quality: &str, who_id: &str) -> std::result::Result<(Vec<u8>, String), String> {
     let end_user = end_user_tag(who_id);
     let key = std::env::var("OPENAI_API_KEY").map_err(|_| "no OPENAI_API_KEY on the Lambda".to_string())?;
 
@@ -1513,7 +1514,8 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
     use base64::Engine;
     // WebP: a quarter the bytes of the PNG for the same picture, so the
     // Discord upload, the archive and every /dreams visit pay less.
-    base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())
+    let image = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| e.to_string())?;
+    Ok((image, pot_spend(picture_cost(&resp["usage"], quality)).await))
 }
 
 /// Archive a dream to the site bucket under conjured/<prefix>-<id>.webp and
@@ -1690,73 +1692,78 @@ fn plain_text(s: &str, cap: usize) -> String {
     kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(cap).collect::<String>().trim().to_string()
 }
 
-// ---- The wardrobe's daily budget ------------------------------------------
+// ---- The paint pot ----------------------------------------------------------
 //
-// Each sheet is a large, high-quality picture, and the whole party may ask.
-// Two limits keep an enthusiastic afternoon from becoming a bill:
-//   * the party's: so many sheets a day in all, counted from the journal;
-//   * each person's: so many a day, counted in the state table under a
-//     hashed tag (never an id), once the bot's role allows it. Until then
-//     only the party's limit applies.
-// The day turns over at midnight Pacific. The DM's allow list is exempt.
+// Nobody is rationed: the wardrobe draws as often as the table asks. What
+// the bot keeps instead is a running total of what its pictures have cost,
+// and when the money left for paint runs low it says so under a picture.
+//
+// The total is one number in the state table, raised in place after each
+// picture. It is an estimate of the bot's own spending: comic pages drawn
+// from a laptop and anything else on the account are not in it. The
+// account's own monthly limit is the real stop.
+//
+// PAINT_POT_USD is everything put in the pot since counting began: raise it
+// by the amount of each top-up. PAINT_POT_WARN_USD is where the notes start.
 
-const WARDROBE_PARTY_PER_DAY: u64 = 90;
-const WARDROBE_EACH_PER_DAY: u64 = 30;
+const PAINT_POT_USD: u64 = 300;
+const PAINT_POT_WARN_USD: u64 = 100;
 
-/// Days since the epoch, in Pacific standard time: the budget's calendar.
-fn budget_day(unix_secs: u64) -> u64 {
-    unix_secs.saturating_sub(8 * 3600) / 86_400
-}
-
-/// How many wardrobe sheets the journal lists for a given budget day.
-fn sheets_drawn_on(entries: &[Value], day: u64) -> u64 {
-    entries.iter().filter(|e| e["sheet"].is_object() && e["at"].as_u64().is_some_and(|at| budget_day(at) == day)).count() as u64
-}
-
-/// A daily limit, from the environment when set to a number, else the default.
-fn daily_limit(var: &str, default: u64) -> u64 {
+/// A whole number from the environment when set to one, else the default.
+fn env_number(var: &str, default: u64) -> u64 {
     std::env::var(var).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(default)
 }
 
-/// Whether the wardrobe may draw once more today. Err is what to tell the
-/// channel: about the wardrobe, never about the person.
-async fn wardrobe_budget(who_id: &str) -> std::result::Result<(), &'static str> {
-    if on_the_list(&std::env::var("CONJURE_ALLOW").unwrap_or_default(), who_id) { return Ok(()); }
-    let today = budget_day(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
-
-    // The party's limit: the journal already records every sheet and when.
-    // If the journal cannot be read there is nothing to count against, and
-    // the per-person limit and the account's own spending cap still stand.
-    if let Ok(bucket) = std::env::var("SITE_BUCKET") {
-        let s3 = aws_sdk_s3::Client::new(aws_cfg().await);
-        if let Ok(o) = s3.get_object().bucket(&bucket).key("conjured/manifest.json").send().await {
-            let entries: Vec<Value> = o.body.collect().await.ok().and_then(|b| serde_json::from_slice(&b.into_bytes()).ok()).unwrap_or_default();
-            if sheets_drawn_on(&entries, today) >= daily_limit("WARDROBE_PARTY_PER_DAY", WARDROBE_PARTY_PER_DAY) {
-                return Err("The wardrobe has drawn its fill for today. It opens again tomorrow.");
-            }
-        }
+/// What one picture cost, in millionths of a dollar, from the usage the
+/// painter reports: $8 a million tokens in, $30 a million out. Text going
+/// in is cheaper than that, so this leans high. With no usage reported, a
+/// guess by quality.
+fn picture_cost(usage: &Value, quality: &str) -> u64 {
+    let (input, output) = (usage["input_tokens"].as_u64().unwrap_or(0), usage["output_tokens"].as_u64().unwrap_or(0));
+    if input + output == 0 {
+        return if quality == "high" { 250_000 } else { 70_000 };
     }
+    input * 8 + output * 30
+}
 
-    // Each person's limit: one item a day, one counter per hashed tag,
-    // raised and checked in a single conditional write.
-    let Ok(table) = std::env::var("STATE_TABLE") else { return Ok(()) };
-    use aws_sdk_dynamodb::types::AttributeValue;
+/// The note for a picture's caption, or nothing. All three amounts are in
+/// millionths of a dollar. It speaks once for each ten dollars the pot
+/// falls below the warning line, not under every picture.
+fn pot_note(spent_after: u64, cost: u64, pot: u64, warn: u64) -> String {
+    const STEP: u64 = 10_000_000;
+    let left = pot.saturating_sub(spent_after);
+    let left_before = pot.saturating_sub(spent_after.saturating_sub(cost));
+    if left >= warn || left_before == 0 {
+        return String::new();
+    }
+    if left == 0 {
+        return "\n-# The paint pot is empty by the flumph's count. Time to top it up.".into();
+    }
+    if left / STEP == left_before / STEP {
+        return String::new();
+    }
+    format!("\n-# The paint pot is running low: about ${} left. Time to top it up.", left / 1_000_000)
+}
+
+/// Add a picture's cost to the running total and return the caption note.
+/// The count is a courtesy: when the table cannot be reached the picture is
+/// still delivered, with no note.
+async fn pot_spend(cost: u64) -> String {
+    let Ok(table) = std::env::var("STATE_TABLE") else { return String::new() };
+    use aws_sdk_dynamodb::types::{AttributeValue, ReturnValue};
+    // The key sits under the prefix the bot's role may already update.
     let counted = dynamo().await.update_item().table_name(table)
-        .key("slug", AttributeValue::S(format!("budget-{today}")))
-        .update_expression("ADD #who :one")
-        .condition_expression("attribute_not_exists(#who) OR #who < :max")
-        .expression_attribute_names("#who", format!("w_{}", end_user_tag(who_id)))
-        .expression_attribute_values(":one", AttributeValue::N("1".into()))
-        .expression_attribute_values(":max", AttributeValue::N(daily_limit("WARDROBE_EACH_PER_DAY", WARDROBE_EACH_PER_DAY).to_string()))
+        .key("slug", AttributeValue::S("budget-pot".into()))
+        .update_expression("ADD spent :cost")
+        .expression_attribute_values(":cost", AttributeValue::N(cost.to_string()))
+        .return_values(ReturnValue::UpdatedNew)
         .send().await;
     match counted {
-        Ok(_) => Ok(()),
-        Err(e) if e.as_service_error().is_some_and(|se| se.is_conditional_check_failed_exception()) => {
-            Err("The wardrobe needs a rest before the next fitting. It opens again tomorrow.")
+        Ok(out) => {
+            let spent = out.attributes().and_then(|a| a.get("spent")).and_then(|v| v.as_n().ok()).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+            pot_note(spent, cost, env_number("PAINT_POT_USD", PAINT_POT_USD) * 1_000_000, env_number("PAINT_POT_WARN_USD", PAINT_POT_WARN_USD) * 1_000_000)
         }
-        // Not allowed to count yet (the role predates this), or the table
-        // is unreachable: the party's limit above is the one in force.
-        Err(e) => { eprintln!("wardrobe: per-person count unavailable: {}", e.into_service_error()); Ok(()) }
+        Err(e) => { eprintln!("paint pot: count unavailable: {}", e.into_service_error()); String::new() }
     }
 }
 
@@ -1764,14 +1771,10 @@ async fn wardrobe_worker(job: Value) {
     let token = job["token"].as_str().unwrap_or_default();
     let original = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
     let http = worker_http();
-    if let Err(rest) = wardrobe_budget(job["who_id"].as_str().unwrap_or("")).await {
-        post_text(&http, &original, true, rest.to_string()).await;
-        return;
-    }
     let prompt = job["prompt"].as_str().unwrap_or_default();
     let refs: Vec<String> = job["refs"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
     let name = job["name"].as_str().unwrap_or("someone");
-    let image = match dream_sized(&http, prompt, &refs, "1536x1024", "high", job["who_id"].as_str().unwrap_or("unknown")).await {
+    let (image, pot) = match dream_sized(&http, prompt, &refs, "1536x1024", "high", job["who_id"].as_str().unwrap_or("unknown")).await {
         Ok(b) => b,
         Err(e) => { post_text(&http, &original, true, format!("The wardrobe stuck: {e}")).await; return; }
     };
@@ -1781,7 +1784,7 @@ async fn wardrobe_worker(job: Value) {
         "sheet": {"slug": slug, "variant": variant, "outfit": job["outfit"]}});
     let (permanent, archived_key) = archive(&image, "wardrobe", entry).await;
     let page = if slug.is_empty() { String::new() } else { format!("\n<https://ondergang.eternaltuesday.com/characters/{slug}#sheets-title>") };
-    let caption = format!("\u{1f9f5} {name}, {variant}: a new sheet, asked for by {}{permanent}{page}", job["who"].as_str().unwrap_or("someone"));
+    let caption = format!("\u{1f9f5} {name}, {variant}: a new sheet, asked for by {}{permanent}{page}{pot}", job["who"].as_str().unwrap_or("someone"));
     let alt: String = format!("Model sheet of {name} in {variant}").chars().take(1000).collect();
     let payload = json!({
         "content": caption,
@@ -1798,13 +1801,13 @@ async fn conjure_worker(job: Value) {
     let http = worker_http();
     let prompt = job["prompt"].as_str().unwrap_or_default();
     let refs: Vec<String> = job["refs"].as_array().map(|a| a.iter().filter_map(|u| u.as_str().map(String::from)).collect()).unwrap_or_default();
-    let image = match dream(&http, prompt, &refs, job["who_id"].as_str().unwrap_or("unknown")).await {
+    let (image, pot) = match dream(&http, prompt, &refs, job["who_id"].as_str().unwrap_or("unknown")).await {
         Ok(b) => b,
         Err(e) => { post_text(&http, &original, true, format!("The dream dissolved: {e}")).await; return; }
     };
     let style = job["style"].as_str().unwrap_or("x");
     let (permanent, archived_key) = archive(&image, style, json!({"scene": job["scene"], "style": job["style"]})).await;
-    let caption = format!("\u{1f52e} dreamt for {}{}", job["who"].as_str().unwrap_or("someone"), permanent);
+    let caption = format!("\u{1f52e} dreamt for {}{permanent}{pot}", job["who"].as_str().unwrap_or("someone"));
     let alt = conjure_alt(job["scene"].as_str().unwrap_or(""), style);
     let payload = json!({
         "content": caption,
@@ -1931,12 +1934,12 @@ async fn comic_worker(job: Value) {
 
     // A comic panel is drawn from the baked book, not from anything typed.
     match dream(&http, &prompt, &refs, job["who_id"].as_str().unwrap_or("comic")).await {
-        Ok(image) => {
+        Ok((image, pot)) => {
             let prefix = format!("comic-{episode}-{:02}-{style_name}", index + 1);
             let entry = json!({"scene": scene, "style": style_name, "comic": {"episode": episode, "panel": index + 1, "caption": caption}});
             let (permanent, key) = archive(&image, &prefix, entry).await;
             let payload = json!({
-                "content": comic_caption(name, index, panels, caption, &permanent),
+                "content": comic_caption(name, index, panels, caption, &format!("{permanent}{pot}")),
                 "attachments": [{"id": 0, "filename": "conjured.webp", "description": conjure_alt(scene, style_name)}],
                 "components": conjure_buttons(job["who_id"].as_str().unwrap_or(""), &key),
             });
@@ -2121,25 +2124,20 @@ async fn change_worker(job: Value) {
         return;
     };
     let sheet = entry["sheet"].is_object();
-    // A sheet is the wardrobe's and counts against its day. Anything else
-    // is a dream, and dreams are the DM's to spend.
-    if sheet {
-        if let Err(rest) = wardrobe_budget(who_id).await {
-            post_text(&http, &original, true, rest.to_string()).await;
-            return;
-        }
-    } else if !on_the_list(&std::env::var("CONJURE_ALLOW").unwrap_or_default(), who_id) {
+    // A sheet is the wardrobe's, and anyone's to change. Anything else is a
+    // dream, and dreams are the DM's to spend.
+    if !sheet && !on_the_list(&std::env::var("CONJURE_ALLOW").unwrap_or_default(), who_id) {
         post_text(&http, &original, true, "Only the DM changes a dream. A wardrobe sheet is anyone's to change.".into()).await;
         return;
     }
     let (size, quality, prefix) = if sheet { ("1536x1024", "high", "wardrobe") } else { ("1024x1024", "medium", entry["style"].as_str().unwrap_or("x")) };
     let source = format!("https://ondergang.eternaltuesday.com/{s3key}");
-    let image = match dream_sized(&http, &change_prompt(what, sheet), &[source], size, quality, who_id).await {
+    let (image, pot) = match dream_sized(&http, &change_prompt(what, sheet), &[source], size, quality, who_id).await {
         Ok(b) => b,
         Err(e) => { post_text(&http, &original, true, format!("The change did not take: {e}")).await; return; }
     };
     let (permanent, key) = archive(&image, prefix, changed_entry(&entry, what, s3key)).await;
-    let caption = format!("\u{270f}\u{fe0f} changed for {}{permanent}", job["who"].as_str().unwrap_or("someone"));
+    let caption = format!("\u{270f}\u{fe0f} changed for {}{permanent}{pot}", job["who"].as_str().unwrap_or("someone"));
     let alt: String = format!("{} (changed)", entry["scene"].as_str().unwrap_or("A picture")).chars().take(1000).collect();
     let payload = json!({
         "content": caption,
@@ -2618,23 +2616,25 @@ mod tests {
     }
 
     #[test]
-    fn the_wardrobe_counts_the_days_sheets_by_the_pacific_calendar() {
-        // 2026-12-19 00:00 Pacific standard time is 08:00 UTC.
-        let midnight = 1_797_667_200u64;
-        assert_eq!(budget_day(midnight), budget_day(midnight + 86_399), "one Pacific day");
-        assert_eq!(budget_day(midnight) + 1, budget_day(midnight + 86_400));
-        assert_eq!(budget_day(midnight - 1) + 1, budget_day(midnight), "an evening session stays on its own day");
-        let day = budget_day(midnight);
-        let entries = vec![
-            json!({"at": midnight + 60, "sheet": {"slug": "doom"}}),
-            json!({"at": midnight + 7200, "sheet": {"slug": "radek"}}),
-            json!({"at": midnight + 7300, "scene": "a dream, not a sheet"}),
-            json!({"at": midnight - 60, "sheet": {"slug": "yesterday"}}),
-            json!({"sheet": {"slug": "undated"}}),
-        ];
-        assert_eq!(sheets_drawn_on(&entries, day), 2);
-        assert_eq!(sheets_drawn_on(&entries, day - 1), 1);
-        assert_eq!(sheets_drawn_on(&[], day), 0);
+    fn a_picture_is_priced_from_its_tokens_or_guessed_from_its_quality() {
+        assert_eq!(picture_cost(&json!({"input_tokens": 1000, "output_tokens": 6000}), "high"), 188_000);
+        assert_eq!(picture_cost(&Value::Null, "high"), 250_000);
+        assert_eq!(picture_cost(&json!({}), "medium"), 70_000);
+    }
+
+    #[test]
+    fn the_pot_speaks_once_for_each_ten_dollars_under_the_line() {
+        let usd = 1_000_000u64;
+        let (pot, warn, cost) = (300 * usd, 100 * usd, usd / 4);
+        assert_eq!(pot_note(150 * usd, cost, pot, warn), "", "plenty left");
+        assert_eq!(pot_note(200 * usd, cost, pot, warn), "", "exactly on the line is not under it");
+        let crossing = pot_note(200 * usd + cost, cost, pot, warn);
+        assert!(crossing.contains("about $99 left"), "{crossing}");
+        assert_eq!(pot_note(200 * usd + 2 * cost, cost, pot, warn), "", "the next picture says nothing");
+        assert!(pot_note(210 * usd + cost, cost, pot, warn).contains("about $89 left"));
+        assert!(pot_note(300 * usd, cost, pot, warn).contains("empty"));
+        assert_eq!(pot_note(300 * usd + cost, cost, pot, warn), "", "and it does not go on about it");
+        assert!(crossing.starts_with("\n-# ") && !crossing.contains('@'), "small print, and it pings nobody");
     }
 
     #[test]
