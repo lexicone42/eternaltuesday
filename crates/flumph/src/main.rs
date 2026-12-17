@@ -1462,7 +1462,7 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
         if refs.is_empty() {
             http.post("https://api.openai.com/v1/images/generations")
                 .bearer_auth(&key)
-                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": size, "quality": quality, "output_format": "webp", "user": end_user}))
+                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": size, "quality": quality, "output_format": "webp", "safety_identifier": end_user}))
                 .send().await.map_err(|e| e.to_string())?
                 .json::<Value>().await.map_err(|e| e.to_string())
         } else {
@@ -1472,7 +1472,7 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
                 .text("size", size.to_string())
                 .text("quality", quality.to_string())
                 .text("output_format", "webp")
-                .text("user", end_user.clone());
+                .text("safety_identifier", end_user.clone());
             for (name, bytes) in &refs {
                 form = form.part("image[]", reqwest::multipart::Part::bytes(bytes.clone())
                     .file_name(name.clone()).mime_str(image_mime(name)).unwrap());
