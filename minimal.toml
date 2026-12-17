@@ -1,0 +1,52 @@
+# Boxes for working on this repository with a coding agent.
+# Read docs/boxes.md first. `min` is the CLI from https://minimal.dev.
+#
+# A box is a small Linux machine on your own computer holding a copy of this
+# project. The agent works in the copy. It reaches GitHub, Claude and the
+# Rust package index, and nothing else. Your GitHub sign-in and your Claude
+# token stay on your computer: a proxy outside the box adds them to requests.
+# No box here is given a Discord, AWS or image-API credential, and none
+# should be (AGENTS.md, rule 6).
+
+[upstream] # where the box's tools come from, pinned to one commit
+repo = "https://github.com/gominimal/pkgs"
+branch = "main"
+locked_commit = "97858c99f083b777d66f28a9d9d78c63d75e07fe"
+
+[stack] # the Rust toolchain and a C linker; the pin above gives Rust 1.100.1
+use = "rust"
+
+[defaults]
+state_key = "dev"
+
+# Every box gets an address of its own, so the lists below are enforced.
+[defaults.network]
+mode = "own_ip"
+egress = { allow_dns_hosts = ["crates.io", "index.crates.io", "static.crates.io"] }
+
+# `min` starts this one: a terminal with the toolchain, git, gh and Claude Code.
+[sessions.default]
+description = "A terminal for working on the site, the bot and the comic tools with Claude Code"
+packages = ["base", "git", "gh", "claude", "ripgrep", "jq", "less", "nano", "python", "uv"]
+network = { uses = ["github", "claude-code", "claude-code-oauth-token"] }
+
+# The same terminal without Claude, for work by hand or before your Claude
+# token is stored:  min session start shell
+[sessions.shell]
+description = "The same terminal with no agent in it"
+packages = ["base", "git", "gh", "ripgrep", "jq", "less", "nano", "python", "uv"]
+network = { uses = ["github"] }
+
+# The checks a pull request must pass. Each runs in a fresh box:
+#   min task run gate --name gate
+[tasks.gate]
+description = "The fast content gate: schemas, cross-references and the spoiler line"
+exec = "cargo test -p site-gen --test content_integrity"
+
+[tasks.test]
+description = "Every test in the workspace, as the pull request check runs them"
+exec = "cargo test --workspace"
+
+[tasks.site]
+description = "Build the site into dist-rusty"
+exec = "cargo run --release -p site-gen -- --out dist-rusty"
