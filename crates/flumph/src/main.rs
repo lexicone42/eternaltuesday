@@ -63,6 +63,7 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                     Some("comic") => comic_worker(job).await,
                     Some("wardrobe") => wardrobe_worker(job).await,
                     Some("conjure") => conjure_worker(job).await,
+                    Some("change") => change_worker(job).await,
                     // A mistyped route is an error, never a default worker.
                     _ => return respond(404, json!({"error": "no such worker"})),
                 }
@@ -154,9 +155,23 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                         }
                     }
                 }
+                // "change|<s3 key>": ask what to change, in a small form.
+                Some(("change", s3key)) => match change_form(&interaction, s3key) {
+                    Ok(form) => return respond(200, json!({"type": 9, "data": form})),
+                    Err(refusal) => refusal,
+                },
                 _ => json!({"content": "The flumph blinks at the unfamiliar button.", "flags": 64}),
             };
             respond(200, json!({"type": 4, "data": reply}))
+        }
+        // MODAL_SUBMIT: the "change" form came back with what to change.
+        Some(5) => {
+            let r = change_dispatch(&interaction).await;
+            if r.get("__defer").is_some() {
+                // A new "thinking…" message; the worker PATCHes the picture in.
+                return respond(200, json!({"type": 5}));
+            }
+            respond(200, json!({"type": 4, "data": r}))
         }
         // APPLICATION_COMMAND_AUTOCOMPLETE: suggest as they type.
         Some(4) => {
@@ -1436,6 +1451,11 @@ fn worker_http() -> reqwest::Client {
         .unwrap_or_default()
 }
 
+/// How hard the painter squeezes a WebP. Left to itself it sends a megabyte
+/// and a half a picture; at 90 the same picture is a fraction of that, so
+/// the Discord upload, the archive and every /dreams visit are lighter.
+const WEBP_QUALITY: u8 = 90;
+
 /// One dream: fetch the reference portraits, ask the model, decode the WebP.
 async fn dream(http: &reqwest::Client, prompt: &str, ref_urls: &[String], who_id: &str) -> std::result::Result<Vec<u8>, String> {
     dream_sized(http, prompt, ref_urls, "1024x1024", "medium", who_id).await
@@ -1462,7 +1482,7 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
         if refs.is_empty() {
             http.post("https://api.openai.com/v1/images/generations")
                 .bearer_auth(&key)
-                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": size, "quality": quality, "output_format": "webp", "safety_identifier": end_user}))
+                .json(&json!({"model": "gpt-image-2.6-sunburst", "prompt": prompt, "size": size, "quality": quality, "output_format": "webp", "output_compression": WEBP_QUALITY, "safety_identifier": end_user}))
                 .send().await.map_err(|e| e.to_string())?
                 .json::<Value>().await.map_err(|e| e.to_string())
         } else {
@@ -1472,6 +1492,7 @@ async fn dream_sized(http: &reqwest::Client, prompt: &str, ref_urls: &[String], 
                 .text("size", size.to_string())
                 .text("quality", quality.to_string())
                 .text("output_format", "webp")
+                .text("output_compression", WEBP_QUALITY.to_string())
                 .text("safety_identifier", end_user.clone());
             for (name, bytes) in &refs {
                 form = form.part("image[]", reqwest::multipart::Part::bytes(bytes.clone())
@@ -1975,7 +1996,167 @@ fn conjure_buttons(who_id: &str, s3key: &str) -> Value {
         "type": 2, "style": 2, "label": "forget", "emoji": {"name": "\u{1f5d1}"},
         "custom_id": forget_id(who_id, s3key),
     }));
+    // "change" redraws this one picture with one thing different. It needs
+    // the archived picture to start from.
+    if !s3key.is_empty() {
+        row.push(json!({
+            "type": 2, "style": 2, "label": "change", "emoji": {"name": "\u{270f}\u{fe0f}"},
+            "custom_id": format!("change|{s3key}"),
+        }));
+    }
     json!([{"type": 1, "components": row}])
+}
+
+// ---------- "change": one picture, redrawn with one thing different ----------
+//
+// The button opens a small form; the form's answer is screened like any
+// other typed words, and the worker sends the archived picture back to the
+// painter as the thing to edit. The original stays; the changed picture is
+// a new message and a new journal entry.
+
+/// Only a drawing in the journal can be changed: never the manifest, never
+/// a path that climbs.
+fn is_a_drawing(s3key: &str) -> bool {
+    s3key.starts_with("conjured/") && s3key.ends_with(".webp") && !s3key.contains("..")
+        && s3key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.'))
+}
+
+/// Who may ask for a change: the party in its own server, and the DM anywhere.
+fn may_change(interaction: &Value) -> bool {
+    may_write_stash(interaction) || dm_gate(interaction).is_none()
+}
+
+/// The form the "change" button opens, or the refusal to whisper instead.
+fn change_form(interaction: &Value, s3key: &str) -> std::result::Result<Value, Value> {
+    if !may_change(interaction) {
+        return Err(json!({"content": "Pictures are changed only in the party's own server.", "flags": 64}));
+    }
+    if !is_a_drawing(s3key) {
+        return Err(json!({"content": "The flumph has no record of that picture.", "flags": 64}));
+    }
+    Ok(json!({
+        "custom_id": format!("change|{s3key}"),
+        "title": "Change this picture",
+        "components": [{"type": 1, "components": [{
+            "type": 4, "custom_id": "what", "style": 2, "required": true,
+            "label": "What should be different?",
+            "placeholder": "Make the cloak red. Everything else stays as it is.",
+            "min_length": 3, "max_length": 300,
+        }]}],
+    }))
+}
+
+/// What the painter is told when changing a picture: one change, and a
+/// plain list of what must not move.
+fn change_prompt(what: &str, sheet: bool) -> String {
+    let kind = if sheet { "a character model sheet" } else { "an illustration" };
+    format!("Edit reference image 1, which is {kind}. Change only this: {}.\nKeep everything else exactly as it is in reference image 1: the same characters, faces, proportions, costumes and gear, the same composition and layout, the same background, lighting, palette and drawing style. Do not add or remove figures. Do not add text, labels or lettering.", what.trim_end_matches('.'))
+}
+
+/// The journal entry for a changed picture: the original's, with the change
+/// written into the scene. A comic panel's changed copy is not a panel of
+/// the book, so that marker is dropped; a sheet stays a sheet of the same
+/// look, so the newest is the one a later request finds by name.
+fn changed_entry(original: &Value, what: &str, from: &str) -> Value {
+    let mut e = json!({
+        "style": original["style"].as_str().unwrap_or("eclipse"),
+        "scene": format!("{} (changed: {what})", original["scene"].as_str().unwrap_or("a picture")),
+        "changed_from": from,
+    });
+    if original["sheet"].is_object() {
+        let mut sheet = original["sheet"].clone();
+        sheet["outfit"] = json!(format!("{}; {what}", original["sheet"]["outfit"].as_str().unwrap_or("")));
+        e["sheet"] = sheet;
+    }
+    e
+}
+
+/// The form came back: gate, screen the words, start the worker.
+async fn change_dispatch(interaction: &Value) -> Value {
+    let whisper = |s: &str| json!({"content": s, "flags": 64});
+    if !may_change(interaction) {
+        return whisper("Pictures are changed only in the party's own server.");
+    }
+    let s3key = interaction["data"]["custom_id"].as_str().and_then(|c| c.strip_prefix("change|")).unwrap_or("");
+    if !is_a_drawing(s3key) {
+        return whisper("The flumph has no record of that picture.");
+    }
+    // Discord has sent a form's answer in two shapes over time (a row of
+    // inputs, or one labelled input); read either.
+    let field = &interaction["data"]["components"][0];
+    let typed = field["components"][0]["value"].as_str().or(field["component"]["value"].as_str()).unwrap_or("");
+    let what = plain_text(typed, 300);
+    if what.chars().count() < 3 {
+        return whisper("Say what should be different.");
+    }
+    let proof = match screen(&what).await {
+        Ok(p) => p,
+        Err(why) => { eprintln!("screen: change refused ({why})"); return screened_out(); }
+    };
+    let job = json!({
+        "token": interaction["token"], "s3key": s3key, "what": what,
+        "who": invoker(interaction), "who_id": invoker_id(interaction),
+    });
+    match invoke_painter("/internal/change", proof, &job).await {
+        Ok(()) => json!({"__defer": true}),
+        Err(e) => json!({"content": format!("The picture would not come down off the wall: {e}"), "flags": 64}),
+    }
+}
+
+/// The change worker: find the picture in the journal, redraw it with the
+/// one change, archive and post the result.
+async fn change_worker(job: Value) {
+    let token = job["token"].as_str().unwrap_or_default();
+    let original = format!("https://discord.com/api/v10/webhooks/{APP_ID}/{token}/messages/@original");
+    let http = worker_http();
+    let s3key = job["s3key"].as_str().unwrap_or("");
+    let who_id = job["who_id"].as_str().unwrap_or("");
+    let what = job["what"].as_str().unwrap_or("");
+    if !is_a_drawing(s3key) {
+        post_text(&http, &original, true, "The flumph has no record of that picture.".into()).await;
+        return;
+    }
+    let Some(entry) = journal().await.into_iter().find(|e| e["key"].as_str() == Some(s3key)) else {
+        post_text(&http, &original, true, "That picture has been forgotten, so there is nothing to change.".into()).await;
+        return;
+    };
+    let sheet = entry["sheet"].is_object();
+    // A sheet is the wardrobe's and counts against its day. Anything else
+    // is a dream, and dreams are the DM's to spend.
+    if sheet {
+        if let Err(rest) = wardrobe_budget(who_id).await {
+            post_text(&http, &original, true, rest.to_string()).await;
+            return;
+        }
+    } else if !on_the_list(&std::env::var("CONJURE_ALLOW").unwrap_or_default(), who_id) {
+        post_text(&http, &original, true, "Only the DM changes a dream. A wardrobe sheet is anyone's to change.".into()).await;
+        return;
+    }
+    let (size, quality, prefix) = if sheet { ("1536x1024", "high", "wardrobe") } else { ("1024x1024", "medium", entry["style"].as_str().unwrap_or("x")) };
+    let source = format!("https://ondergang.eternaltuesday.com/{s3key}");
+    let image = match dream_sized(&http, &change_prompt(what, sheet), &[source], size, quality, who_id).await {
+        Ok(b) => b,
+        Err(e) => { post_text(&http, &original, true, format!("The change did not take: {e}")).await; return; }
+    };
+    let (permanent, key) = archive(&image, prefix, changed_entry(&entry, what, s3key)).await;
+    let caption = format!("\u{270f}\u{fe0f} changed for {}{permanent}", job["who"].as_str().unwrap_or("someone"));
+    let alt: String = format!("{} (changed)", entry["scene"].as_str().unwrap_or("A picture")).chars().take(1000).collect();
+    let payload = json!({
+        "content": caption,
+        "attachments": [{"id": 0, "filename": "conjured.webp", "description": alt}],
+        "components": conjure_buttons(who_id, &key),
+    });
+    post_image(&http, &original, true, payload, image).await;
+}
+
+/// The dream journal as it stands, or empty when it cannot be read.
+async fn journal() -> Vec<Value> {
+    let Ok(bucket) = std::env::var("SITE_BUCKET") else { return Vec::new() };
+    let s3 = aws_sdk_s3::Client::new(aws_cfg().await);
+    match s3.get_object().bucket(&bucket).key("conjured/manifest.json").send().await {
+        Ok(o) => o.body.collect().await.ok().and_then(|b| serde_json::from_slice(&b.into_bytes()).ok()).unwrap_or_default(),
+        Err(e) => { eprintln!("journal: manifest read failed: {e}"); Vec::new() }
+    }
 }
 
 /// What the "prompt" button says: the scene and style from the dream
@@ -2126,7 +2307,8 @@ mod tests {
     fn conjure_row_offers_prompt_then_forget_and_parses_back() {
         let row = conjure_buttons("740308797888921600", "conjured/afterdark-abc123def4.png");
         let btns = row[0]["components"].as_array().unwrap();
-        assert_eq!(btns.len(), 2);
+        assert_eq!(btns.len(), 3);
+        assert_eq!(btns[2]["custom_id"], "change|conjured/afterdark-abc123def4.png");
         let pid = btns[0]["custom_id"].as_str().unwrap();
         assert_eq!(pid.split_once('|'), Some(("prompt", "conjured/afterdark-abc123def4.png")));
         assert!(pid.len() <= 100);
@@ -2136,6 +2318,42 @@ mod tests {
         let btns = bare[0]["components"].as_array().unwrap();
         assert_eq!(btns.len(), 1);
         assert_eq!(btns[0]["label"], "forget");
+    }
+
+    #[test]
+    fn only_a_drawing_in_the_journal_can_be_changed() {
+        assert!(is_a_drawing("conjured/wardrobe-abc123def4.webp"));
+        assert!(is_a_drawing("conjured/comic-4-02-eclipse-abc123def4.webp"));
+        for no in ["conjured/manifest.json", "conjured/../index.webp", "img/ruby.webp", "conjured/a b.webp", "conjured/x.webp?y", ""] {
+            assert!(!is_a_drawing(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn a_change_asks_for_one_thing_and_names_what_stays() {
+        let p = change_prompt("make the cloak red.", true);
+        assert!(p.contains("Change only this: make the cloak red.\n"), "{p}");
+        assert!(p.contains("reference image 1") && p.contains("model sheet"));
+        assert!(p.contains("Keep everything else exactly as it is"));
+        assert!(change_prompt("more snow", false).contains("an illustration"));
+    }
+
+    #[test]
+    fn a_changed_sheet_stays_a_look_and_a_changed_panel_leaves_the_book() {
+        let sheet = json!({"style": "eclipse", "scene": "Grozz, model sheet: a santa suit", "key": "conjured/wardrobe-a.webp", "at": 5,
+            "sheet": {"slug": "grozz", "variant": "santa grozz", "outfit": "a santa suit"}});
+        let e = changed_entry(&sheet, "a longer beard", "conjured/wardrobe-a.webp");
+        assert_eq!(e["sheet"]["variant"], "santa grozz");
+        assert_eq!(e["sheet"]["slug"], "grozz");
+        assert_eq!(e["sheet"]["outfit"], "a santa suit; a longer beard");
+        assert_eq!(e["scene"], "Grozz, model sheet: a santa suit (changed: a longer beard)");
+        assert_eq!(e["changed_from"], "conjured/wardrobe-a.webp");
+        assert!(e.get("key").is_none() && e.get("at").is_none(), "the archive stamps those itself");
+
+        let panel = json!({"style": "eclipse", "scene": "A door", "comic": {"episode": 4, "panel": 2, "caption": "x"}});
+        let e = changed_entry(&panel, "the door is open", "conjured/comic-4-02-eclipse-a.webp");
+        assert!(e.get("comic").is_none(), "a changed copy must not show up as a second panel 2");
+        assert!(e.get("sheet").is_none());
     }
 
     #[test]
