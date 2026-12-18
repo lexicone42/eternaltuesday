@@ -32,6 +32,8 @@ python3 -m http.server -d dist-rusty 8000     # http://localhost:8000
       are sized: **small** is an hour or so, **afternoon** is the afternoon.
       Your own idea is welcome too; say it out loud first so two people
       do not build the same thing.
+- [ ] Writing a page, a backstory or a comic? Read [how-we-write.md](how-we-write.md)
+      first. It is a tour of what already exists.
 - [ ] Comment on the issue to claim it.
 - [ ] Make a branch: `git switch -c your-name/what-you-are-doing`
 
