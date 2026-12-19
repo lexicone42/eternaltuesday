@@ -70,6 +70,12 @@ Reference content (monsters, magic items, spells, rules terms) is from the
 D&D 5e SRD 5.1 under
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), with attribution
 on the reference page. The comic lettering fonts are Comic Neue and Bangers
-under the SIL Open Font License. Everything else belongs to the table.
+under the SIL Open Font License.
+
+The code (everything under `crates/` and `scripts/`) is under the
+[Apache License 2.0](LICENSE). The campaign itself is not: the session
+recaps, the characters and their backstories, the portraits, the comic
+pages and the songs belong to the people at the table who made them, and
+are here to be read, not reused. Ask before copying any of it elsewhere.
 
 Born as an Astro teaser in July 2026 and rewritten in Rust two days later.
