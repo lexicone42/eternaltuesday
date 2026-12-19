@@ -2587,20 +2587,23 @@ mod tests {
         let journal = vec![
             json!({"key": "conjured/wardrobe-pi1.webp", "sheet": {"slug": "pi", "variant": "model sheet", "outfit": "", "base": true}}),
             json!({"key": "conjured/wardrobe-pi2.webp", "sheet": {"slug": "pi", "variant": "model sheet", "outfit": "", "base": true}}),
-            json!({"key": "conjured/wardrobe-manor.webp", "sheet": {"slug": "durst-manor", "variant": "model sheet", "outfit": "", "base": true}}),
+            json!({"key": "conjured/wardrobe-manor.webp", "sheet": {"slug": "thorn-haven", "variant": "model sheet", "outfit": "", "base": true}}),
             json!({"key": "conjured/wardrobe-ohm.webp", "sheet": {"slug": "ohm", "variant": "model sheet", "outfit": "", "base": true}}),
         ];
         let looks = looks_from(&journal);
-        let scene = "Pi circles the roof of Durst Manor while Ohm waits below, a model sheet in hand";
+        let scene = "Pi circles the roofs of Thorn Haven while Ohm waits below, a model sheet in hand";
         let mut cast = cast_of(&["Pi".into()], scene);
         let names: Vec<&str> = cast.iter().filter_map(|e| e["name"].as_str()).collect();
-        assert!(names.contains(&"Pi") && names.contains(&"Durst Manor"), "{names:?}");
+        assert!(names.contains(&"Pi") && names.contains(&"Thorn Haven"), "{names:?}");
         // "model sheet" in the scene is not a look to wear.
         assert!(dressed(&looks, &mut cast, scene).is_empty());
         let (preamble, refs) = ground_on(&cast, &[], &looks);
         assert!(refs.contains(&"https://ondergang.eternaltuesday.com/conjured/wardrobe-pi2.webp".to_string()), "the newest first sheet: {refs:?}");
         assert!(refs.contains(&"https://ondergang.eternaltuesday.com/conjured/wardrobe-manor.webp".to_string()), "{refs:?}");
-        assert!(preamble.contains("Durst Manor (location, reference image"), "{preamble}");
+        assert!(preamble.contains("Thorn Haven (location, reference image"), "{preamble}");
+        // A place with a sheet in the repo is matched to it when named.
+        let manor = cast_of(&[], "the party at the door of Durst Manor");
+        assert!(reference_in(manor[0], &[]).unwrap().ends_with("/img/sheets/durst-manor.webp"));
         // A sheet the comics drew outranks one from the journal.
         let ohm = cast_of(&["Ohm".into()], "");
         assert!(reference_in(ohm[0], &looks).unwrap().ends_with("/img/sheets/ohm.webp"));

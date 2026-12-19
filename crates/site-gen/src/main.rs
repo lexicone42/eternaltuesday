@@ -379,6 +379,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "name": e.meta.name, "kind": "location",
                     "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
                     "url": format!("https://ondergang.eternaltuesday.com/locations/{}", e.slug),
+                    "sheet": design_url(&e.slug),
                 })))
                 .collect::<Vec<_>>(),
             // The named foes the party has met, for the painter only: a
@@ -506,7 +507,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         pages += 1;
     }
     for e in &locations {
-        write_page(&out, &format!("locations/{}", e.slug), templates::location_page(e, &lookup, drawn_in.get(&e.slug).map(Vec::as_slice).unwrap_or(&[])))?;
+        let sheets = sheets_for.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]);
+        write_page(&out, &format!("locations/{}", e.slug), templates::location_page(e, &lookup, drawn_in.get(&e.slug).map(Vec::as_slice).unwrap_or(&[]), sheets))?;
         pages += 1;
     }
     for e in &factions {
@@ -527,6 +529,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         for e in &enemies {
             if let Some(v) = sheets_for.get(&e.slug) { gallery.push((e.meta.name.clone(), format!("/enemies/{}", e.slug), v.clone())); }
+        }
+        for e in &locations {
+            if let Some(v) = sheets_for.get(&e.slug) { gallery.push((e.meta.name.clone(), format!("/locations/{}", e.slug), v.clone())); }
         }
         write_page(&out, "sheets", templates::sheets_page(&gallery))?;
         pages += 1;
