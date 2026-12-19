@@ -18,6 +18,8 @@ cargo test --workspace          # about ten minutes the first time
 - [ ] If you use an AI assistant, open it in the repo folder. It reads
       [AGENTS.md](../AGENTS.md) on its own. Read the first section yourself
       too; it is one page and it is the house rules.
+- [ ] Optional, on an Apple Silicon Mac or Linux: give the assistant a box to
+      work in. [boxes.md](boxes.md) is the ten-minute setup.
 
 ## First half hour
 

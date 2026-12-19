@@ -13,6 +13,8 @@ most important thing about this project: it exists to make Tuesdays better.
   has added to the repo. The [GitHub CLI](https://cli.github.com) makes
   signing in painless (`gh auth login`). Nothing else: no keys, no cloud
   access.
+- Optional: if an AI assistant runs commands for you, [docs/boxes.md](docs/boxes.md)
+  sets it up in a box that can reach GitHub, Claude and nothing else.
 
 ```bash
 gh repo clone lexicone42/eternaltuesday      # the GitHub CLI; or:
