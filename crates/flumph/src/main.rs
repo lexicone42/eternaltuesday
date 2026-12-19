@@ -113,10 +113,11 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "loot" => loot_reply(&interaction, rich).await,
                 "roll" => roll_reply(&interaction),
                 "darkness" => darkness_reply(rich).await,
-                "conjure" | "comic" | "wardrobe" => {
+                "conjure" | "comic" | "wardrobe" | "sheet" => {
                     let r = match name {
                         "conjure" => conjure_dispatch(&interaction).await,
                         "comic" => comic_dispatch(&interaction).await,
+                        "sheet" => sheet_dispatch(&interaction).await,
                         _ => wardrobe_dispatch(&interaction).await,
                     };
                     if r.get("__defer").is_some() {
@@ -182,7 +183,10 @@ async fn handle(req: Request) -> Result<Response<Body>, Error> {
                 "spell" => content()["spells"].as_array().unwrap().as_slice(),
                 "lore" => content()["glossary"].as_array().unwrap().as_slice(),
                 "entity" => content()["entities"].as_array().unwrap().as_slice(),
-                "conjure" => content()["entities"].as_array().unwrap().as_slice(),
+                "conjure" | "sheet" => {
+                    owned = drawable().into_iter().cloned().collect();
+                    owned.as_slice()
+                }
                 "char" | "inventory" | "academy" | "wardrobe" => {
                     owned = content()["entities"].as_array().unwrap().iter()
                         .filter(|e| e["ddb_id"].is_u64()).cloned().collect();
@@ -582,6 +586,14 @@ async fn register(args: &[String]) -> Result<(), Error> {
                 {"type": 3, "name": "character", "description": "Ground on a character, or the whole party (uses their model sheet)", "required": false, "autocomplete": true},
                 {"type": 3, "name": "character2", "description": "A second character in the scene", "required": false, "autocomplete": true},
                 {"type": 3, "name": "character3", "description": "A third character in the scene", "required": false, "autocomplete": true}
+            ]
+        },
+        {
+            "name": "sheet", "description": "Draw a first model sheet for someone or somewhere that has none",
+            "integration_types": [0, 1], "contexts": [0, 1, 2],
+            "options": [
+                {"type": 3, "name": "name", "description": "A character, a place or a named enemy", "required": true, "autocomplete": true},
+                {"type": 3, "name": "notes", "description": "Anything to add to how they or it looks", "required": false}
             ]
         },
         {
@@ -1092,6 +1104,7 @@ fn says(text: &str, phrase: &str) -> bool {
 /// already in the picture counts in any case ("ruby with ohm at her heel").
 fn cast_of(picked: &[String], text: &str) -> Vec<&'static Value> {
     let entities = content()["entities"].as_array().unwrap();
+    let foes = content()["foes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let characters = || entities.iter().filter(|e| e["kind"] == "character");
     let mut cast: Vec<&'static Value> = vec![];
     fn add(cast: &mut Vec<&'static Value>, e: &'static Value) {
@@ -1102,14 +1115,14 @@ fn cast_of(picked: &[String], text: &str) -> Vec<&'static Value> {
     for q in picked {
         if names_the_party(q) {
             for e in characters().filter(|e| e["party"] == true) { add(&mut cast, e); }
-        } else if let (Some(e), _) = find(entities, q) {
+        } else if let (Some(e), _) = find_drawable(q) {
             add(&mut cast, e);
         }
     }
     if party_in_text {
         for e in characters().filter(|e| e["party"] == true) { add(&mut cast, e); }
     }
-    for e in characters() {
+    for e in characters().chain(foes.iter()) {
         let name = e["name"].as_str().unwrap_or("");
         let first = name.split_whitespace().next().unwrap_or("");
         let several = name.split_whitespace().count() > 1;
@@ -1125,20 +1138,59 @@ fn cast_of(picked: &[String], text: &str) -> Vec<&'static Value> {
             }
         }
     }
+    // A place is named by its whole name ("Durst Manor"), or by its one
+    // word with the capital ("Cairm"); a leading "The" is not needed.
+    for e in entities.iter().filter(|e| e["kind"] == "location") {
+        let name = e["name"].as_str().unwrap_or("");
+        let bare = name.strip_prefix("The ").unwrap_or(name);
+        let several = bare.split_whitespace().count() > 1;
+        if (several && says(&lower, &bare.to_lowercase())) || (!several && bare.chars().count() >= 4 && says(text, bare)) {
+            add(&mut cast, e);
+        }
+    }
     cast.truncate(MAX_CAST);
     cast
 }
 
-/// The picture of a character the painter should match: the comic's model
-/// sheet when there is one, else the portrait.
-fn reference_of(e: &Value) -> Option<String> {
-    e["sheet"].as_str().or(e["portrait"].as_str()).map(String::from)
+/// Everyone and everywhere the painter can be pointed at: the entities,
+/// then the named foes. A foe is in the pack to be drawn and for nothing
+/// else: /entity and the other lookups never see this list.
+fn drawable() -> Vec<&'static Value> {
+    content()["entities"].as_array().into_iter().flatten()
+        .chain(content()["foes"].as_array().into_iter().flatten())
+        .collect()
+}
+
+/// `find` over everything drawable. A foe named exactly wins; otherwise
+/// the entities are searched first, so a loose word never lands on a foe
+/// when it could mean one of the party's own.
+fn find_drawable(query: &str) -> (Option<&'static Value>, Vec<&'static str>) {
+    let foes = content()["foes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let q = norm(query);
+    if let Some(foe) = foes.iter().find(|f| norm(f["name"].as_str().unwrap_or("")) == q) {
+        return (Some(foe), vec![]);
+    }
+    let (hit, alts) = find(content()["entities"].as_array().unwrap(), query);
+    if hit.is_some() { return (hit, alts); }
+    let (foe, more) = find(foes, query);
+    (foe, if alts.is_empty() { more } else { alts })
+}
+
+/// The picture the painter should match for a character, a place or a
+/// foe: the comics' own design sheet, then the newest first sheet the
+/// table drew with /sheet (from the journal), then the portrait.
+fn reference_in(e: &Value, looks: &[Look]) -> Option<String> {
+    e["sheet"].as_str().map(String::from)
+        .or_else(|| looks.iter().rev().find(|l| l.base && e["name"] == l.owner.as_str()).map(|l| l.url.clone()))
+        .or_else(|| e["portrait"].as_str().map(String::from))
 }
 
 /// A named look: one character in particular gear, drawn as a model sheet
-/// (an outfit sheet from the comics, or one the wardrobe made).
+/// (an outfit sheet from the comics, or one the wardrobe made). `base`
+/// marks a first sheet from /sheet: how its owner usually looks, and so
+/// their reference, never an outfit to be asked for by name.
 #[derive(Debug, Clone, PartialEq)]
-struct Look { name: String, owner: String, url: String, outfit: Option<String> }
+struct Look { name: String, owner: String, url: String, outfit: Option<String>, base: bool }
 
 /// Every named look there is: the comics' outfit sheets from the baked
 /// pack, then the wardrobe's from the journal, oldest first.
@@ -1148,7 +1200,7 @@ fn looks_from(journal: &[Value]) -> Vec<Look> {
     for e in entities {
         for l in e["looks"].as_array().into_iter().flatten() {
             if let (Some(name), Some(url), Some(owner)) = (l["name"].as_str(), l["sheet"].as_str(), e["name"].as_str()) {
-                looks.push(Look { name: name.to_lowercase(), owner: owner.to_string(), url: url.to_string(), outfit: None });
+                looks.push(Look { name: name.to_lowercase(), owner: owner.to_string(), url: url.to_string(), outfit: None, base: false });
             }
         }
     }
@@ -1156,11 +1208,12 @@ fn looks_from(journal: &[Value]) -> Vec<Look> {
         let sheet = &entry["sheet"];
         let (Some(slug), Some(name), Some(key)) = (sheet["slug"].as_str(), sheet["variant"].as_str(), entry["key"].as_str()) else { continue };
         if !key.starts_with("conjured/") || !key.ends_with(".webp") || slug.is_empty() { continue; }
-        let Some(owner) = entities.iter().find(|e| e["kind"] == "character" && e["url"].as_str().is_some_and(|u| u.rsplit('/').next() == Some(slug))) else { continue };
+        let Some(owner) = drawable().into_iter().find(|e| e["kind"] != "faction" && e["url"].as_str().is_some_and(|u| u.rsplit('/').next() == Some(slug))) else { continue };
         looks.push(Look {
             name: name.to_lowercase(), owner: owner["name"].as_str().unwrap_or("").to_string(),
             url: format!("https://ondergang.eternaltuesday.com/{key}"),
             outfit: sheet["outfit"].as_str().map(String::from),
+            base: sheet["base"] == true,
         });
     }
     looks
@@ -1186,16 +1239,16 @@ async fn looks() -> Vec<Look> {
 /// owner joins the cast.
 fn dressed(looks: &[Look], cast: &mut Vec<&'static Value>, text: &str) -> Vec<Look> {
     let lower = text.to_lowercase();
-    let entities = content()["entities"].as_array().unwrap();
     let mut worn: Vec<Look> = vec![];
     for look in looks.iter().rev() {
+        if look.base { continue; }
         if look.name.chars().count() < 4 || !says(&lower, &look.name) || worn.iter().any(|w| w.owner == look.owner) { continue; }
         let first = look.owner.split_whitespace().next().unwrap_or("").to_lowercase();
         let in_cast = cast.iter().any(|c| c["name"] == look.owner.as_str());
         if !in_cast && !says(&look.name, &first) { continue; }
         if !in_cast {
             if cast.len() >= MAX_CAST { continue; }
-            let Some(e) = entities.iter().find(|e| e["name"] == look.owner.as_str()) else { continue };
+            let Some(e) = drawable().into_iter().find(|e| e["name"] == look.owner.as_str()) else { continue };
             cast.push(e);
         }
         worn.push(look.clone());
@@ -1207,13 +1260,13 @@ fn dressed(looks: &[Look], cast: &mut Vec<&'static Value>, text: &str) -> Vec<Lo
 /// (name, kind, appearance, and which reference image is theirs) and the
 /// reference URLs in that order. A character wearing a named look is
 /// pictured by that sheet in place of their usual one.
-fn ground_on(cast: &[&Value], worn: &[Look]) -> (String, Vec<String>) {
+fn ground_on(cast: &[&Value], worn: &[Look], looks: &[Look]) -> (String, Vec<String>) {
     let mut preamble = String::new();
     let mut refs: Vec<String> = vec![];
     for e in cast {
         let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("");
         let wearing = worn.iter().find(|w| e["name"] == w.owner.as_str());
-        let pictured = match wearing.map(|w| w.url.clone()).or_else(|| reference_of(e)) {
+        let pictured = match wearing.map(|w| w.url.clone()).or_else(|| reference_in(e, looks)) {
             Some(url) => { refs.push(url); format!(", reference image {}", refs.len()) }
             None => String::new(),
         };
@@ -1224,13 +1277,13 @@ fn ground_on(cast: &[&Value], worn: &[Look]) -> (String, Vec<String>) {
 }
 
 fn ground(names: &[String]) -> (String, Vec<String>) {
-    ground_on(&cast_of(names, ""), &[])
+    ground_on(&cast_of(names, ""), &[], &[])
 }
 
 /// The prompt the model sees: grounding, the scene, a reference note when
 /// pictures ride along, and the style.
 fn compose(preamble: &str, scene: &str, has_refs: bool, style: &str) -> String {
-    let ref_note = if has_refs { "The reference images are character designs, some of them model sheets showing one character several times: match each character to their own reference, draw each character once, and do not reproduce a sheet's layout or background. " } else { "" };
+    let ref_note = if has_refs { "The reference images are designs of characters and places, some of them model sheets showing one character or one place several times: match each to its own reference, draw each character once, and do not reproduce a sheet's layout or background. " } else { "" };
     format!("{preamble}Scene: {scene}\n{ref_note}Style: {style}")
 }
 
@@ -1391,8 +1444,9 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
     // Optional character grounding from the baked pack (+ portrait as ref).
     let cast: Vec<String> = ["character", "character2", "character3"].iter().filter_map(|k| get(k)).collect();
     let mut people = cast_of(&cast, &scene);
-    let worn = dressed(&looks().await, &mut people, &format!("{scene} {}", cast.join(" ")));
-    let (preamble, ref_urls) = ground_on(&people, &worn);
+    let drawn = looks().await;
+    let worn = dressed(&drawn, &mut people, &format!("{scene} {}", cast.join(" ")));
+    let (preamble, ref_urls) = ground_on(&people, &worn, &drawn);
     let prompt = compose(&preamble, &scene, !ref_urls.is_empty(), style);
 
     let job = json!({
@@ -1640,15 +1694,19 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
     let entities = content()["entities"].as_array().unwrap();
     let (hit, alts) = find(entities, &who_q);
     let Some(e) = hit else { return miss("one", 'e', &who_q, &alts) };
+    if e["kind"] != "character" {
+        return json!({"content": "The wardrobe dresses people. For a place, `/sheet` draws its model sheet.", "flags": 64});
+    }
     let name = e["name"].as_str().unwrap_or("?").to_string();
     let slug = e["url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or("").to_string();
     let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("").to_string();
     // "santa grozz, with a longer beard": a look of theirs named in the
     // request is the sheet to start from.
     let mut subject = vec![e];
-    let from_look = dressed(&looks().await, &mut subject, &format!("{} {}", get("outfit").unwrap_or_default(), get("variant").unwrap_or_default()))
+    let drawn = looks().await;
+    let from_look = dressed(&drawn, &mut subject, &format!("{} {}", get("outfit").unwrap_or_default(), get("variant").unwrap_or_default()))
         .into_iter().find(|w| e["name"] == w.owner.as_str()).map(|w| w.url);
-    let mut refs: Vec<String> = from_look.or_else(|| reference_of(e)).into_iter().collect();
+    let mut refs: Vec<String> = from_look.or_else(|| reference_in(e, &drawn)).into_iter().collect();
     let has_ref = !refs.is_empty();
     // Free text from the request reaches a channel message and the public
     // journal: keep it to plain words, no mentions, links or markdown.
@@ -1664,7 +1722,7 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
     // feet") is drawn from their own design, not invented.
     let mut also: Vec<(String, String, Option<usize>)> = vec![];
     for other in cast_of(std::slice::from_ref(&name), &outfit).into_iter().filter(|o| o["name"] != e["name"]).take(3) {
-        let pictured = reference_of(other).map(|url| { refs.push(url); refs.len() });
+        let pictured = reference_in(other, &drawn).map(|url| { refs.push(url); refs.len() });
         also.push((
             other["name"].as_str().unwrap_or("").to_string(),
             other["appearance"].as_str().or(other["summary"].as_str()).unwrap_or("").to_string(),
@@ -1677,11 +1735,80 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
         "prompt": prompt,
         "refs": refs,
         "slug": slug, "name": name, "variant": variant, "outfit": outfit,
+        "page": e["url"],
         "who": invoker(interaction), "who_id": invoker_id(interaction),
     });
     match invoke_painter("/internal/wardrobe", proof, &job).await {
         Ok(()) => json!({"__defer": true}),
         Err(e) => json!({"content": format!("The wardrobe would not open: {e}"), "flags": 64}),
+    }
+}
+
+/// The name a first sheet goes by in the journal and on the page.
+const FIRST_SHEET: &str = "model sheet";
+
+/// A model sheet of a place: the same place seen four ways, with nobody in it.
+fn place_sheet_prompt(name: &str, look: &str, notes: &str, style: &str) -> String {
+    let notes = if notes.is_empty() { String::new() } else { format!(" Also: {}.", notes.trim_end_matches('.')) };
+    format!("Scene: a location model sheet for an animated series: {name}. One wide establishing view across the top. Below it, three smaller views of the same place: a closer view of its most recognisable feature, a view from the opposite side or from inside, and a close detail of its materials and textures. The place: {}.{notes} The same place in every view: same architecture or landscape, same time of day, same weather, same palette. No people, no creatures, no text, labels, or lettering anywhere.\nStyle: {style}", look.trim_end_matches('.'))
+}
+
+/// /sheet: the first model sheet of a character, a place or a named foe
+/// that has none, drawn from what the chronicle says they look like. It
+/// lands in the journal and on their page, and is what /conjure matches
+/// them to from then on. Open to the table, like the wardrobe.
+async fn sheet_dispatch(interaction: &Value) -> Value {
+    if !at_the_table(interaction) {
+        return json!({"content": "The flumph draws only in the party's own server.", "flags": 64});
+    }
+    let opts = interaction["data"]["options"].as_array().cloned().unwrap_or_default();
+    let get = |k: &str| opts.iter().find(|o| o["name"] == k).and_then(|o| o["value"].as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let Some(who_q) = get("name") else {
+        return json!({"content": "Name someone or somewhere.", "flags": 64});
+    };
+    let (hit, alts) = find_drawable(&who_q);
+    let Some(e) = hit else { return miss("one", 'e', &who_q, &alts) };
+    let name = e["name"].as_str().unwrap_or("?").to_string();
+    let kind = e["kind"].as_str().unwrap_or("");
+    if kind == "faction" {
+        return json!({"content": format!("{name} is a faction, and there is no one thing to draw. Try one of its people or places."), "flags": 64});
+    }
+    if let Some(sheet) = e["sheet"].as_str() {
+        return json!({"content": format!("{name} already has a model sheet: <{sheet}>\n`/wardrobe` draws a new look from it."), "flags": 64});
+    }
+    let look = e["appearance"].as_str().or(e["summary"].as_str()).unwrap_or("").trim().to_string();
+    let notes = get("notes").map(|n| plain_text(&n, 400)).unwrap_or_default();
+    if look.is_empty() && notes.is_empty() {
+        return json!({"content": format!("The chronicle does not say what {name} looks like yet. Add a line in `notes` and the flumph will draw from that."), "flags": 64});
+    }
+    // The notes are the only typed words; with none, there is only the
+    // chronicle's own text, which was written into the pack.
+    let proof = if notes.is_empty() { Screened::baked() } else {
+        match screen(&notes).await {
+            Ok(p) => p,
+            Err(why) => { eprintln!("screen: sheet refused ({why})"); return screened_out(); }
+        }
+    };
+    let slug = e["url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or("").to_string();
+    let refs: Vec<String> = e["portrait"].as_str().map(String::from).into_iter().collect();
+    let style = style_text("eclipse");
+    let prompt = if kind == "location" {
+        place_sheet_prompt(&name, &look, &notes, style)
+    } else {
+        let usual = if notes.is_empty() { "what they usually wear and carry, as the description says".to_string() } else { format!("what they usually wear and carry, as the description says. Also: {notes}") };
+        comic::wardrobe_prompt(&name, &look, &usual, style, !refs.is_empty())
+    };
+    let job = json!({
+        "token": interaction["token"],
+        "prompt": prompt,
+        "refs": refs,
+        "slug": slug, "name": name, "variant": FIRST_SHEET, "outfit": notes, "base": true,
+        "page": e["url"],
+        "who": invoker(interaction), "who_id": invoker_id(interaction),
+    });
+    match invoke_painter("/internal/wardrobe", proof, &job).await {
+        Ok(()) => json!({"__defer": true}),
+        Err(e) => json!({"content": format!("The sheet would not start: {e}"), "flags": 64}),
     }
 }
 
@@ -1783,11 +1910,22 @@ async fn wardrobe_worker(job: Value) {
     };
     let slug = job["slug"].as_str().unwrap_or("");
     let variant = job["variant"].as_str().unwrap_or("a look");
-    let entry = json!({"style": "eclipse", "scene": format!("{name}, model sheet: {}", job["outfit"].as_str().unwrap_or("")),
+    let base = job["base"] == true;
+    let mut entry = json!({"style": "eclipse", "scene": format!("{name}, model sheet: {}", job["outfit"].as_str().unwrap_or("")),
         "sheet": {"slug": slug, "variant": variant, "outfit": job["outfit"]}});
+    if base { entry["sheet"]["base"] = json!(true); }
     let (permanent, archived_key) = archive(&image, "wardrobe", entry).await;
-    let page = if slug.is_empty() { String::new() } else { format!("\n<https://ondergang.eternaltuesday.com/characters/{slug}#sheets-title>") };
-    let caption = format!("\u{1f9f5} {name}, {variant}: a new sheet, asked for by {}{permanent}{page}{pot}", job["who"].as_str().unwrap_or("someone"));
+    let page = match job["page"].as_str() {
+        Some(url) if url.starts_with("https://ondergang.eternaltuesday.com/") => format!("\n<{url}#sheets-title>"),
+        _ if !slug.is_empty() => format!("\n<https://ondergang.eternaltuesday.com/characters/{slug}#sheets-title>"),
+        _ => String::new(),
+    };
+    let asker = job["who"].as_str().unwrap_or("someone");
+    let caption = if base {
+        format!("\u{1f4d0} {name}: a first model sheet, asked for by {asker}. The flumph will draw from it from now on.{permanent}{page}{pot}")
+    } else {
+        format!("\u{1f9f5} {name}, {variant}: a new sheet, asked for by {asker}{permanent}{page}{pot}")
+    };
     let alt: String = format!("Model sheet of {name} in {variant}").chars().take(1000).collect();
     let payload = json!({
         "content": caption,
@@ -2404,7 +2542,7 @@ mod tests {
         let c = content();
         let mut keys: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(keys, ["comics", "entities", "glossary", "spells"]);
+        assert_eq!(keys, ["comics", "entities", "foes", "glossary", "spells"]);
         for b in c["comics"].as_array().unwrap() {
             for k in b.as_object().unwrap().keys() {
                 assert!(matches!(k.as_str(), "name" | "number" | "panels" | "slug"), "comic field {k} is not allowlisted for the bot");
@@ -2417,7 +2555,7 @@ mod tests {
         }
         for e in c["entities"].as_array().unwrap() {
             let kind = e["kind"].as_str().unwrap_or("?");
-            assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}");
+            assert!(matches!(kind, "character" | "faction" | "location"), "entity kind {kind}: a foe goes in `foes`, where the lookups cannot see it");
             for k in e.as_object().unwrap().keys() {
                 assert!(
                     matches!(k.as_str(), "appearance" | "companions" | "ddb_id" | "kind" | "looks" | "name" | "party" | "portrait" | "sheet" | "summary" | "url"),
@@ -2425,6 +2563,54 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The named foes are in the pack to be drawn: a name, a look, a page
+    /// and a sheet, and nothing a player could look up.
+    #[test]
+    fn a_foe_is_only_a_name_and_a_look_to_draw_from() {
+        let foes = content()["foes"].as_array().unwrap();
+        for f in foes {
+            assert_eq!(f["kind"], "enemy");
+            for k in f.as_object().unwrap().keys() {
+                assert!(matches!(k.as_str(), "kind" | "name" | "sheet" | "summary" | "url"), "foe field {k} is not allowlisted for the bot");
+            }
+            let name = f["name"].as_str().unwrap();
+            assert!(!name.starts_with("The "), "{name} reads as a kind of creature, not a named foe");
+            let (hit, _) = find(content()["entities"].as_array().unwrap(), name);
+            assert!(hit.is_none_or(|e| e["name"] != name), "{name} must not be findable by /entity");
+        }
+    }
+
+    #[test]
+    fn a_first_sheet_from_the_journal_is_the_reference_from_then_on() {
+        let journal = vec![
+            json!({"key": "conjured/wardrobe-pi1.webp", "sheet": {"slug": "pi", "variant": "model sheet", "outfit": "", "base": true}}),
+            json!({"key": "conjured/wardrobe-pi2.webp", "sheet": {"slug": "pi", "variant": "model sheet", "outfit": "", "base": true}}),
+            json!({"key": "conjured/wardrobe-manor.webp", "sheet": {"slug": "durst-manor", "variant": "model sheet", "outfit": "", "base": true}}),
+            json!({"key": "conjured/wardrobe-ohm.webp", "sheet": {"slug": "ohm", "variant": "model sheet", "outfit": "", "base": true}}),
+        ];
+        let looks = looks_from(&journal);
+        let scene = "Pi circles the roof of Durst Manor while Ohm waits below, a model sheet in hand";
+        let mut cast = cast_of(&["Pi".into()], scene);
+        let names: Vec<&str> = cast.iter().filter_map(|e| e["name"].as_str()).collect();
+        assert!(names.contains(&"Pi") && names.contains(&"Durst Manor"), "{names:?}");
+        // "model sheet" in the scene is not a look to wear.
+        assert!(dressed(&looks, &mut cast, scene).is_empty());
+        let (preamble, refs) = ground_on(&cast, &[], &looks);
+        assert!(refs.contains(&"https://ondergang.eternaltuesday.com/conjured/wardrobe-pi2.webp".to_string()), "the newest first sheet: {refs:?}");
+        assert!(refs.contains(&"https://ondergang.eternaltuesday.com/conjured/wardrobe-manor.webp".to_string()), "{refs:?}");
+        assert!(preamble.contains("Durst Manor (location, reference image"), "{preamble}");
+        // A sheet the comics drew outranks one from the journal.
+        let ohm = cast_of(&["Ohm".into()], "");
+        assert!(reference_in(ohm[0], &looks).unwrap().ends_with("/img/sheets/ohm.webp"));
+    }
+
+    #[test]
+    fn a_place_sheet_is_one_place_with_nobody_in_it() {
+        let p = place_sheet_prompt("Durst Manor", "A tall house.", "boarded windows", "ink");
+        assert!(p.contains("Durst Manor") && p.contains("The place: A tall house. Also: boarded windows."));
+        assert!(p.contains("No people") && p.ends_with("Style: ink"));
     }
 
     #[test]
@@ -2451,7 +2637,7 @@ mod tests {
 
     #[test]
     fn every_reference_is_numbered_in_the_order_it_is_sent() {
-        let (preamble, refs) = ground_on(&cast_of(&["Ruby Silverstich".into(), "Pi".into(), "Ohm".into()], ""), &[]);
+        let (preamble, refs) = ground_on(&cast_of(&["Ruby Silverstich".into(), "Pi".into(), "Ohm".into()], ""), &[], &[]);
         assert_eq!(refs.len(), 2, "Pi has no picture");
         assert!(refs[0].ends_with("/img/sheets/ruby.webp") && refs[1].ends_with("/img/sheets/ohm.webp"));
         assert!(preamble.contains("Ruby Silverstich (character, reference image 1)"));
@@ -2475,7 +2661,7 @@ mod tests {
         let scene = "Santa Grozz hands out presents in the snow";
         let mut cast = cast_of(&[], scene);
         let worn = dressed(&looks, &mut cast, scene);
-        let (preamble, refs) = ground_on(&cast, &worn);
+        let (preamble, refs) = ground_on(&cast, &worn, &looks);
         assert_eq!(refs, ["https://ondergang.eternaltuesday.com/conjured/wardrobe-new.webp"]);
         assert!(preamble.contains("Dressed as in their reference image: a santa suit, embossed."), "{preamble}");
         // A look whose name does not say whose it is needs its owner present.

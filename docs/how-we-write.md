@@ -105,6 +105,16 @@ In Discord, anyone can ask for one:
 Write the outfit the same way as a look: the clothes, the materials, what
 is carried. The sheet turns up on the character's page.
 
+Someone or somewhere with no sheet yet can be given a first one:
+
+```
+/sheet name: Durst Manor  notes: boarded windows, mist to the knees
+```
+
+It works for a character, a place or a named enemy the party has met, and
+draws from what their page already says. The notes are optional. From then
+on `/conjure` matches them to that sheet whenever they are picked or named.
+
 ## A comic script
 
 A comic is a text file in `content/comics/`. The tool reads it, paints each

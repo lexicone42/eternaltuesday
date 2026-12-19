@@ -23,7 +23,9 @@ repo is read by players.**
 2. **No spoilers of any kind.** Write only what the table has seen happen.
    Do not add lore, stat blocks, plot or maps for things the party has not
    met. The bot's content pack carries **no monsters and no magic items**
-   (test: `content_pack_is_player_safe` in `crates/flumph`). Do not widen it.
+   (test: `content_pack_is_player_safe` in `crates/flumph`). The named
+   enemies the party has met are in it as a name and a look, so the painter
+   can draw them, and nothing more. Do not widen it.
 3. **The DM's words are the DM's.** Session recaps and their captions are
    kept verbatim. Fix a typo only if the DM asks. A player's words about
    their own character (backstory, farewells) are theirs in the same way.

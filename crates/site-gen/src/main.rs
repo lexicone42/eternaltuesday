@@ -299,7 +299,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(|m| format!("https://ondergang.eternaltuesday.com{}", m.file));
 
     // ---- Bot content pack (crates/flumph) ----
-    // Player-safe by construction: spells + glossary + PUBLIC entities only.
+    // Player-safe by construction: spells + glossary + PUBLIC entities, and
+    // the named foes as a name and a look to draw from.
     // Monsters and magic items are deliberately absent — the table doesn't
     // get to scry the bestiary. Written only when --bot-content is passed.
     if let Some(bot_path) = std::env::args().position(|a| a == "--bot-content").and_then(|i| std::env::args().nth(i + 1)) {
@@ -380,6 +381,19 @@ fn main() -> Result<(), Box<dyn Error>> {
                     "url": format!("https://ondergang.eternaltuesday.com/locations/{}", e.slug),
                 })))
                 .collect::<Vec<_>>(),
+            // The named foes the party has met, for the painter only: a
+            // name, the look from their public page, and a sheet if one is
+            // drawn. No numbers, and no unnamed creatures ("the hook
+            // horror" is a kind of monster, and the bestiary stays shut).
+            // The bot's lookups read `entities` and never this list.
+            "foes": enemies.iter()
+                .filter(|e| e.meta.subtype != "creature")
+                .map(|e| serde_json::json!({
+                    "name": e.meta.name, "kind": "enemy",
+                    "summary": trunc(e.meta.description.as_deref().unwrap_or(""), 350),
+                    "url": format!("https://ondergang.eternaltuesday.com/enemies/{}", e.slug),
+                    "sheet": design_url(&e.slug),
+                })).collect::<Vec<_>>(),
         });
         std::fs::write(&bot_path, serde_json::to_vec(&pack)?)?;
         eprintln!("bot content pack -> {bot_path}");
