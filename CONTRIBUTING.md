@@ -48,6 +48,8 @@ Please do not push to `main` directly. It is the live site.
 ## Ideas for an afternoon
 
 **Your own character**
+- Start with [docs/how-we-write.md](docs/how-we-write.md): how the pages, the
+  pictures and the comics so far were written, with the real examples.
 - Write or polish your character's page in `content/characters/`.
 - Add a theme song or a secret to your page (see how others use `egg:`).
 - Describe a new outfit and add it to the wardrobe gallery.
