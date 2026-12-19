@@ -561,8 +561,10 @@ pub struct Faction {
 }
 
 /// A named foe of the chronicle — a creature the party actually met, as
-/// opposed to the SRD bestiary. Narrative only: no stat blocks live here,
-/// and these never reach the bot pack.
+/// opposed to the SRD bestiary. Narrative only: no stat blocks live here.
+/// The named ones reach the bot pack as a name and a look, so the painter
+/// can draw them; a `subtype` of `creature` (a kind of monster, not a
+/// person) stays out.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Enemy {

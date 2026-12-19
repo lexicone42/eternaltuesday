@@ -528,7 +528,7 @@ fn sheets_strip(slug: &str, sheets: &[crate::models::ModelSheet]) -> Markup {
     html! {
         section class="sheets" aria-labelledby="sheets-title" hidden[sheets.is_empty()] {
             h2 id="sheets-title" class="sheets__title" { "Model sheets" }
-            p class="sheets__lede" { "The drawings every comic page is matched against: the design, the poses, and any outfit the table has asked for. Want one in different gear? " code { "/wardrobe" } " in Discord draws it and it appears here." }
+            p class="sheets__lede" { "The drawings every comic page is matched against: the design, the poses, and anything the table has asked for. " code { "/sheet" } " in Discord draws a first one, " code { "/wardrobe" } " draws a character in different gear, and both appear here." }
             ul class="sheets__list" {
                 @for m in sheets {
                     li {
@@ -739,7 +739,9 @@ fn text(s: &str) -> Markup {
 
 pub fn location_page(entry: &Entry<Location>, lookup: &Lookup, drawn: &[crate::models::ComicAppearance]) -> Markup {
     let l = &entry.meta;
-    let body = format!("{}{}", entry.body_html, drawn_strip(drawn).into_string());
+    // A place has no sheet in the repo; one the table draws with /sheet
+    // arrives from the journal, and the section stays hidden until then.
+    let body = format!("{}{}{}", entry.body_html, drawn_strip(drawn).into_string(), sheets_strip(&entry.slug, &[]).into_string());
     entity_page(
         &l.name,
         "Location",
