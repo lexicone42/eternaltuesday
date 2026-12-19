@@ -737,11 +737,11 @@ fn text(s: &str) -> Markup {
     html! { (s) }
 }
 
-pub fn location_page(entry: &Entry<Location>, lookup: &Lookup, drawn: &[crate::models::ComicAppearance]) -> Markup {
+pub fn location_page(entry: &Entry<Location>, lookup: &Lookup, drawn: &[crate::models::ComicAppearance], sheets: &[crate::models::ModelSheet]) -> Markup {
     let l = &entry.meta;
-    // A place has no sheet in the repo; one the table draws with /sheet
-    // arrives from the journal, and the section stays hidden until then.
-    let body = format!("{}{}{}", entry.body_html, drawn_strip(drawn).into_string(), sheets_strip(&entry.slug, &[]).into_string());
+    // A place's sheet comes from the repo or, drawn with /sheet, from the
+    // journal; with neither the section stays hidden.
+    let body = format!("{}{}{}", entry.body_html, drawn_strip(drawn).into_string(), sheets_strip(&entry.slug, sheets).into_string());
     entity_page(
         &l.name,
         "Location",
