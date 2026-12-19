@@ -574,7 +574,7 @@ async fn register(args: &[String]) -> Result<(), Error> {
             "integration_types": [0, 1], "contexts": [0, 1, 2]
         },
         {
-            "name": "conjure", "description": "The flumph dreams an image (DM only)",
+            "name": "conjure", "description": "The flumph dreams an image of a scene you describe",
             "integration_types": [0, 1], "contexts": [0, 1, 2],
             "options": [
                 {"type": 3, "name": "prompt", "description": "Describe the scene", "required": true},
@@ -594,7 +594,7 @@ async fn register(args: &[String]) -> Result<(), Error> {
             ]
         },
         {
-            "name": "comic", "description": "The flumph draws an episode as a comic, panel by panel (DM only)",
+            "name": "comic", "description": "The flumph draws an episode as a comic, panel by panel",
             "integration_types": [0, 1], "contexts": [0, 1, 2],
             "options": [
                 {"type": 4, "name": "episode", "description": "Episode number", "required": true, "min_value": 1},
@@ -1040,8 +1040,6 @@ fn invoker_id(interaction: &Value) -> String {
     u["id"].as_str().unwrap_or("").to_string()
 }
 
-/// The dreaming commands are the DM's: CONJURE_ALLOW lists who may. The
-/// refusal to send everyone else, or None to proceed.
 /// Whether an id is on a comma-separated allow list. An empty id (a payload
 /// with no user) and empty entries (an unset list, a trailing comma) match
 /// nothing.
@@ -1049,14 +1047,19 @@ fn on_the_list(allow: &str, who: &str) -> bool {
     !who.is_empty() && allow.split(',').map(str::trim).any(|id| !id.is_empty() && id == who)
 }
 
+/// Who the flumph draws for: anyone in the party's own server, and the DM
+/// (CONJURE_ALLOW) wherever they are. The commands are user-installed and
+/// so can be typed anywhere, which is why the server is checked.
+fn at_the_table(interaction: &Value) -> bool {
+    may_write_stash(interaction) || on_the_list(&std::env::var("CONJURE_ALLOW").unwrap_or_default(), &invoker_id(interaction))
+}
+
 /// None means allowed; Some is the refusal to send.
-fn dm_gate(interaction: &Value) -> Option<Value> {
-    let allow = std::env::var("CONJURE_ALLOW").unwrap_or_default();
-    let who = invoker_id(interaction);
-    if on_the_list(&allow, &who) {
+fn table_gate(interaction: &Value) -> Option<Value> {
+    if at_the_table(interaction) {
         None
     } else {
-        Some(json!({"content": "The flumph does not dream on command for you. (Ask the DM.)", "flags": 64}))
+        Some(json!({"content": "The flumph draws only in the party's own server.", "flags": 64}))
     }
 }
 
@@ -1370,7 +1373,7 @@ fn end_user_tag(discord_id: &str) -> String {
 }
 
 async fn conjure_dispatch(interaction: &Value) -> Value {
-    if let Some(refusal) = dm_gate(interaction) {
+    if let Some(refusal) = table_gate(interaction) {
         return refusal;
     }
     let opts = interaction["data"]["options"].as_array().cloned().unwrap_or_default();
@@ -1623,7 +1626,7 @@ async fn post_text(http: &reqwest::Client, url: &str, patch: bool, text: String)
 /// is a model sheet that lands in the dream journal and on the character's
 /// page. Grounded on the design sheet when there is one, else the portrait.
 async fn wardrobe_dispatch(interaction: &Value) -> Value {
-    if !may_write_stash(interaction) && dm_gate(interaction).is_some() {
+    if !at_the_table(interaction) {
         return json!({"content": "The wardrobe opens only in the party's own server.", "flags": 64});
     }
     let opts = interaction["data"]["options"].as_array().cloned().unwrap_or_default();
@@ -1869,7 +1872,7 @@ fn comic_caption(book: &str, index: usize, panels: usize, caption: &str, permane
 
 /// /comic command: authorize, find the storyboard, defer, self-invoke panel one.
 async fn comic_dispatch(interaction: &Value) -> Value {
-    if let Some(refusal) = dm_gate(interaction) {
+    if let Some(refusal) = table_gate(interaction) {
         return refusal;
     }
     let whisper = |s: String| json!({"content": s, "flags": 64});
@@ -2026,7 +2029,7 @@ fn is_a_drawing(s3key: &str) -> bool {
 
 /// Who may ask for a change: the party in its own server, and the DM anywhere.
 fn may_change(interaction: &Value) -> bool {
-    may_write_stash(interaction) || dm_gate(interaction).is_none()
+    at_the_table(interaction)
 }
 
 /// The form the "change" button opens, or the refusal to whisper instead.
@@ -2124,12 +2127,6 @@ async fn change_worker(job: Value) {
         return;
     };
     let sheet = entry["sheet"].is_object();
-    // A sheet is the wardrobe's, and anyone's to change. Anything else is a
-    // dream, and dreams are the DM's to spend.
-    if !sheet && !on_the_list(&std::env::var("CONJURE_ALLOW").unwrap_or_default(), who_id) {
-        post_text(&http, &original, true, "Only the DM changes a dream. A wardrobe sheet is anyone's to change.".into()).await;
-        return;
-    }
     let (size, quality, prefix) = if sheet { ("1536x1024", "high", "wardrobe") } else { ("1024x1024", "medium", entry["style"].as_str().unwrap_or("x")) };
     let source = format!("https://ondergang.eternaltuesday.com/{s3key}");
     let (image, pot) = match dream_sized(&http, &change_prompt(what, sheet), &[source], size, quality, who_id).await {

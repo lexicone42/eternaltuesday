@@ -851,7 +851,8 @@ pub struct BotParams {
     pub lambda_s3_key: String,
     /// The Discord application's public key (hex, from the developer portal).
     pub discord_public_key: String,
-    /// Comma-separated Discord user ids allowed to /conjure (DM only for now).
+    /// Comma-separated Discord user ids the flumph draws for outside the
+    /// party's own server (the DM). Inside it, everyone may ask.
     pub conjure_allow: String,
     /// The party's Discord server id: /loot writes are refused elsewhere.
     pub party_guild: String,
