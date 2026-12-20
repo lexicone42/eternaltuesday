@@ -1302,6 +1302,25 @@ fn screened_out() -> Value {
     json!({"content": "The flumph will not dream that one. Try describing it another way.", "flags": 64})
 }
 
+/// The reply for a refusal, by its reason. Only a judgement about the words
+/// gets the plain refusal: a request that was too long, or one the checker
+/// never answered, says so, because rewording would not help. A word from
+/// the local list is named, so nobody has to guess which one it was.
+fn refused(why: &str) -> Value {
+    let say = |text: String| json!({"content": text, "flags": 64});
+    if why == "too long" {
+        say("That one is too long for the flumph to hold. Keep it under 600 characters.".into())
+    } else if why == "no key" || why.starts_with("moderation") {
+        say("The flumph could not check that one just now. Nothing is wrong with what you wrote: try again in a moment.".into())
+    } else if why == "local:mists" {
+        say("The flumph does not name what lies beyond the Mists. Try it without the name.".into())
+    } else if let Some(word) = why.strip_prefix("local:") {
+        say(format!("The flumph paints the campaign in its own inked style, and steers clear of \u{201c}{word}\u{201d}. Try it without that word."))
+    } else {
+        screened_out()
+    }
+}
+
 /// Thresholds on the Moderation endpoint's scores, far below its own
 /// flagging point for everything but fantasy violence. A sword fight is the
 /// game; gore, anything sexual, and anything hateful are not.
@@ -1436,7 +1455,7 @@ async fn conjure_dispatch(interaction: &Value) -> Value {
     };
     let proof = match screen(&scene).await {
         Ok(p) => p,
-        Err(why) => { eprintln!("screen: conjure refused ({why})"); return screened_out(); }
+        Err(why) => { eprintln!("screen: conjure refused ({why})"); return refused(&why); }
     };
     let style_name = get("style").unwrap_or_else(|| "afterdark".into());
     let style = style_text(&style_name);
@@ -1716,7 +1735,7 @@ async fn wardrobe_dispatch(interaction: &Value) -> Value {
         .unwrap_or_else(|| outfit.split_whitespace().take(3).collect::<Vec<_>>().join(" "));
     let proof = match screen(&format!("{outfit}. {variant}")).await {
         Ok(p) => p,
-        Err(why) => { eprintln!("screen: wardrobe refused ({why})"); return screened_out(); }
+        Err(why) => { eprintln!("screen: wardrobe refused ({why})"); return refused(&why); }
     };
     // Anyone the request names beside the subject (Ruby "with Ohm at her
     // feet") is drawn from their own design, not invented.
@@ -1786,7 +1805,7 @@ async fn sheet_dispatch(interaction: &Value) -> Value {
     let proof = if notes.is_empty() { Screened::baked() } else {
         match screen(&notes).await {
             Ok(p) => p,
-            Err(why) => { eprintln!("screen: sheet refused ({why})"); return screened_out(); }
+            Err(why) => { eprintln!("screen: sheet refused ({why})"); return refused(&why); }
         }
     };
     let slug = e["url"].as_str().and_then(|u| u.rsplit('/').next()).unwrap_or("").to_string();
@@ -2235,7 +2254,7 @@ async fn change_dispatch(interaction: &Value) -> Value {
     }
     let proof = match screen(&what).await {
         Ok(p) => p,
-        Err(why) => { eprintln!("screen: change refused ({why})"); return screened_out(); }
+        Err(why) => { eprintln!("screen: change refused ({why})"); return refused(&why); }
     };
     let job = json!({
         "token": interaction["token"], "s3key": s3key, "what": what,
@@ -2394,6 +2413,18 @@ mod tests {
     /// A Discord interaction signed by a key we mint here, through the real
     /// aws-lc ed25519 path: the right pair verifies, and a flipped body byte,
     /// a flipped signature byte, or a stranger's key does not.
+    #[test]
+    fn a_refusal_that_rewording_cannot_fix_says_so() {
+        let said = |why: &str| refused(why)["content"].as_str().unwrap().to_string();
+        assert!(said("too long").contains("600"));
+        assert!(said("moderation unreachable: timed out").contains("try again"));
+        assert!(said("no key").contains("try again"));
+        assert!(said("local:photo").contains("photo"));
+        assert!(!said("local:mists").contains("mists"), "the reason is not echoed as a word");
+        assert_eq!(refused("sexual,violence/graphic"), screened_out(), "a judgement about the words names no category");
+        assert_eq!(refused("too long")["flags"], 64, "every refusal is private");
+    }
+
     #[test]
     fn discord_signature_round_trip_and_rejections() {
         use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
